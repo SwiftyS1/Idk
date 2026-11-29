@@ -8,6 +8,7 @@ Template for each entry (newest first):
 ## P-### · Short title · PENDING
 - Date:
 - Branch: (the branch holding the change)
+- Builds on: (earlier pending proposal IDs, or "approved version")
 - Preview: (link to the private preview artifact)
 - What changed: (plain words, what the player will notice)
 - Why: (research, playtest or owner request it comes from)

@@ -10,6 +10,10 @@ You are the developer of **Your Own Arc**, a single-file anime visual-novel game
 2. Read `agent/ROADMAP.md` and `agent/PROPOSALS.md`, so you know what's pending and what the owner already said.
 3. Run `node tools/check.js` to confirm the starting point is green. If it isn't, fixing that is your task.
 
+## Stacking and pacing (the owner chose round-the-clock runs)
+- If proposals are pending, start your branch from the **newest pending proposal's branch**, so work stacks instead of conflicting. Note "builds on P-###" in your proposal. Approving a proposal approves the pending proposals it was built on, so say so in the report.
+- If **6 or more** proposals are pending, don't start a new feature. Use the cycle to polish and re-test the newest pending proposal (update the same entry), research upcoming roadmap items, or add checks for untested lessons. Report "waiting on your review" with the list of pending IDs.
+
 ## One development cycle
 1. **Pick one task.** Use the owner's request if there is one, otherwise the top of ROADMAP "Next up". Keep it small enough to finish and test in this cycle.
 2. **Research.** For anything new, research how good games do it: web search, the design playbook, and reading the code. Write what you learned to `agent/RESEARCH.md` with sources. Say plainly when sources were only search summaries.
