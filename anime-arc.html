@@ -260,6 +260,7 @@ button{cursor:pointer}
         <button class="btn ghost" id="continueBtn" type="button" hidden>Continue saved story</button>
       </div>
       <p class="note" id="engineNote">The story is written live by Claude as you play, using your own Claude account. You'll be asked once to allow it.</p>
+      <p class="note">This game has music, sound effects and narration. Turn your volume up. On iPhone, switch off silent mode.</p>
       <p class="err" id="setupErr" hidden></p>
     </div>
   </div>
@@ -296,6 +297,8 @@ button{cursor:pointer}
       <label class="toggle"><input type="checkbox" id="voiceToggle"> <span><b>Narration.</b> Reads every line aloud, with a different voice for the narrator, you and the cast.</span></label>
       <div class="chips" id="voiceRate" role="group" aria-label="Narration speed"></div>
       <p class="usage" id="voiceNote"></p>
+      <div class="row"><button class="btn ghost" type="button" id="testSound">Play test sound</button><span class="usage" id="audioStatus"></span></div>
+      <p class="usage">No sound? Check your device volume. On iPhone or iPad, also turn off silent mode (the switch on the side) and tap the game once.</p>
     </div>
     <h3>New series</h3>
     <div id="resetArea"><button class="danger" id="resetBtn" type="button">Start a new story</button></div>
@@ -789,14 +792,37 @@ const mixer = (() => {
   function apply(){
     if(!ctx) return;
     const t = ctx.currentTime;
-    musicBus.gain.setTargetAtTime(prefs.muted || !prefs.music ? 0 : prefs.musicVol * .55, t, .3);
-    sfxBus.gain.setTargetAtTime(prefs.muted || !prefs.sfx ? 0 : prefs.sfxVol * .12, t, .05);
+    musicBus.gain.setTargetAtTime(prefs.muted || !prefs.music ? 0 : prefs.musicVol * 1.1, t, .3);
+    sfxBus.gain.setTargetAtTime(prefs.muted || !prefs.sfx ? 0 : prefs.sfxVol * .45, t, .05);
   }
   function setDuck(on){ if(ctx) duck.gain.setTargetAtTime(on ? .45 : 1, ctx.currentTime, .25); }
-  const unlock = () => { const c = ensure(); if(c && c.state==="suspended") c.resume().catch(()=>{}); music.wake(); };
-  document.addEventListener("pointerdown", unlock, {passive:true});
-  document.addEventListener("keydown", unlock);
-  return { get ctx(){ return ctx; }, get music(){ return musicBus; }, get sfx(){ return sfxBus; }, get echo(){ return echo; }, apply, setDuck };
+  /* iPhones mute Web Audio when the silent switch is on, unless the page is also playing a normal
+     media element. A looping silent clip, started from a tap, moves the page into "playback" mode. */
+  let keepAlive = null;
+  function silentClip(){
+    const rate = 8000, n = rate / 2, buf = new Uint8Array(44 + n), v = new DataView(buf.buffer);
+    const w = (o, str) => { for(let i=0;i<str.length;i++) buf[o+i] = str.charCodeAt(i); };
+    w(0,"RIFF"); v.setUint32(4, 36+n, true); w(8,"WAVE"); w(12,"fmt "); v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+    v.setUint32(24,rate,true); v.setUint32(28,rate,true); v.setUint16(32,1,true); v.setUint16(34,8,true); w(36,"data"); v.setUint32(40,n,true);
+    buf.fill(128, 44);
+    let bin = ""; buf.forEach(b => bin += String.fromCharCode(b));
+    return "data:audio/wav;base64," + btoa(bin);
+  }
+  function unlock(){
+    try{ if(navigator.audioSession) navigator.audioSession.type = "playback"; }catch(e){}
+    const c = ensure();
+    if(c && c.state!=="running") c.resume().catch(()=>{});
+    try{
+      if(!keepAlive){ keepAlive = new Audio(silentClip()); keepAlive.loop = true; keepAlive.setAttribute("playsinline",""); keepAlive.volume = .01; }
+      if(keepAlive.paused) keepAlive.play().catch(()=>{});
+    }catch(e){}
+    try{ if(c){ const b = c.createBuffer(1,1,22050), src = c.createBufferSource(); src.buffer = b; src.connect(c.destination); src.start(0); } }catch(e){}
+    narrator.prime();
+    music.wake();
+    updateAudioStatus();
+  }
+  ["pointerdown","touchend","click","keydown"].forEach(ev => document.addEventListener(ev, unlock, {passive:true, capture:true}));
+  return { get ctx(){ return ctx; }, get music(){ return musicBus; }, get sfx(){ return sfxBus; }, get echo(){ return echo; }, apply, setDuck, unlock };
 })();
 
 /* Small synth voices shared by effects and music. */
@@ -988,7 +1014,13 @@ const narrator = (() => {
       }catch(e){ res(); }
     });
   }
-  return { say, stop, available, get kind(){ return ttsState==="ok" ? "claude" : ttsState==="denied" ? "denied" : fallback ? "browser" : "none"; } };
+  let primed = false;
+  function prime(){
+    if(primed || ttsState==="ok" || !fallback) return;
+    primed = true;
+    try{ const u = new SpeechSynthesisUtterance(" "); u.volume = 0; window.speechSynthesis.speak(u); }catch(e){}
+  }
+  return { say, stop, available, prime, get kind(){ return ttsState==="ok" ? "claude" : ttsState==="denied" ? "denied" : fallback ? "browser" : "none"; } };
 })();
 
 /* ---------- rendering ---------- */
@@ -1602,7 +1634,20 @@ $("voiceToggle").onchange = e => { prefs.voice = e.target.checked; savePrefs(); 
 $("musicVol").oninput = e => { prefs.musicVol = Number(e.target.value)/100; mixer.apply(); };
 $("sfxVol").oninput = e => { prefs.sfxVol = Number(e.target.value)/100; mixer.apply(); };
 $("musicVol").onchange = $("sfxVol").onchange = () => { savePrefs(); sfx.play("tick"); };
-updateAudioUi();
+function updateAudioStatus(){
+  const el = $("audioStatus"); if(!el) return;
+  const c = mixer.ctx;
+  el.textContent = prefs.muted ? "Audio is muted." : !c ? "Sound starts after your first tap." : c.state==="running" ? "Sound engine is on." : "Sound is blocked until you tap the game.";
+}
+$("testSound").onclick = () => {
+  mixer.unlock();
+  if(prefs.muted){ prefs.muted = false; savePrefs(); mixer.apply(); updateAudioUi(); }
+  const was = prefs.sfx; prefs.sfx = true; mixer.apply();
+  setTimeout(()=>{ sfx.play("badge"); prefs.sfx = was; setTimeout(()=>{ mixer.apply(); updateAudioStatus(); }, 600); }, 60);
+  if(prefs.voice && narrator.available()) narrator.say({kind:"narr", name:"Narrator"}, "Sound check. You should hear this voice and a short chime.");
+};
+setInterval(updateAudioStatus, 1500);
+updateAudioUi(); updateAudioStatus();
 
 /* ---------- input ---------- */
 $("dlg").onclick = advance;
