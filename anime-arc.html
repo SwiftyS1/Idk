@@ -34,7 +34,7 @@ button{cursor:pointer}
 .hud>*{pointer-events:auto}
 .stat{transition:transform .2s}
 .stat.pulse{transform:scale(1.25);border-color:var(--gold)}
-.pop{position:absolute;z-index:12;font-family:var(--f-display);font-size:18px;pointer-events:none;text-shadow:2px 2px 0 rgba(0,0,0,.6);animation:popup .9s ease-out forwards;white-space:nowrap}
+.pop{position:absolute;z-index:10;font-family:var(--f-display);font-size:18px;pointer-events:none;text-shadow:2px 2px 0 rgba(0,0,0,.6);animation:popup .9s ease-out forwards;white-space:nowrap}
 @keyframes popup{0%{transform:translate(-50%,6px) scale(.6);opacity:0}20%{transform:translate(-50%,0) scale(1.15);opacity:1}100%{transform:translate(-50%,-34px) scale(1);opacity:0}}
 .quick{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;justify-content:flex-end}
 .quick button{font-family:var(--f-ui);font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;background:#2b2650;border:1px solid var(--line);border-radius:8px;padding:5px 10px;color:var(--muted);min-height:30px}
@@ -215,7 +215,7 @@ button{cursor:pointer}
   #app.choosing #portrait{opacity:0}
 }
 /* Bond moments: a one-shot banner, a warm stage glow while the scene plays, tier pills and unlocked facts in the cast list */
-.bondbanner{position:absolute;left:0;right:0;top:64px;margin-inline:auto;width:max-content;max-width:calc(100% - 32px);z-index:12;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 24px 11px;text-align:center;border-radius:16px;border:2px solid transparent;background:linear-gradient(160deg,#3a1236,#1c0f2e) padding-box,linear-gradient(100deg,var(--hot),#ff9db8 45%,var(--gold)) border-box;box-shadow:0 10px 34px rgba(255,79,139,.42),0 0 0 4px rgba(255,79,139,.12);overflow:hidden;animation:bondin 2.5s cubic-bezier(.2,1.25,.4,1) forwards}
+.bondbanner{position:absolute;left:0;right:0;top:150px;margin-inline:auto;width:max-content;max-width:calc(100% - 32px);z-index:9;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 24px 11px;text-align:center;border-radius:16px;border:2px solid transparent;background:linear-gradient(160deg,#3a1236,#1c0f2e) padding-box,linear-gradient(100deg,var(--hot),#ff9db8 45%,var(--gold)) border-box;box-shadow:0 10px 34px rgba(255,79,139,.42),0 0 0 4px rgba(255,79,139,.12);overflow:hidden;animation:bondin 2.5s cubic-bezier(.2,1.25,.4,1) forwards}
 .bondbanner::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(110deg,transparent 35%,rgba(255,236,190,.38) 50%,transparent 65%);transform:translateX(-120%);animation:bondshine 1s .35s ease-out forwards}
 .bondbanner b{position:relative;font-family:var(--f-display);font-weight:400;font-size:clamp(18px,4.8vw,24px);line-height:1.1;letter-spacing:.03em;white-space:nowrap;color:#ffc2d6;background:linear-gradient(90deg,#ff8fb5,var(--gold));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 2px 0 rgba(0,0,0,.45))}
 .bondbanner span{position:relative;font-family:var(--f-ui);font-weight:700;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#ffe3ec;overflow-wrap:anywhere;max-width:100%}
@@ -235,7 +235,9 @@ button{cursor:pointer}
 .member>.reveals{flex:1 0 100%;margin-top:0;padding-left:54px}
 .reveals li{position:relative;padding-left:15px}
 .reveals li::before{content:"\2665";position:absolute;left:0;top:0;color:var(--hot);font-size:10px;line-height:17px}
-@media (max-width:560px){.bondbanner{top:116px}}
+/* The banner has its own slot under the HUD, the location tag, the toast and the stat/name pops (the name pop floats ~40px under the HUD, which wraps taller on narrow phones). z-index 9: above the dialogue box, under the Menu panel (11). */
+@media (max-width:560px){.bondbanner{top:172px}}
+@media (max-width:359px){.bondbanner{top:204px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 
