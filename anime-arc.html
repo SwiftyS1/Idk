@@ -296,6 +296,9 @@ button{cursor:pointer}
       <input type="range" id="sfxVol" min="0" max="100" aria-label="Sound effects volume">
       <label class="toggle"><input type="checkbox" id="voiceToggle"> <span><b>Narration.</b> Reads every line aloud, with a different voice for the narrator, you and the cast.</span></label>
       <div class="chips" id="voiceRate" role="group" aria-label="Narration speed"></div>
+      <label class="usage" id="voicePickWrap" hidden>Narrator voice
+        <select id="voicePick" style="display:block;width:100%;margin-top:6px;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:10px;padding:9px 10px;color:var(--fg)"></select>
+      </label>
       <p class="usage" id="voiceNote"></p>
       <div class="row"><button class="btn ghost" type="button" id="testSound">Play test sound</button><span class="usage" id="audioStatus"></span></div>
       <p class="usage">No sound? Check your device volume. On iPhone or iPad, also turn off silent mode (the switch on the side) and tap the game once.</p>
@@ -766,6 +769,7 @@ const prefs = (() => {
     sfx: p.sfx!==false, music: p.music!==false, voice: p.voice!==false, muted: p.muted===true,
     sfxVol: num(p.sfxVol,.7), musicVol: num(p.musicVol,.5),
     voiceRate: [0.9,1,1.15].includes(p.voiceRate) ? p.voiceRate : 1,
+    narratorVoice: typeof p.narratorVoice==="string" ? p.narratorVoice.slice(0,120) : "",
   };
 })();
 function savePrefs(){ try{ localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); }catch(e){} }
@@ -963,7 +967,7 @@ const music = (() => {
   return { start, wake, get cue(){ return cueName; } };
 })();
 
-/* ---------- narration: Claude voices when this view has them, else the browser's own voice ---------- */
+/* ---------- narration: Claude voices when this view has them, else the most natural voices the device has ---------- */
 const narrator = (() => {
   let tts = null, ttsState = "unknown", fallback = !!window.speechSynthesis, current = null, warned = false;
   const ready = (window.claude && window.claude.use) ? window.claude.use("tts").catch(()=>null) : Promise.resolve(null);
@@ -972,55 +976,127 @@ const narrator = (() => {
     if(t && t.onState) t.onState(({state:s}) => mixer.setDuck(s==="speaking" || s==="starting"));
     updateAudioUi();
   });
-  const CAST_VOICES = ["airy","glassy","rounded"];
-  function voiceFor(info){
-    if(info.kind==="narr") return {voice:"rounded", rate:.95, pitch:.9};
-    if(info.hero) return {voice:"buttery", rate: info.kind==="mono" ? .92 : 1, pitch:1};
-    const h = hash(info.name);
-    return {voice: CAST_VOICES[h % 2], rate: 1, pitch: .8 + (h % 7) * .1};
+
+  /* Rank the device's voices: neural/"natural"/premium voices sound human; novelty and eSpeak voices sound robotic. */
+  let pool = [];
+  function rank(v){
+    const n = v.name.toLowerCase();
+    if(!/^en/i.test(v.lang)) return -99;
+    let s = 0;
+    if(/natural|neural|online/.test(n)) s += 8;
+    if(/premium/.test(n)) s += 7;
+    if(/enhanced/.test(n)) s += 6;
+    if(/google/.test(n)) s += 5;
+    if(/siri/.test(n)) s += 4;
+    if(/samantha|daniel|karen|moira|tessa|serena|alex|ava|allison|susan|zoe|evan|nathan|aria|jenny|guy|sonia|ryan|libby|natasha|william/.test(n)) s += 3;
+    if(/^en-(us|gb)/i.test(v.lang)) s += 1;
+    if(/compact|espeak|robot|novelty|zarvox|trinoids|whisper|bells|boing|bubbles|cellos|jester|organ|superstar|wobble|bahh|bad news|good news|albert|fred|junior|ralph|kathy|hysterical|pipe|deranged/.test(n)) s -= 20;
+    return s;
   }
+  function loadVoices(){
+    if(!fallback) return;
+    try{
+      const all = window.speechSynthesis.getVoices();
+      let vs = all.filter(v => rank(v) > -5);
+      if(!vs.length) vs = all.filter(v => /^en/i.test(v.lang)).slice(0,1);
+      pool = vs.sort((a,b) => rank(b) - rank(a)).slice(0, 8);
+      updateAudioUi();
+    }catch(e){}
+  }
+  if(fallback){ loadVoices(); try{ window.speechSynthesis.addEventListener("voiceschanged", loadVoices); }catch(e){ window.speechSynthesis.onvoiceschanged = loadVoices; } }
+  function deviceVoice(info){
+    if(!pool.length) return null;
+    const pick = prefs.narratorVoice && pool.find(v => v.name===prefs.narratorVoice);
+    const narr = pick || pool[0];
+    if(info.kind==="narr") return narr;
+    const others = pool.filter(v => v !== narr);
+    if(!others.length) return narr;
+    if(info.hero) return others[0];
+    const cast = others.length > 1 ? others.slice(1) : others;
+    return cast[hash(info.name) % cast.length];
+  }
+
+  /* Clean text so voices read it like a person would. */
+  function speakable(text){
+    return String(text)
+      .replace(/\.{3,}|…/g, ", ")
+      .replace(/\s*[—–]\s*/g, ", ")
+      .replace(/[*_~#<>\[\]{}]/g, "")
+      .replace(/\b([A-Z]{3,})\b/g, w => w[0] + w.slice(1).toLowerCase())
+      .replace(/!{2,}/g, "!").replace(/\?{2,}/g, "?")
+      .replace(/\s+,/g, ",").replace(/,\s*,/g, ",").replace(/\s+/g, " ").trim()
+      .replace(/,$/, ".");
+  }
+  const MOOD_RATE = {sad:.88, mystery:.93, romantic:.93, calm:.97, tense:1, comedic:1.05, battle:1.08};
+  function pace(info){
+    const mood = state && state.scene ? state.scene.mood : "calm";
+    let r = (MOOD_RATE[mood] || 1) * prefs.voiceRate;
+    if(info.kind==="narr") r *= .96;
+    if(info.kind==="mono") r *= .94;
+    return r;
+  }
+  const CAST_VOICES = ["airy","glassy"];
+  function claudeVoice(info){
+    if(info.kind==="narr") return "rounded";
+    if(info.hero) return "buttery";
+    return CAST_VOICES[hash(info.name) % CAST_VOICES.length];
+  }
+
   function available(){ return ttsState==="ok" || (ttsState==="none" && fallback); }
   function stop(){
+    current = null;
     try{ if(tts) tts.stop().catch(()=>{}); }catch(e){}
     try{ if(ttsState!=="ok" && fallback) window.speechSynthesis.cancel(); }catch(e){}
-    mixer.setDuck(false); current = null;
+    mixer.setDuck(false);
   }
   /* Speak one line. Resolves when it has been spoken (or immediately when narration is off). */
   function say(info, text){
     if(prefs.muted || !prefs.voice || !available()) return Promise.resolve();
+    const clean = speakable(text);
+    if(!clean) return Promise.resolve();
     // Never let a voice that stalls hold up Auto mode.
-    const cap = new Promise(r => setTimeout(r, 2500 + text.length * 110));
-    return Promise.race([speak(info, text), cap]);
+    const cap = new Promise(r => setTimeout(r, 3000 + clean.length * 120));
+    return Promise.race([speak(info, clean), cap]);
   }
   function speak(info, text){
-    const v = voiceFor(info), rate = v.rate * prefs.voiceRate;
+    const rate = pace(info);
     const token = {}; current = token;
     if(ttsState==="ok"){
-      return tts.speak(text, {voice: v.voice, rate, language:"en"}).catch(e => {
+      return tts.speak(text, {voice: claudeVoice(info), rate, language:"en"}).catch(e => {
         const code = e && e.code;
         if(code==="not_granted"){ ttsState = "denied"; prefs.voice = false; savePrefs(); updateAudioUi(); toast("Narration is turned off for this page."); }
         else if(code==="stopped" && e.reason==="viewer_stopped"){ prefs.voice = false; savePrefs(); updateAudioUi(); }
         else if(code==="rate_limited" && !warned){ warned = true; toast("Narration is resting for a bit. Text keeps going."); }
       });
     }
+    // Browser voice: one utterance per sentence gives natural breathing pauses between them.
     return new Promise(res => {
       try{
         window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(text);
-        u.rate = rate; u.pitch = v.pitch; u.lang = "en-US";
-        u.onend = u.onerror = () => { if(current===token) mixer.setDuck(false); res(); };
+        const voice = deviceVoice(info);
+        const parts = text.match(/[^.!?]+[.!?]*["')\]]*\s*/g) || [text];
+        let left = parts.length;
         mixer.setDuck(true);
-        window.speechSynthesis.speak(u);
+        parts.forEach(part => {
+          const u = new SpeechSynthesisUtterance(part.trim());
+          if(voice){ u.voice = voice; u.lang = voice.lang; } else u.lang = "en-US";
+          u.rate = Math.max(.88, Math.min(1.25, rate));
+          u.pitch = 1;
+          u.onend = u.onerror = () => { if(--left <= 0){ if(current===token) mixer.setDuck(false); res(); } };
+          window.speechSynthesis.speak(u);
+        });
       }catch(e){ res(); }
     });
   }
   let primed = false;
   function prime(){
     if(primed || ttsState==="ok" || !fallback) return;
-    primed = true;
+    primed = true; loadVoices();
     try{ const u = new SpeechSynthesisUtterance(" "); u.volume = 0; window.speechSynthesis.speak(u); }catch(e){}
   }
-  return { say, stop, available, prime, get kind(){ return ttsState==="ok" ? "claude" : ttsState==="denied" ? "denied" : fallback ? "browser" : "none"; } };
+  return { say, stop, available, prime, speakable,
+    get voices(){ return pool; },
+    get kind(){ return ttsState==="ok" ? "claude" : ttsState==="denied" ? "denied" : fallback ? "browser" : "none"; } };
 })();
 
 /* ---------- rendering ---------- */
@@ -1621,9 +1697,16 @@ function updateAudioUi(){
   const rc = $("voiceRate"); rc.replaceChildren();
   [[0.9,"Calm"],[1,"Normal"],[1.15,"Quick"]].forEach(([r,l])=>{ const b=document.createElement("button"); b.type="button"; b.className="chip"; b.textContent=l; b.setAttribute("aria-pressed", String(prefs.voiceRate===r)); b.onclick=()=>{ prefs.voiceRate=r; savePrefs(); updateAudioUi(); }; rc.append(b); });
   const k = narrator.kind;
+  const vp = $("voicePick"), list = narrator.voices;
+  $("voicePickWrap").hidden = k!=="browser" || list.length < 2;
+  if(!$("voicePickWrap").hidden && vp.options.length !== list.length){
+    vp.replaceChildren();
+    list.forEach((v,i)=>{ const o=document.createElement("option"); o.value=v.name; o.textContent = v.name.replace(/^(Microsoft|Google)\s+/,"") + (i===0?" (most natural)":""); vp.append(o); });
+  }
+  if(!$("voicePickWrap").hidden) vp.value = prefs.narratorVoice && list.some(v=>v.name===prefs.narratorVoice) ? prefs.narratorVoice : list[0].name;
   $("voiceToggle").disabled = k==="none" || k==="denied";
   $("voiceNote").textContent = k==="claude" ? "Narration uses Claude voices and draws on your Claude account's speaking allowance." :
-    k==="browser" ? "Claude voices aren't available in this view, so narration uses your browser's built-in voice." :
+    k==="browser" ? "Claude voices aren't available here, so narration uses the most natural voices on your device, a different one per character. For more human voices, download an Enhanced or Premium English voice: on iPhone, Settings > Accessibility > Spoken Content > Voices; on Android, Settings > Text-to-speech." :
     k==="denied" ? "Narration was turned off for this page. You can allow it again in the page's permissions." :
     k==="none" ? "Narration isn't available in this browser." : "Checking which voices are available…";
   if(prefs.muted) $("voiceNote").textContent = "All audio is muted. Turn Audio on below the text box.";
@@ -1631,6 +1714,7 @@ function updateAudioUi(){
 $("musicToggle").onchange = e => { prefs.music = e.target.checked; savePrefs(); mixer.apply(); updateAudioUi(); };
 $("sfxToggle").onchange = e => { prefs.sfx = e.target.checked; savePrefs(); mixer.apply(); updateAudioUi(); if(prefs.sfx) sfx.play("confirm"); };
 $("voiceToggle").onchange = e => { prefs.voice = e.target.checked; savePrefs(); if(!prefs.voice) narrator.stop(); updateAudioUi(); };
+$("voicePick").onchange = e => { prefs.narratorVoice = e.target.value; savePrefs(); narrator.say({kind:"narr", name:"Narrator"}, "This is how I'll tell your story."); };
 $("musicVol").oninput = e => { prefs.musicVol = Number(e.target.value)/100; mixer.apply(); };
 $("sfxVol").oninput = e => { prefs.sfxVol = Number(e.target.value)/100; mixer.apply(); };
 $("musicVol").onchange = $("sfxVol").onchange = () => { savePrefs(); sfx.play("tick"); };
@@ -1644,7 +1728,7 @@ $("testSound").onclick = () => {
   if(prefs.muted){ prefs.muted = false; savePrefs(); mixer.apply(); updateAudioUi(); }
   const was = prefs.sfx; prefs.sfx = true; mixer.apply();
   setTimeout(()=>{ sfx.play("badge"); prefs.sfx = was; setTimeout(()=>{ mixer.apply(); updateAudioStatus(); }, 600); }, 60);
-  if(prefs.voice && narrator.available()) narrator.say({kind:"narr", name:"Narrator"}, "Sound check. You should hear this voice and a short chime.");
+  if(prefs.voice && narrator.available()) narrator.say({kind:"narr", name:"Narrator"}, "Sound check... If you can hear me, your story is ready to begin.");
 };
 setInterval(updateAudioStatus, 1500);
 updateAudioUi(); updateAudioStatus();
