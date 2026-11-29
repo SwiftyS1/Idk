@@ -3,12 +3,11 @@
 The agent's to-do list. Pick from the top of **Next up** unless the owner asked for something specific. When an item ships as a proposal, move it to **Proposed** with its proposal ID. Add new ideas from research or playtests to **Ideas**, with where they came from.
 
 ## Next up
-1. **Character-specific scenes.** 2–3 events per ally, rival and mentor role that reveal their backstory, unlocked at bond 3/6/9. Source: core-loops research, "give side characters their own wants".
-2. **Save codes.** Export and import a story as a text code with a checksum, and flag edited saves. Source: hacker playtester.
-3. **Endings shelf.** Mark season finales every 6 episodes, and record which ending each series got in the album, with locked slots. Source: bored player and core loops.
-4. **Daily letter.** One optional short scene per day from your closest ally. No streaks, no penalty for missing it. Source: core-loops research.
-5. **More story chains.** Aim for 30+, including world-specific chains (a mecha launch, a train's last stop, a cooking final).
-6. **Choice consequences that last.** Flags set by chain choices (spared the rival, kept the item) that later scenes check.
+1. **Save codes.** Export and import a story as a text code with a checksum, and flag edited saves. Source: hacker playtester.
+2. **Endings shelf.** Mark season finales every 6 episodes, and record which ending each series got in the album, with locked slots. Source: bored player and core loops.
+3. **Daily letter.** One optional short scene per day from your closest ally. No streaks, no penalty for missing it. Source: core-loops research.
+4. **More story chains.** Aim for 30+, including world-specific chains (a mecha launch, a train's last stop, a cooking final).
+5. **Choice consequences that last.** Flags set by chain choices (spared the rival, kept the item) that later scenes check.
 
 ## Ideas
 - Pet companion that reacts to stat gains (kid playtester).
@@ -19,7 +18,11 @@ The agent's to-do list. Pick from the top of **Next up** unless the owner asked 
 - Accessibility: larger text option, high-contrast mode.
 
 ## Proposed
-(none yet)
+- P-001 Bond moments (character-specific scenes at bond 3/6/9).
+
+## Small fixes found along the way
+- At 320 px wide the location label overlaps the series title (artist).
+- Check the bond banner position on landscape phones (artist).
 
 ## Done (approved by the owner)
 - Story engine, 12 worlds, story chains, anime line-art characters and character customization, music and sound effects (all built in the original session).
