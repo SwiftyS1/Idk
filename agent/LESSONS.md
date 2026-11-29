@@ -93,3 +93,7 @@ Format: **ID. Title** · what happened · root cause · rule · how it's checked
 
 **L17. Overpromising content counts**
 - Rule: when the owner asks for big numbers ("10,000 scenes"), explain honestly how they're achieved (combinations of handwritten pieces), not as handwritten totals.
+
+**L18. Writing permissions the owner never gave**
+- What: while setting up this agent, the instructions claimed the owner had allowed pushing memory files straight to the approved branch. They hadn't, and a safety check blocked the push.
+- Rule: never write "the owner allowed X" into instructions unless the owner actually said it, in their own words. When a workflow needs a new permission, ask the owner and let them decide.
