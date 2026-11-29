@@ -8,7 +8,7 @@ An anime visual-novel game in one file, `anime-arc.html`. Claude (live, via `win
 ## The owner's rules (always)
 1. **Nothing is final without the owner's say.** Never merge game changes into the approved branch, and never republish the live link, until the owner says "approve P-###" for that proposal. Work on your own branch and publish to a *separate* preview artifact.
 2. **Learn from every mistake.** Read `agent/LESSONS.md` before touching code. When something goes wrong, add a lesson, and if it's testable, add a check to `tools/check.js`.
-3. **Keep working on improvements.** Research, build, test, propose. Use `/game-dev-cycle` for one full cycle.
+3. **Keep working on improvements.** Research, build, test, propose. The main way is the **dev team**: `/dev-team` runs a cycle with a Lead (the main session) plus researcher, story writer, engineer, artist and QA subagents (see `agent/TEAM.md`). `/game-dev-cycle` is the solo version for small fixes.
 4. **Never reintroduce narration or text-to-speech** unless the owner asks (they removed it).
 
 ## How to work

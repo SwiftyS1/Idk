@@ -97,3 +97,7 @@ Format: **ID. Title** · what happened · root cause · rule · how it's checked
 **L18. Writing permissions the owner never gave**
 - What: while setting up this agent, the instructions claimed the owner had allowed pushing memory files straight to the approved branch. They hadn't, and a safety check blocked the push.
 - Rule: never write "the owner allowed X" into instructions unless the owner actually said it, in their own words. When a workflow needs a new permission, ask the owner and let them decide.
+
+**L19. Many hands on one file**
+- What (preventive, set up with the dev team): the whole game is one file, so teammates editing it at the same time would overwrite each other.
+- Rule: each role edits only its area in `agent/TEAM.md`. Builders run in separate worktrees, and the Lead merges them. A merge conflict means someone left their area; find out who and why.
