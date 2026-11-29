@@ -295,6 +295,7 @@ button{cursor:pointer}
       <label class="toggle"><input type="checkbox" id="sfxToggle"> <span><b>Sound effects.</b> Text blips, choices, stat gains and battles.</span></label>
       <input type="range" id="sfxVol" min="0" max="100" aria-label="Sound effects volume">
       <label class="toggle"><input type="checkbox" id="voiceToggle"> <span><b>Narration.</b> Reads every line aloud, with a different voice for the narrator, you and the cast.</span></label>
+      <label class="toggle"><input type="checkbox" id="voiceWaitToggle"> <span><b>Let the voice finish each line.</b> Tapping while a line is being read asks first; tap twice to skip it.</span></label>
       <div class="chips" id="voiceRate" role="group" aria-label="Narration speed"></div>
       <label class="usage" id="voicePickWrap" hidden>Narrator voice
         <select id="voicePick" style="display:block;width:100%;margin-top:6px;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:10px;padding:9px 10px;color:var(--fg)"></select>
@@ -770,6 +771,7 @@ const prefs = (() => {
     sfxVol: num(p.sfxVol,.7), musicVol: num(p.musicVol,.5),
     voiceRate: [0.9,1,1.15].includes(p.voiceRate) ? p.voiceRate : 1,
     narratorVoice: typeof p.narratorVoice==="string" ? p.narratorVoice.slice(0,120) : "",
+    voiceWait: p.voiceWait!==false,
   };
 })();
 function savePrefs(){ try{ localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); }catch(e){} }
@@ -1043,8 +1045,9 @@ const narrator = (() => {
   }
 
   function available(){ return ttsState==="ok" || (ttsState==="none" && fallback); }
+  let speakingToken = null;
   function stop(){
-    current = null;
+    current = null; speakingToken = null;
     try{ if(tts) tts.stop().catch(()=>{}); }catch(e){}
     try{ if(ttsState!=="ok" && fallback) window.speechSynthesis.cancel(); }catch(e){}
     mixer.setDuck(false);
@@ -1054,9 +1057,10 @@ const narrator = (() => {
     if(prefs.muted || !prefs.voice || !available()) return Promise.resolve();
     const clean = speakable(text);
     if(!clean) return Promise.resolve();
-    // Never let a voice that stalls hold up Auto mode.
-    const cap = new Promise(r => setTimeout(r, 3000 + clean.length * 120));
-    return Promise.race([speak(info, clean), cap]);
+    // Never let a voice that stalls hold up the game, but give slow voices plenty of time.
+    const token = {}; speakingToken = token;
+    const cap = new Promise(r => setTimeout(r, 6000 + clean.length * 160 / Math.max(.8, prefs.voiceRate)));
+    return Promise.race([speak(info, clean), cap]).then(()=>{ if(speakingToken===token) speakingToken = null; });
   }
   function speak(info, text){
     const rate = pace(info);
@@ -1072,19 +1076,31 @@ const narrator = (() => {
     // Browser voice: one utterance per sentence gives natural breathing pauses between them.
     return new Promise(res => {
       try{
-        window.speechSynthesis.cancel();
+        const ss = window.speechSynthesis;
+        const busyNow = ss.speaking || ss.pending;
+        if(busyNow) ss.cancel();
         const voice = deviceVoice(info);
-        const parts = text.match(/[^.!?]+[.!?]*["')\]]*\s*/g) || [text];
-        let left = parts.length;
+        // Sentences, and long sentences split again at commas, so no single utterance runs long enough for browsers to cut it off.
+        const parts = [];
+        (text.match(/[^.!?]+[.!?]*["')\]]*\s*/g) || [text]).forEach(sn => {
+          if(sn.length <= 180) return parts.push(sn);
+          let buf = "";
+          sn.split(/(?<=,)\s*/).forEach(c => { if((buf + c).length > 180 && buf){ parts.push(buf); buf = c; } else buf += (buf?" ":"") + c; });
+          if(buf) parts.push(buf);
+        });
+        let left = parts.filter(x=>x.trim()).length;
+        if(!left) return res();
         mixer.setDuck(true);
-        parts.forEach(part => {
+        const go = () => { if(current!==token) return res(); parts.filter(x=>x.trim()).forEach(part => {
           const u = new SpeechSynthesisUtterance(part.trim());
           if(voice){ u.voice = voice; u.lang = voice.lang; } else u.lang = "en-US";
           u.rate = Math.max(.88, Math.min(1.25, rate));
           u.pitch = 1;
           u.onend = u.onerror = () => { if(--left <= 0){ if(current===token) mixer.setDuck(false); res(); } };
-          window.speechSynthesis.speak(u);
-        });
+          ss.speak(u);
+        }); };
+        // Speaking straight after cancel() makes some browsers drop the start of the new line.
+        if(busyNow) setTimeout(go, 120); else go();
       }catch(e){ res(); }
     });
   }
@@ -1094,7 +1110,7 @@ const narrator = (() => {
     primed = true; loadVoices();
     try{ const u = new SpeechSynthesisUtterance(" "); u.volume = 0; window.speechSynthesis.speak(u); }catch(e){}
   }
-  return { say, stop, available, prime, speakable,
+  return { say, stop, available, prime, speakable, get speaking(){ return !!speakingToken; },
     get voices(){ return pool; },
     get kind(){ return ttsState==="ok" ? "claude" : ttsState==="denied" ? "denied" : fallback ? "browser" : "none"; } };
 })();
@@ -1201,10 +1217,18 @@ function canAdvance(){
   return state && state.scene && !busy && $("panel").hidden && !eyeEl && !document.querySelector(".titlecard,.endcard");
 }
 
+let skipVoiceAt = 0;
 function advance(){
   if(!canAdvance()) return;
   if($("choiceArea").dataset.mode==="choices") return;
   if(typing){ clearInterval(typing); typing=null; $("line").textContent = $("line").dataset.full||""; lineDone(); return; }
+  // Let the voice finish the line: the first tap while it's still reading only asks; a second tap skips it.
+  if(prefs.voiceWait && narrator.speaking && !autoOn && !skipOn){
+    const dt = Date.now() - skipVoiceAt;
+    if(dt < 800) return;   // mashing doesn't cut the voice off
+    if(dt > 3000){ skipVoiceAt = Date.now(); $("nextHint").hidden = false; $("nextHint").textContent = "🔊 reading… tap again to skip"; return; }
+  }
+  skipVoiceAt = 0; $("nextHint").textContent = "▼ tap";
   if(state.beatIdx < state.scene.beats.length){ state.beatIdx++; save(); showBeat(); }
 }
 
@@ -1691,6 +1715,7 @@ function resetArmed(on){
 function updateAudioUi(){
   const q = $("soundBtn"); if(!q) return;
   q.setAttribute("aria-pressed", String(!prefs.muted)); q.textContent = prefs.muted ? "Audio: Off" : "Audio: On";
+  $("voiceWaitToggle").checked = prefs.voiceWait; $("voiceWaitToggle").disabled = !prefs.voice;
   $("musicToggle").checked = prefs.music; $("sfxToggle").checked = prefs.sfx; $("voiceToggle").checked = prefs.voice;
   $("musicVol").value = Math.round(prefs.musicVol*100); $("sfxVol").value = Math.round(prefs.sfxVol*100);
   $("musicVol").disabled = !prefs.music; $("sfxVol").disabled = !prefs.sfx;
@@ -1714,6 +1739,7 @@ function updateAudioUi(){
 $("musicToggle").onchange = e => { prefs.music = e.target.checked; savePrefs(); mixer.apply(); updateAudioUi(); };
 $("sfxToggle").onchange = e => { prefs.sfx = e.target.checked; savePrefs(); mixer.apply(); updateAudioUi(); if(prefs.sfx) sfx.play("confirm"); };
 $("voiceToggle").onchange = e => { prefs.voice = e.target.checked; savePrefs(); if(!prefs.voice) narrator.stop(); updateAudioUi(); };
+$("voiceWaitToggle").onchange = e => { prefs.voiceWait = e.target.checked; savePrefs(); };
 $("voicePick").onchange = e => { prefs.narratorVoice = e.target.value; savePrefs(); narrator.say({kind:"narr", name:"Narrator"}, "This is how I'll tell your story."); };
 $("musicVol").oninput = e => { prefs.musicVol = Number(e.target.value)/100; mixer.apply(); };
 $("sfxVol").oninput = e => { prefs.sfxVol = Number(e.target.value)/100; mixer.apply(); };
