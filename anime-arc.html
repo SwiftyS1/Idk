@@ -214,6 +214,28 @@ button{cursor:pointer}
   .loc{top:84px}
   #app.choosing #portrait{opacity:0}
 }
+/* Bond moments: a one-shot banner, a warm stage glow while the scene plays, tier pills and unlocked facts in the cast list */
+.bondbanner{position:absolute;left:0;right:0;top:64px;margin-inline:auto;width:max-content;max-width:calc(100% - 32px);z-index:12;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 24px 11px;text-align:center;border-radius:16px;border:2px solid transparent;background:linear-gradient(160deg,#3a1236,#1c0f2e) padding-box,linear-gradient(100deg,var(--hot),#ff9db8 45%,var(--gold)) border-box;box-shadow:0 10px 34px rgba(255,79,139,.42),0 0 0 4px rgba(255,79,139,.12);overflow:hidden;animation:bondin 2.5s cubic-bezier(.2,1.25,.4,1) forwards}
+.bondbanner::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(110deg,transparent 35%,rgba(255,236,190,.38) 50%,transparent 65%);transform:translateX(-120%);animation:bondshine 1s .35s ease-out forwards}
+.bondbanner b{position:relative;font-family:var(--f-display);font-weight:400;font-size:clamp(18px,4.8vw,24px);line-height:1.1;letter-spacing:.03em;white-space:nowrap;color:#ffc2d6;background:linear-gradient(90deg,#ff8fb5,var(--gold));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 2px 0 rgba(0,0,0,.45))}
+.bondbanner span{position:relative;font-family:var(--f-ui);font-weight:700;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#ffe3ec;overflow-wrap:anywhere;max-width:100%}
+@keyframes bondin{0%{opacity:0;transform:translateY(-16px) scale(.86)}12%{opacity:1;transform:translateY(0) scale(1.05)}20%{transform:scale(1)}82%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-8px) scale(.98)}}
+@keyframes bondshine{to{transform:translateX(120%)}}
+#app.bondmoment::after{content:"";position:absolute;inset:0;z-index:5;pointer-events:none;background:radial-gradient(ellipse 75% 65% at 50% 42%,transparent 38%,rgba(255,79,139,.17) 70%,rgba(255,120,110,.34) 100%),linear-gradient(180deg,rgba(255,209,102,.07),transparent 40%);animation:bondglow 1.2s ease-out both}
+@keyframes bondglow{from{opacity:0}}
+#app.bondmoment #portrait svg{filter:drop-shadow(0 0 16px rgba(255,130,175,.5))}
+#app.bondmoment .dlg{border-color:rgba(255,143,181,.5);box-shadow:0 0 26px rgba(255,79,139,.18)}
+.tier{display:inline-block;vertical-align:1px;margin-left:6px;padding:1px 8px;border-radius:999px;border:1px solid var(--line);font-family:var(--f-ui);font-weight:700;font-size:10px;line-height:1.6;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
+.tier-0{color:var(--muted);background:rgba(255,255,255,.05)}
+.tier-1{color:#ffb3cd;background:rgba(255,79,139,.14);border-color:rgba(255,79,139,.45)}
+.tier-2{color:#fff;background:linear-gradient(90deg,var(--hot),#ff7fa9);border-color:#ff9dbd}
+.tier-3{color:#3a1a00;background:linear-gradient(90deg,#ffc94a,#ffe9a8 50%,var(--gold));border-color:#fff3c4;box-shadow:0 0 10px rgba(255,209,102,.5)}
+.member:has(>.reveals){flex-wrap:wrap}
+.reveals{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:3px;min-width:0;max-width:100%;font-size:12px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}
+.member>.reveals{flex:1 0 100%;margin-top:0;padding-left:54px}
+.reveals li{position:relative;padding-left:15px}
+.reveals li::before{content:"\2665";position:absolute;left:0;top:0;color:var(--hot);font-size:10px;line-height:17px}
+@media (max-width:560px){.bondbanner{top:116px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 
@@ -1545,6 +1567,12 @@ const sfx = {
       else if(kind==="whoosh") noiseHit(d, t, .35, 1, "bandpass", 400, 2400);
       else if(kind==="thump") synth(d, 90, t, .22, "sine", 1.4, {slideTo:40});
       else if(kind==="badge"){ [523,659,784,1047].forEach((f,i)=>synth(d, f, t+i*.07, .2, "triangle", .7)); }
+      else if(kind==="bondmoment"){
+        // Warm Fmaj9 bloom: a soft root, a rising arpeggio that rings into a chord, one high sparkle. Ends by about 1.1 s.
+        synth(d, 174.6, t, 1.0, "sine", .42, {attack:.04});
+        [349.2,440,523.3,659.3,784].forEach((f,i)=>synth(d, f, t+i*.085, 1.05-i*.085, "sine", .36, {attack:.015}));
+        synth(d, 1318.5, t+.42, .5, "triangle", .16, {attack:.01});
+      }
     }catch(e){}
   }
 };
