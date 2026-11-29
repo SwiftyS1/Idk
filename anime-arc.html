@@ -407,6 +407,10 @@ function clampN(v, lo, hi, d){ v = Math.round(Number(v)); return Number.isFinite
 function strList(a, max, len){ return (Array.isArray(a)?a:[]).slice(0,max).map(x=>clean(x,len)).filter(Boolean); }
 function pick(a){ return a[Math.floor(Math.random()*a.length)]; }
 function wait(ms){ return new Promise(r=>setTimeout(r,ms)); }
+/* Bond tiers: 0 Acquaintance, 1 Friend (bond 3+), 2 Confidant (6+), 3 Soulbound (9+). */
+const TIER_NAMES = ["Acquaintance","Friend","Confidant","Soulbound"];
+const BOND_ROLES = ["A","R","M"];
+function tierFor(bond){ const b = Number(bond)||0; return b>=9 ? 3 : b>=6 ? 2 : b>=3 ? 1 : 0; }
 const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /* ---------- storage ---------- */
@@ -430,6 +434,13 @@ function loadMeta(){
 }
 function saveMeta(){ try{ localStorage.setItem(META_KEY, JSON.stringify(meta)); }catch(e){} }
 
+/* Bond-moment fields. Saves from before bond moments have no tier: start one below the current tier,
+   so an old series gets one moment per character instead of a backlog of three. */
+function castBondFields(c){
+  const t = tierFor(clampN(c.bond,-5,10,0));
+  return {tier: c.tier===undefined ? Math.max(0, t-1) : clampN(c.tier,0,3,0), reveals: strList(c.reveals,6,90)};
+}
+
 /* A save is untrusted: rebuild it field by field so a tampered or broken one can't run code or crash Continue. */
 function sanitizeSave(s){
   if(!s || typeof s!=="object" || !s.hero || typeof s.hero!=="object") return null;
@@ -437,6 +448,7 @@ function sanitizeSave(s){
   let scene;
   try{ scene = normalizeScene(s.scene); }catch(e){ return null; }
   scene.recapShown = !!(s.scene && s.scene.recapShown);
+  scene.interlude = !!(s.scene && s.scene.interlude === true);
   const st = s.stats && typeof s.stats==="object" ? s.stats : {};
   const stats = {power:clampN(st.power,0,20,1), bond:clampN(st.bond,0,20,1), resolve:clampN(st.resolve,0,20,1)};
   const es = s.epStart && typeof s.epStart==="object" && s.epStart.stats ? s.epStart.stats : stats;
@@ -450,7 +462,7 @@ function sanitizeSave(s){
     series: clean(s.series,60) || "Your Own Arc",
     stats,
     epStart:{stats:{power:clampN(es.power,0,20,1), bond:clampN(es.bond,0,20,1), resolve:clampN(es.resolve,0,20,1)}},
-    cast: (Array.isArray(s.cast)?s.cast:[]).slice(0,30).map((c,i)=>c&&typeof c==="object"?{name:clean(c.name,30), role:clean(c.role,100)||"A new face", color:safeColor(c.color,i), bond:clampN(c.bond,-5,10,0), status:STATUSES.includes(c.status)?c.status:"alive"}:null).filter(c=>c&&c.name),
+    cast: (Array.isArray(s.cast)?s.cast:[]).slice(0,30).map((c,i)=>c&&typeof c==="object"?{name:clean(c.name,30), role:clean(c.role,100)||"A new face", color:safeColor(c.color,i), bond:clampN(c.bond,-5,10,0), status:STATUSES.includes(c.status)?c.status:"alive", ...castBondFields(c)}:null).filter(c=>c&&c.name),
     memory: strList(Array.isArray(s.memory)?s.memory.slice(-120):[],120,300),
     backlog: (Array.isArray(s.backlog)?s.backlog:[]).slice(-60).map(b=>({speaker:clean(b&&b.speaker,40)||"Narrator", text:clean(b&&b.text,400)})).filter(b=>b.text),
     bible:{summary:clean(b.summary,900), facts:strList(b.facts,12,140), threads:strList(b.threads,8,140)},
@@ -475,10 +487,35 @@ samplePromise.then(s => {
 /* The state a choice would lead to, without touching the real one (used for prompts and prefetch). */
 function project(tag, special){
   const s = JSON.parse(JSON.stringify(state));
+  s.bondDue = bondDueFor(state);
   if(tag) s.stats[tag] = Math.min(20, s.stats[tag] + (special ? 2 : 1));
   if(s.scene && s.scene.episodeEnd){ s.ep++; s.sceneInEp = 0; }
   if(!s.scene) s.sceneInEp = 0;
   return s;
+}
+
+/* Which cast members are this series' ally (A), rival (R) and mentor (M). The engine's names come first;
+   if the story introduced someone else in that role (Claude mode), match on the role text. */
+const ROLE_HINT = {A:/\b(friend|ally|partner|buddy|sidekick)\b/i, R:/\b(rival|nemesis)\b/i, M:/\b(mentor|teacher|master|sensei|coach|professor)\b/i};
+function bondCast(s){
+  const names = Engine.roles(s), out = {}, used = new Set();
+  for(const k of BOND_ROLES){ const c = s.cast.find(c=>c.name.toLowerCase()===String(names[k]).toLowerCase()); if(c){ out[k] = c; used.add(c); } }
+  for(const k of BOND_ROLES) if(!out[k]){ const c = s.cast.find(c=>!used.has(c) && ROLE_HINT[k].test(c.role)); if(c){ out[k] = c; used.add(c); } }
+  return out;
+}
+/* The engine decides (never Claude): a bond moment is due when A, R or M has reached a tier they haven't had a moment for.
+   Never right after an episode ending, never two in a row. One at a time, in A, R, M order; the rest wait their turn. */
+function bondDueFor(s){
+  if(!s || !s.scene || s.scene.interlude || s.scene.episodeEnd) return null;
+  const bc = bondCast(s);
+  for(const k of BOND_ROLES){
+    const c = bc[k];
+    if(!c || c.status==="dead" || c.status==="missing" || tierFor(c.bond) <= c.tier) continue;
+    const tier = Math.min(3, c.tier + 1);
+    if(useBuiltin() && !Engine.hasBondScene(k, tier)) continue;
+    return {role:k, name:c.name, tier};
+  }
+  return null;
 }
 
 function buildPrompt(s, action){
@@ -495,7 +532,11 @@ function buildPrompt(s, action){
   const recent = s.recent.length ? `AVOID REPEATING: recent locations (${[...new Set(s.recent.map(r=>r.loc))].join(", ")}), recent moods (${s.recent.slice(-3).map(r=>r.mood).join(", ")}), and these recent choice wordings: ${s.recent.slice(-3).flatMap(r=>r.choices).map(c=>`"${c}"`).join("; ")}. Vary pacing and settings.\n` : "";
   const total = s.picks.power + s.picks.bond + s.picks.resolve;
   const style = total >= 3 ? `PLAYER STYLE SO FAR: picked Power ${s.picks.power}x, Bond ${s.picks.bond}x, Resolve ${s.picks.resolve}x, own moves ${s.picks.custom}x. Let the story notice and react to this style.\n` : "";
-  const phase = k===1
+  const bd = s.bondDue;
+  const bdName = bd ? fence(bd.name,30) : "";
+  const phase = bd
+    ? `This is a BOND MOMENT: a quiet, personal interlude between ${hero} and ${bdName}, set a little apart from the episode's main plot (it does not count as one of the episode's ${SCENES_PER_EP} scenes). Their bond has just grown to "${TIER_NAMES[bd.tier]}". Theme: ${fence(Engine.bondTheme(bd.role, bd.tier),220)}. ${bdName} speaks in most beats and shows a side of themselves we haven't seen. Do not end the episode, give no episodeTitle, and keep the main plot paused. Also return "reveal": one short fact (under 90 characters) that ${bdName} shares about themselves, which stays true from now on.`
+    : k===1
     ? `This is the FIRST scene of Episode ${s.ep}: open with a strong hook${s.ep===1?" that establishes the world, the protagonist's ordinary life, and the first sign of something extraordinary":" that picks up right after the last cliffhanger and includes one callback to a choice from an earlier episode"}. Include "episodeTitle" (a punchy anime-style episode title).`
     : k>=SCENES_PER_EP
     ? `This is the FINAL scene of Episode ${s.ep}: deliver a payoff and end on a cliffhanger or dramatic reveal. Set "episodeEnd": true, give "nextEpisodeTitle", "keyChoice" (one sentence: the player's most important choice this episode and what it led to) and "bible" (an updated canon summary of the whole series so far in under 600 characters, up to 10 short facts that must stay true, and up to 6 open threads).`
@@ -514,8 +555,8 @@ ${bible}RECENT SCENES (one line each):
 ${mem}
 
 ${recent}${style}
-EVENT CARD for this scene (inspiration only; adapt it freely to the story so far, rename anything that doesn't fit, and skip it if it would break continuity):
-${Engine.eventCard(s)}
+${bd ? `BOND MOMENT with ${bdName} (${TIER_NAMES[bd.tier]}): no event card this time; focus on the two of them.` : `EVENT CARD for this scene (inspiration only; adapt it freely to the story so far, rename anything that doesn't fit, and skip it if it would break continuity):
+${Engine.eventCard(s)}`}
 
 ${phase}
 
@@ -528,7 +569,7 @@ LONG-RUNNING STORY RULES: keep continuity with everything above; plant mysteries
 FORMAT: 4-7 beats. Each beat's "speaker" is "Narrator", "${hero}" (spoken line), "${hero} (thoughts)" (inner monologue), a cast member's exact name, or "???" for someone not yet named. Each "text" under 230 characters, no stage-direction asterisks. Then exactly 3 distinct choices for what ${hero} does next, each tagged "power" (fight, push, use the ability), "bond" (connect, trust, protect someone) or "resolve" (stand firm, investigate, sacrifice); use each tag once. Also give one "special" move: a bold, dramatic option that needs a stat ("tag") at a level ("min", between ${Math.max(3, Math.min(...TAGS.map(t=>s.stats[t]))+1)} and 12) — sometimes reachable now, sometimes a goal to grow toward. If a character's situation changes, list it in "statusChanges" (values: ${STATUSES.join("|")}).
 
 Reply with ONLY this JSON:
-{"episodeTitle":"only on the first scene of an episode","location":"short place name","time":"day|dusk|night","mood":"calm|tense|battle|romantic|mystery|sad|comedic","beats":[{"speaker":"Narrator","text":"..."}],"choices":[{"text":"...","tag":"power"},{"text":"...","tag":"bond"},{"text":"...","tag":"resolve"}],"special":{"text":"...","tag":"resolve","min":6},"newCharacters":[{"name":"...","role":"one-line description","color":"#hex"}],"bondChanges":{"Name":1},"statusChanges":{},"memory":"one sentence summarising what happened in this scene","episodeEnd":false,"nextEpisodeTitle":"","keyChoice":"","bible":null}`;
+{"episodeTitle":"only on the first scene of an episode","location":"short place name","time":"day|dusk|night","mood":"calm|tense|battle|romantic|mystery|sad|comedic","beats":[{"speaker":"Narrator","text":"..."}],"choices":[{"text":"...","tag":"power"},{"text":"...","tag":"bond"},{"text":"...","tag":"resolve"}],"special":{"text":"...","tag":"resolve","min":6},"newCharacters":[{"name":"...","role":"one-line description","color":"#hex"}],"bondChanges":{"Name":1},"statusChanges":{},"memory":"one sentence summarising what happened in this scene","episodeEnd":false,"nextEpisodeTitle":"","keyChoice":"","bible":null${bd ? `,"reveal":"short fact about ${bdName}"` : ""}}`;
 }
 
 function normalizeScene(raw){
@@ -555,6 +596,7 @@ function normalizeScene(raw){
     nextEpisodeTitle: clean(raw.nextEpisodeTitle,80),
     keyChoice: clean(raw.keyChoice,220),
     bible: bib && bib.summary ? bib : null,
+    reveal: clean(raw.reveal,90),
   };
 }
 
@@ -571,7 +613,7 @@ function applyScene(sc){
     if(!name || /^(narrator|\?\?\?)$/i.test(name) || name.toLowerCase()===state.hero.name.toLowerCase() || state.cast.some(c=>c.name.toLowerCase()===name.toLowerCase())) continue;
     if(state.cast.length >= 30) break;
     const color = safeColor(nc.color, state.cast.length);
-    state.cast.push({name, role:clean(nc.role,100)||"A new face", color, bond:0, status:"alive"});
+    state.cast.push({name, role:clean(nc.role,100)||"A new face", color, bond:0, status:"alive", tier:0, reveals:[]});
     if(!meta.chars.some(c=>c.name.toLowerCase()===name.toLowerCase() && c.world===state.world)) meta.chars.push({name, color, world:state.world});
   }
   // Merge deltas per character first so case-variant keys can't stack past the per-scene limit.
@@ -1183,6 +1225,19 @@ const Engine = (() => {
     const ex = [...w.extras].sort(() => r() - .5);
     return {A:a, R:rv, M:m, extras:ex};
   }
+  /* Bond moments: the writer's BOND_SCENES / BOND_THEMES may be missing, so check before use. */
+  function roles(s){ const c = castFor(s); return {A:c.A[0], R:c.R[0], M:c.M[0]}; }
+  function bondVariants(role, tier){
+    const all = typeof BOND_SCENES !== "undefined" && BOND_SCENES && BOND_SCENES[role];
+    const v = Array.isArray(all) && all[tier-1];
+    return Array.isArray(v) ? v.filter(e => e && Array.isArray(e.b) && e.b.length) : [];
+  }
+  const hasBondScene = (role, tier) => bondVariants(role, tier).length > 0;
+  const BOND_FALLBACK = ["a quiet moment where they let their guard down and share something small and true","a secret, fear or old wound they have never told anyone","a promise or choice that ties your futures together for good"];
+  function bondTheme(role, tier){
+    const t = typeof BOND_THEMES !== "undefined" && BOND_THEMES && Array.isArray(BOND_THEMES[role]) ? BOND_THEMES[role][tier-1] : "";
+    return clean(t, 220) || BOND_FALLBACK[Math.max(0, Math.min(2, tier-1))];
+  }
   function ctxFor(s, r){
     const w = W[s.world] || W.academy, c = castFor(s);
     const X = c.extras[Math.floor(r() * Math.min(c.extras.length, 2 + Math.floor(s.ep / 2)))];
@@ -1231,9 +1286,14 @@ const Engine = (() => {
     const x = ctxFor(s, r);
     x.ATMO = pickR(r, x.w.atmo[pickR(r, ["day","dusk","night"])] || x.w.atmo.day);
     const k = s.sceneInEp + 1, first = k === 1, last = k >= SCENES_PER_EP;
-    const chain = chainFor(s);
+    const bd = s.bondDue && BOND_ROLES.includes(s.bondDue.role) && hasBondScene(s.bondDue.role, s.bondDue.tier) ? s.bondDue : null;
+    const chain = bd ? null : chainFor(s);
     let tpl;
-    if(chain){
+    if(bd){
+      x[bd.role] = bd.name;   // the cast member this moment is about, even if the story named them differently
+      tpl = Object.assign({}, pickR(r, bondVariants(bd.role, bd.tier)), {bond: true});
+    }
+    else if(chain){
       Object.assign(x, chainCtx(s), {ATMO: x.ATMO});
       x.C = asI(action);
       const part = chain.parts[Math.min(k, chain.parts.length) - 1];
@@ -1250,10 +1310,10 @@ const Engine = (() => {
         raw.push("N|" + pickR(r, REACT[tag][ok ? "ok" : "fail"]));
       } else raw.push("N|" + `${x.H} decides: ${clean(action,120).replace(/[.!]+$/,"")}.`);
     }
-    if(first && s.ep === 1 && !s.cast.length) raw.push("N|" + (pickR(r, x.w.atmo.day)), `T|Just another ordinary day. That's what I keep telling myself.`);
+    if(!bd && first && s.ep === 1 && !s.cast.length) raw.push("N|" + (pickR(r, x.w.atmo.day)), `T|Just another ordinary day. That's what I keep telling myself.`);
     raw.push(...tpl.b);
     if(tpl.follow) raw.push(...tpl.follow.b.slice(0, 2));
-    if(!last && (!tpl.chain || r() < .35)) raw.push("N|" + pickR(r, TWISTS));
+    if(!bd && !last && (!tpl.chain || r() < .35)) raw.push("N|" + pickR(r, TWISTS));
     const beats = [], newChars = [], seen = new Set(s.cast.map(c => c.name.toLowerCase()));
     for(const line of raw){
       const code = line[0], text = fill(line.slice(2), x), sp = speaker(code, x);
@@ -1266,16 +1326,23 @@ const Engine = (() => {
       beats.push({speaker: sp, text: cap1(text)});
     }
     const body = tpl.follow || tpl;
-    const choices = last
+    const choices = last && !bd
       ? [{text:"See what happens next", tag:"resolve"}]
       : (body.c || EVENTS[0].c).map(([t, g]) => ({text: cap1(fill(t, x)), tag: g}));
     const st = pickR(r, ["power","bond","resolve"]);
-    const special = last ? null : {text: fill(pickR(r, SPECIAL[st]), x), tag: st, min: 3 + Math.floor(r() * 7) + Math.floor(s.ep / 2)};
+    const special = last || bd ? null : {text: fill(pickR(r, SPECIAL[st]), x), tag: st, min: 3 + Math.floor(r() * 7) + Math.floor(s.ep / 2)};
     const bondChanges = {};
     if(tag === "bond") bondChanges[x.A] = 1;
-    if(tag === "power" && r() < .5) bondChanges[x.R] = 1;
-    if(tag === "resolve" && r() < .5) bondChanges[x.M] = 1;
+    if(tag === "power") bondChanges[x.R] = 1;
+    if(tag === "resolve") bondChanges[x.M] = 1;
     const arc = fill(pickR(rng(seriesSeed(s) + s.ep), ARCS), x);
+    if(bd) return {
+      episodeTitle: "", location: cap1(x.L.replace(/^(a|an|the) /i, "")), time: pickR(r, ["day","dusk","night"]),
+      mood: tpl.mood || "calm", beats, choices, special: null,
+      newCharacters: newChars.map(c => ({name: c.name, role: c.role, color: PALETTE[(hash(c.name)) % PALETTE.length]})),
+      bondChanges, memory: cap1(fill(tpl.m || "{H} and {" + bd.role + "} shared a quiet moment.", x)),
+      episodeEnd: false, nextEpisodeTitle: "", keyChoice: "", reveal: cap1(fill(tpl.reveal || "", x)),
+    };
     return {
       episodeTitle: first ? (chain ? chain.t : `${pickR(r, ADJ)} ${pickR(r, NOUN)}`) : "",
       location: cap1(x.L.replace(/^(a|an|the) /i, "")),
@@ -1294,7 +1361,7 @@ const Engine = (() => {
     const perWorld = Object.values(W).map(w => w.locs.length * w.objs.length * 3 * 2);
     return (EVENTS.length + FINALES.length + OPENERS.length * EVENTS.length) * TWISTS.length * perWorld.reduce((a,b)=>a+b, 0);
   };
-  return {scene, eventCard, combos, counts:{events:EVENTS.length, finales:FINALES.length, twists:TWISTS.length, openers:OPENERS.length, chains:CHAINS.length, worlds:Object.keys(W).length}};
+  return {scene, eventCard, combos, roles, hasBondScene, bondTheme, counts:{events:EVENTS.length, finales:FINALES.length, twists:TWISTS.length, openers:OPENERS.length, chains:CHAINS.length, worlds:Object.keys(W).length}};
 })();
 
 /* ---------- scene generation ---------- */
@@ -1384,6 +1451,7 @@ async function runScene(action, tag, opts = {}){
   hideEyecatch(); busy = false;
   if(opts.during) await opts.during;
   if(sc.episodeTitle && state.sceneInEp===1) await titleCard(`EPISODE ${state.ep}`, sc.episodeTitle);
+  if(sc.interlude && sc.bondWith) bondBanner(sc.bondWith.name, sc.bondWith.tier);
   renderScene(true);
   startPrefetch();
 }
@@ -1391,16 +1459,35 @@ async function runScene(action, tag, opts = {}){
 /* Everything changes only once a scene has really arrived, so Stop, errors and mid-load saves can't desync anything. */
 function commitScene(sc, proj, action, tag, opts){
   const prevStats = {...state.stats};
+  const bd = proj.bondDue || null;
   state.stats = proj.stats; state.ep = proj.ep; state.sceneInEp = proj.sceneInEp;
   if(state.sceneInEp===0) state.epStart = {stats: prevStats};
-  if(sc.episodeEnd && state.sceneInEp+1 < 3) sc.episodeEnd = false;          // no skipping a whole episode
-  if(!sc.episodeEnd && state.sceneInEp+1 >= SCENES_PER_EP+1){ sc.episodeEnd = true; sc.nextEpisodeTitle = sc.nextEpisodeTitle || "To Be Continued"; }
+  sc.interlude = !!bd;
+  if(bd){
+    // A bond moment sits between scenes: it never ends, titles or advances the episode, so 5-part chains stay intact.
+    sc.episodeEnd = false; sc.episodeTitle = ""; sc.nextEpisodeTitle = ""; sc.keyChoice = ""; sc.bible = null;
+  } else {
+    if(sc.episodeEnd && state.sceneInEp+1 < 3) sc.episodeEnd = false;          // no skipping a whole episode
+    if(!sc.episodeEnd && state.sceneInEp+1 >= SCENES_PER_EP+1){ sc.episodeEnd = true; sc.nextEpisodeTitle = sc.nextEpisodeTitle || "To Be Continued"; }
+  }
   if(sc.episodeTitle && state.sceneInEp===0) state.memory.push(`— Episode ${state.ep}: ${sc.episodeTitle} —`);
   dedupeChoices(sc);
   if(tag) state.picks[tag]++; else if(!opts.system) state.picks.custom++;
   const bonds = applyScene(sc);
+  if(bd){
+    const c = state.cast.find(c=>c.name.toLowerCase()===bd.name.toLowerCase());
+    if(c){
+      c.tier = Math.max(c.tier, bd.tier);
+      const rv = clean(sc.reveal, 90);
+      if(rv && !c.reveals.some(x=>x.toLowerCase()===rv.toLowerCase())){ c.reveals.push(rv); if(c.reveals.length > 6) c.reveals.splice(0, c.reveals.length-6); }
+      sc.bondWith = {name:c.name, tier:c.tier};
+    } else sc.interlude = false;
+  }
+  // Characters outside the ally/rival/mentor trio have no moments; their tier just follows their bond.
+  const trio = new Set(Object.values(bondCast(state)));
+  state.cast.forEach(c=>{ if(!trio.has(c)) c.tier = Math.max(c.tier, tierFor(c.bond)); });
   state.lastAction = action;
-  state.scene = sc; state.sceneInEp++; state.beatIdx = 0; state.sceneNo++;
+  state.scene = sc; if(!sc.interlude) state.sceneInEp++; state.beatIdx = 0; state.sceneNo++;
   if(!useBuiltin()){ state.scenesWritten++; sessionScenes++; }
   if(opts.special) award("hidden");
   checkBadges();
@@ -1657,6 +1744,7 @@ function renderScene(fresh){
   renderHud();
   $("box").hidden = false; $("box").classList.remove("empty");
   $("loc").hidden = false; $("loc").textContent = `${sc.location} · ${sc.time}`;
+  $("app").classList.toggle("bondmoment", !!sc.interlude);
   scene.set(sc);
   music.start(sc.mood);
   if(fresh) impact(sc.mood);
@@ -1951,6 +2039,17 @@ function previouslyOn(){
     const b = document.createElement("button"); b.className="btn"; b.type="button"; b.textContent="Continue the story";
     b.onclick = close; row.append(b); inner.append(row);
   });
+}
+
+/* Bond-moment banner (styled by the artist). Purely visual: it never takes focus or taps. */
+function bondBanner(name, tier){
+  document.querySelectorAll(".bondbanner").forEach(b=>b.remove());
+  const el = document.createElement("div"); el.className="bondbanner"; el.setAttribute("role","status"); el.style.pointerEvents="none";
+  const b = document.createElement("b"); b.textContent = "♥ Bond moment";
+  const sp = document.createElement("span"); sp.textContent = `${name} · ${TIER_NAMES[clampN(tier,0,3,1)]}`;
+  el.append(b, sp); $("app").append(el);
+  sfx.play("bondmoment");
+  setTimeout(()=>el.remove(), 2600);
 }
 
 let toastT;
@@ -2424,7 +2523,10 @@ function openPanel(showLog){
     const d = document.createElement("div"); d.className="dot"; d.style.background=safeColor(c.color,i);
     d.innerHTML = animeSVG(c.bond===null ? state.hero.look : castLook(c.name, c.color, state.world), {id:"m"+i, expression:"smile", noGlow:true});
     const info = document.createElement("div"); const b=document.createElement("b"); b.textContent=c.name;
-    const s=document.createElement("small"); s.textContent = c.status && c.status!=="alive" ? `${c.role} · ${c.status}` : c.role; info.append(b,s);
+    const s=document.createElement("small"); s.textContent = c.status && c.status!=="alive" ? `${c.role} · ${c.status}` : c.role; info.append(b);
+    if(c.bond!==null){ const t = clampN(c.tier,0,3,0), pill = document.createElement("span"); pill.className = `tier tier-${t}`; pill.textContent = TIER_NAMES[t]; info.append(" ", pill); }
+    info.append(s);
+    if(c.bond!==null && Array.isArray(c.reveals) && c.reveals.length){ const ul = document.createElement("ul"); ul.className="reveals"; c.reveals.forEach(r=>{ const li = document.createElement("li"); li.textContent = r; ul.append(li); }); info.append(ul); }
     m.append(d,info);
     if(c.bond!==null){ const h=document.createElement("div"); h.className="hearts"; h.textContent = c.bond>=0 ? `♥ ${c.bond}` : `✕ ${-c.bond}`; h.title = c.bond>=0?"Bond":"Hostility"; m.append(h); }
     cl.append(m);
