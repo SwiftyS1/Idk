@@ -221,6 +221,58 @@ async function runtime(){
         ok("R09d Claude-mode bond moment", bp.includes(ally) && bp.includes("Friend") && bp.includes('"reveal"') && st.scene.interlude === true && st.sceneInEp === 2 && a.tier === 1 && a.reveals.length === 1 && a.reveals[0].length <= 90 && pill === 1 && lis === 1 && !pw && !p.errs.length,
           `prompt ${!!bp}, interlude ${st.scene.interlude}, sceneInEp ${st.sceneInEp}, tier ${a && a.tier}, reveal len ${a && a.reveals[0] && a.reveals[0].length}, pill ${pill}, li ${lis}, pwned ${pw}, errors ${p.errs.join(" | ")}`);
         await p.close(); }
+      // R10 desktop: the bond banner must not cover a toast, the HUD or the dialogue box. Measures rects; assumes no positions.
+      if(!HAS_BOND_DATA) skip("R10 bond banner clear of toast/HUD/dialogue", "SKIPPED: no BOND_SCENES in this build");
+      else { const p = await page(load(save("builtin")), 1280, 800);
+        await p.click("#continueBtn"); await ready(p);
+        await pump(p, 1);
+        let shown = false;
+        for(let i=0;i<20 && !shown;i++){ shown = !!(await p.locator(".bondbanner").count()); if(!shown) await p.waitForTimeout(50); }
+        // A badge toast firing at the same moment: same element the game's toast() makes, so the game's .toast CSS applies.
+        await p.evaluate(() => { const t = document.createElement("div"); t.className = "toast"; t.setAttribute("role","status"); t.textContent = "Badge unlocked: Pilot Episode"; document.getElementById("app").append(t); });
+        await p.waitForTimeout(700);   // let entry animations settle
+        const m = await p.evaluate(() => {
+          const r = el => { if(!el) return null; const b = el.getBoundingClientRect(); return {l:b.left, t:b.top, r:b.right, b:b.bottom}; };
+          return {banner: r(document.querySelector(".bondbanner")), toast: r(document.querySelector(".toast")), hud: r(document.getElementById("hud")), dlg: r(document.querySelector(".dlg"))};
+        });
+        const hit = (a, b) => a && b && Math.min(a.r, b.r) - Math.max(a.l, b.l) > 0.5 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 0.5;
+        const over = ["toast","hud","dlg"].filter(k => hit(m.banner, m[k]));
+        const fmt = o => o ? `${o.l|0},${o.t|0}-${o.r|0},${o.b|0}` : "none";
+        ok("R10 bond banner clear of toast/HUD/dialogue", shown && m.banner && m.toast && m.hud && m.dlg && !over.length && !p.errs.length,
+          `banner ${fmt(m.banner)}, toast ${fmt(m.toast)}, hud ${fmt(m.hud)}, dlg ${fmt(m.dlg)}${over.length ? ", overlaps " + over.join("+") : ""}${p.errs.length ? ", errors " + p.errs.join(" | ") : ""}`);
+        await p.close(); }
+      // R11 pacing: A, R and M all owed three moments. Over ~30 built-in scenes, interludes need 2+ normal scenes between them,
+      // never follow an episode ending, never advance sceneInEp/ep; the banner never lingers into a normal scene; the Menu clears it.
+      if(!HAS_BOND_DATA) skip("R11 bond moment pacing", "SKIPPED: no BOND_SCENES in this build");
+      else { const roles = ENG ? ENG.roles(who) : {A:"Hana", R:"Ryo", M:"Sensei"};
+        const json = save("builtin", {cast:[{name:roles.A, role:"childhood friend", color:"#ff8fb5", bond:9, tier:0}, {name:roles.R, role:"rival", color:"#6ee7ff", bond:9, tier:0}, {name:roles.M, role:"mentor", color:"#ffd166", bond:9, tier:0}]});
+        const p = await page(load(json));
+        await p.click("#continueBtn"); await ready(p);
+        const seq = [], bad = [];
+        let prev = await readSave(p), lingering = 0, reactInInterlude = 0;
+        for(let n = 0; n < 30; n++){
+          if(!(await pump(p, 1))){ bad.push("stuck at step " + n); break; }
+          const st = await readSave(p);
+          if(st.sceneNo !== prev.sceneNo + 1){ bad.push(`step ${n}: sceneNo ${prev.sceneNo}->${st.sceneNo}`); prev = st; continue; }
+          const il = st.scene.interlude === true;
+          if(il && prev.scene.episodeEnd) bad.push(`interlude right after episodeEnd at scene ${st.sceneNo}`);
+          if(il && (st.sceneInEp !== prev.sceneInEp || st.ep !== prev.ep)) bad.push(`interlude moved sceneInEp/ep at scene ${st.sceneNo}`);
+          if(il && typeof st.sinceBond === "number" && st.sinceBond !== 0) bad.push(`sinceBond ${st.sinceBond} after interlude`);
+          if(!il && await p.locator(".bondbanner").count()) lingering++;
+          seq.push(il ? "B" : "n");
+          prev = st;
+        }
+        const s = seq.join(""), gaps = [...s.matchAll(/B(n*)(?=B)/g)].map(m => m[1].length);
+        if(gaps.some(g => g < 2)) bad.push("gaps " + gaps.join(","));
+        if((s.match(/B/g)||[]).length < 3) bad.push("only " + (s.match(/B/g)||[]).length + " interludes in 30 scenes");
+        if(lingering) bad.push(`banner still up in ${lingering} normal scene(s)`);
+        // Menu clears a banner that is up.
+        await p.evaluate(() => { const e = document.createElement("div"); e.className = "bondbanner"; e.textContent = "Bond moment"; document.getElementById("app").append(e); });
+        await p.click("#menuBtn"); await p.waitForTimeout(100);
+        const menuLeft = await p.locator(".bondbanner").count();
+        if(menuLeft) bad.push("banner survives opening the Menu");
+        ok("R11 bond moment pacing", !bad.length && !p.errs.length, `${s} (gaps ${gaps.join(",") || "-"})${bad.length ? "; " + bad.slice(0,5).join("; ") : ""}${p.errs.length ? "; errors " + p.errs.join(" | ") : ""}`);
+        await p.close(); }
     }
   } catch(e){ ok("R99 runtime harness", false, e.message); }
   await b.close();

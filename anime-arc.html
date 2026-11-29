@@ -363,6 +363,7 @@ const $ = id => document.getElementById(id);
 const SAVE_KEY = "your-own-arc-v1";
 const META_KEY = "your-own-arc-meta-v1";
 const SCENES_PER_EP = 5;
+const BOND_GAP = 2;   // normal scenes required between two bond moments (pacing)
 const TIMEOUT_MS = 45000;
 const PALETTE = ["#ff8fb5","#6ee7ff","#ffd166","#b69cff","#7ef0b0","#ff9f6e","#f5f5ff","#ff6b6b"];
 const TAGS = ["power","bond","resolve"];
@@ -493,7 +494,7 @@ function sanitizeSave(s){
     recent:(Array.isArray(s.recent)?s.recent:[]).slice(-6).map(r=>({loc:clean(r&&r.loc,50), mood:clean(r&&r.mood,12), choices:strList(r&&r.choices,4,160)})),
     picks:{power:clampN(pk.power,0,9999,0), bond:clampN(pk.bond,0,9999,0), resolve:clampN(pk.resolve,0,9999,0), custom:clampN(pk.custom,0,9999,0)},
     ep: clampN(s.ep,1,999,1), sceneInEp: clampN(s.sceneInEp,0,SCENES_PER_EP+2,1), beatIdx: clampN(s.beatIdx,0,20,0), scene,
-    sceneNo: clampN(s.sceneNo,0,999999,0), scenesWritten: clampN(s.scenesWritten,0,999999,0),
+    sceneNo: clampN(s.sceneNo,0,999999,0), sinceBond: clampN(s.sinceBond,0,99,99), scenesWritten: clampN(s.scenesWritten,0,999999,0),
     engine: ["fast","rich","builtin"].includes(s.engine) ? s.engine : "fast",
     textSpeed: ["normal","fast","instant"].includes(s.textSpeed) ? s.textSpeed : "normal",
     prefetch: s.prefetch!==false,
@@ -528,9 +529,11 @@ function bondCast(s){
   return out;
 }
 /* The engine decides (never Claude): a bond moment is due when A, R or M has reached a tier they haven't had a moment for.
-   Never right after an episode ending, never two in a row. One at a time, in A, R, M order; the rest wait their turn. */
+   Never right after an episode ending, never two in a row, and only after BOND_GAP normal scenes since the last one
+   (sinceBond; old saves default high). One at a time, in A, R, M order; the rest wait their turn. */
 function bondDueFor(s){
   if(!s || !s.scene || s.scene.interlude || s.scene.episodeEnd) return null;
+  if(clampN(s.sinceBond,0,99,99) < BOND_GAP) return null;
   const bc = bondCast(s);
   for(const k of BOND_ROLES){
     const c = bc[k];
@@ -1379,8 +1382,8 @@ const Engine = (() => {
     else if(first && s.ep > 1) tpl = Object.assign({}, pickR(r, OPENERS), {follow: pickR(r, EVENTS)});
     else tpl = pickR(r, EVENTS);
     const raw = [];
-    // React to what the player just did, with a stat check.
-    if(s.scene && action){
+    // React to what the player just did, with a stat check. Not in a bond moment: an action beat clashes with its quiet opening.
+    if(s.scene && action && !bd){
       if(tag){
         const need = 2 + Math.floor(r() * 6), ok = s.stats[tag] >= need || r() < .35;
         raw.push("N|" + pickR(r, REACT[tag][ok ? "ok" : "fail"]));
@@ -1564,6 +1567,7 @@ function commitScene(sc, proj, action, tag, opts){
   state.cast.forEach(c=>{ if(!trio.has(c)) c.tier = Math.max(c.tier, tierFor(c.bond)); });
   state.lastAction = action;
   state.scene = sc; if(!sc.interlude) state.sceneInEp++; state.beatIdx = 0; state.sceneNo++;
+  state.sinceBond = sc.interlude ? 0 : Math.min(99, clampN(state.sinceBond,0,99,99) + 1);
   if(!useBuiltin()){ state.scenesWritten++; sessionScenes++; }
   if(opts.special) award("hidden");
   checkBadges();
@@ -1827,6 +1831,7 @@ function renderScene(fresh){
   $("box").hidden = false; $("box").classList.remove("empty");
   $("loc").hidden = false; $("loc").textContent = `${sc.location} · ${sc.time}`;
   $("app").classList.toggle("bondmoment", !!sc.interlude);
+  if(!sc.interlude) clearBondBanner();   // a fast reader must not carry the banner into the next scene
   scene.set(sc);
   music.start(sc.mood);
   if(fresh) impact(sc.mood);
@@ -2124,8 +2129,9 @@ function previouslyOn(){
 }
 
 /* Bond-moment banner (styled by the artist). Purely visual: it never takes focus or taps. */
+function clearBondBanner(){ document.querySelectorAll(".bondbanner").forEach(b=>b.remove()); }
 function bondBanner(name, tier){
-  document.querySelectorAll(".bondbanner").forEach(b=>b.remove());
+  clearBondBanner();
   const el = document.createElement("div"); el.className="bondbanner"; el.setAttribute("role","status"); el.style.pointerEvents="none";
   const b = document.createElement("b"); b.textContent = "♥ Bond moment";
   const sp = document.createElement("span"); sp.textContent = `${name} · ${TIER_NAMES[clampN(tier,0,3,1)]}`;
@@ -2482,7 +2488,7 @@ $("startBtn").onclick = () => {
     hero:{name, power, look: sanitizeLook(setupLook)}, world:sel.world, arch:sel.arch, vibe:sel.vibe, series: seriesTitle(sel.world,name),
     stats:{power:1,bond:1,resolve:1}, epStart:{stats:{power:1,bond:1,resolve:1}}, cast:[], memory:[], backlog:[],
     bible:{summary:"", facts:[], threads:[]}, recent:[], picks:{power:0,bond:0,resolve:0,custom:0},
-    ep:1, sceneInEp:0, beatIdx:0, scene:null, sceneNo:0, scenesWritten:0,
+    ep:1, sceneInEp:0, beatIdx:0, scene:null, sceneNo:0, sinceBond:99, scenesWritten:0,
     engine: prev.engine || (sampleFn ? "fast" : "builtin"), textSpeed: prev.textSpeed || "normal", prefetch: prev.prefetch!==false,
     lastPlayed:0,
   };
@@ -2596,7 +2602,7 @@ $("logBtn").addEventListener("click", e=>{ e.stopPropagation(); openPanel(true);
 /* ---------- panel ---------- */
 function openPanel(showLog){
   if(!state) return;
-  stopAuto(); stopSkip();
+  stopAuto(); stopSkip(); clearBondBanner();
   const cl = $("castList"); cl.replaceChildren();
   const arch = ARCHES.find(a=>a.id===state.arch) || ARCHES[0];
   const all = [{name:state.hero.name, role:`You · ${arch.name} · ${state.hero.power}`, color:"#ff4f8b", bond:null}, ...state.cast];
