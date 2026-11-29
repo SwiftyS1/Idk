@@ -323,6 +323,10 @@ const WORLDS = [
   {id:"mecha", name:"Iron Horizon", blurb:"A frontier academy where teen pilots guard the wall in giant mechs.", desc:"a desert frontier where a giant wall holds back an alien hive, and teenagers train at a pilot academy to fight in towering mechs while the politicians back home keep secrets", sky:"dusk"},
   {id:"train", name:"Midnight Express", blurb:"A train between worlds where every stop is a new mystery.", desc:"an endless night train that travels between worlds and between the living and the lost, where every carriage holds a secret and nobody remembers boarding", sky:"night"},
   {id:"kitchen", name:"Flame Kitchen", blurb:"A culinary academy where cooking battles decide everything.", desc:"an elite culinary academy where cooking duels decide rank, expulsion and fortune, judges' reactions are legendary, and a single dish can change a life", sky:"day"},
+  {id:"ninja", name:"Mist Valley", blurb:"A hidden ninja village where young shinobi earn their headbands.", desc:"a hidden ninja village in misty mountains where young shinobi train, take missions, and uncover the secrets of the clans while a war between daimyos looms", sky:"dusk"},
+  {id:"idol", name:"Starlight Stage", blurb:"An idol survival show where the stage has real magic.", desc:"a cutthroat idol survival show where trainees compete for debut, songs sung from the heart carry real magic, and something sinister lurks behind the stage", sky:"night"},
+  {id:"bloom", name:"Bloomfall", blurb:"Years after the end, flowers swallowed the cities. Survivors rebuild.", desc:"a gentle post-apocalypse years after the Bloom, when giant flowers and forests swallowed the cities, where small survivor camps grow food, scavenge ruins and dodge flower beasts", sky:"day"},
+  {id:"space", name:"Starbound", blurb:"A starship academy at the edge of known space.", desc:"a space academy aboard a starship at the edge of known space, where cadets train as pilots, engineers and diplomats while pirates, alien relics and a strange signal threaten the galaxy", sky:"night"},
   {id:"isekai", name:"Second Life", blurb:"You died and woke up in a fantasy kingdom with a glitched status window.", desc:"a sword-and-sorcery kingdom where the protagonist has just been reincarnated from modern Earth with a glitchy status window nobody else can see, and the Demon Lord's army is on the move", sky:"day"},
 ];
 const ARCHES = [
@@ -962,6 +966,183 @@ const Engine = (() => {
     atmo:{day:["The kitchen roars with fire and shouting.","The smell of fresh bread drifts across campus."],dusk:["Steam rises from a hundred stalls as the night market opens.","Knives rest after a long day of battles."],night:["One kitchen light is still on. Someone is practicing.","The ovens tick as they cool."]},
   };
 
+  /* ===== Story chains: whole-episode storylines told across five connected scenes.
+     {C} = what the player chose in the previous scene. Part 5 is the episode finale. ===== */
+  const CHAINS = [
+    {t:"The Tournament", parts:[
+      {mood:"calm", b:["N|Posters cover {L}: a tournament, and the prize is {O}.","A|We're entering. Don't argue.","R|Try not to embarrass yourself in round one, {H}."], c:[["Sign up and declare you'll win it all","power"],["Sign up as a team with {A}","bond"],["Scout the other fighters first","resolve"]], m:"{H} entered a tournament with {O} as the prize."},
+      {mood:"battle", b:["N|Round one. {H}'s opponent is twice their size.","X|Easy win.","T|Last time I {C}. This time I'm ready.","N|The bell rings."], c:[["Win in one move","power"],["Fight the way you trained with {A}","bond"],["Let them wear themselves out","resolve"]], m:"{H} fought through round one of the tournament."},
+      {mood:"tense", b:["N|Between rounds, {A} finds something in the locker room at {L}: {F}'s symbol, and a vial of something dark.","A|Someone's poisoning fighters.","T|The tournament is a trap. But for who?"], c:[["Storm the organizers' office","power"],["Warn the other fighters","bond"],["Keep fighting and watch for the poisoner","resolve"]], m:"{H} discovered {F} was rigging the tournament."},
+      {mood:"battle", b:["N|Semifinal: {R}. The crowd goes wild.","R|I heard what you found. Doesn't matter. I still want to beat you.","T|Then let's give them a real fight.","N|Halfway through, {R} staggers. They've been poisoned."], c:[["Finish the match to get to the final","power"],["Stop the match and help {R}","bond"],["Find the antidote before anyone else falls","resolve"]], m:"{R} was poisoned during the semifinal against {H}."},
+      {mood:"battle", b:["N|The final at {L}. The opponent steps out: a champion from {F}.","Q|You've come far. This is where it ends.","A|Everyone's watching, {H}! Show them!","N|{P} meets the champion's strike, and the arena shakes. When the dust clears, {O} is gone from its stand."], m:"The tournament final ended with {O} stolen in the chaos."},
+    ]},
+    {t:"The Missing Friend", parts:[
+      {mood:"mystery", b:["N|{A} didn't come home last night.","X|I saw them heading toward {L}. They looked scared.","T|{A} never gets scared. Something's very wrong."], c:[["Go to {L} right now","power"],["Gather everyone to search","bond"],["Search {A}'s room for clues","resolve"]], m:"{A} went missing near {L}."},
+      {mood:"tense", b:["N|At {L}, {H} finds {A}'s bag. Inside, {O} and a half-finished note.","N|'If I don't come back, don't trust—' The rest is torn off.","T|Don't trust who?"], c:[["Follow the drag marks","power"],["Ask {M} for help","bond"],["Study the torn edge","resolve"]], m:"{H} found {A}'s bag and a torn warning note."},
+      {mood:"mystery", b:["N|The trail leads to {F}. Someone inside opens a side door.","X|You're looking for your friend. I can help. For a price.","T|I {C}. Now I have to trust a stranger?"], c:[["Force the truth out of them","power"],["Promise them protection","bond"],["Pay the price","resolve"]], m:"A stranger offered to lead {H} to {A}, for a price."},
+      {mood:"battle", b:["N|{A} is there, chained, in the basement of {L}.","A|{H}! It's a trap! Get out!","N|The doors slam shut. {R} steps out of the shadows.","R|Sorry. I didn't have a choice."], c:[["Break the chains first","power"],["Talk {R} out of it","bond"],["Find out who's forcing {R}","resolve"]], m:"{R} lured {H} into a trap to save {A}."},
+      {mood:"tense", b:["N|{H} gets {A} out. They run until {L} is far behind.","A|You came. You actually came.","N|But {A} won't stop shaking. And in their hand, they're gripping something they won't let anyone see.","T|What did they do to you?"], m:"{H} rescued {A}, who is hiding something they brought back."},
+    ]},
+    {t:"The Traitor", parts:[
+      {mood:"tense", b:["N|Every plan the group made this week has failed. {F} was always waiting.","M|There's a traitor among us.","A|No. No way."], c:[["Demand everyone prove their loyalty","power"],["Say you trust every one of them","bond"],["Quietly set up a test","resolve"]], m:"{M} warned that someone in the group is a traitor."},
+      {mood:"mystery", b:["N|{H} plants a fake secret with each person. Only one of them gets leaked.","T|It's the one I told {X}.","X|Hey, {H}. Want to grab food later?"], c:[["Confront {X} right away","power"],["Give {X} a chance to explain","bond"],["Watch {X} and see who they meet","resolve"]], m:"{H}'s test pointed to {X} as the traitor."},
+      {mood:"tense", b:["N|{H} follows {X} to {L}. They meet someone from {F}.","N|But {X} isn't handing over secrets. They're handing over money. For someone's freedom.","T|After I {C}, I wasn't expecting this."], c:[["Step in and stop the exchange","power"],["Wait and ask {X} about it later","bond"],["Follow the {F} agent instead","resolve"]], m:"{X} was paying {F} to free someone they love."},
+      {mood:"sad", b:["X|They have my sister. I gave them small things. Never you. I swear.","A|You put us all in danger!","X|I know. I'm sorry. I didn't know what else to do.","T|What would I have done?"], c:[["Rescue {X}'s sister together","bond"],["Go after {F} yourself","power"],["Use {X} to feed {F} lies","resolve"]], m:"{X} confessed {F} was holding their sister."},
+      {mood:"battle", b:["N|The group storms {F}'s hideout at {L}. {X} fights hardest of all.","X|Thank you. For not giving up on me.","N|They free the sister. But on the way out, {M} stops cold.","M|That wasn't the only traitor. Someone told them we were coming."], m:"The group rescued {X}'s sister, and {M} realized there is a second traitor."},
+    ]},
+    {t:"Training Camp", parts:[
+      {mood:"calm", b:["N|{M} takes everyone to a camp at {L}. No phones. No snacks.","M|Five days. When you leave, you'll be different.","A|Or dead."], c:[["Volunteer for the hardest course","power"],["Make a pact to get through it together","bond"],["Ask what the real test is","resolve"]], m:"{M} began a five-day training camp at {L}."},
+      {mood:"comedic", b:["N|Day two. Everyone's exhausted. {A} has started talking to a rock.","A|The rock gets me.","R|I hate all of you.","T|After I {C}, my legs stopped working. Totally worth it."], c:[["Train through the night","power"],["Cook everyone a real dinner","bond"],["Practice your basics alone","resolve"]], m:"The training camp pushed everyone to their limits."},
+      {mood:"tense", b:["N|Day three. A storm hits {L}. {R} is missing from the cabin.","M|Nobody goes out. That's an order.","T|{R} wouldn't leave without a reason."], c:[["Go out into the storm anyway","power"],["Convince {M} to let you go together","bond"],["Figure out where {R} would go","resolve"]], m:"{R} vanished into a storm during training camp."},
+      {mood:"sad", b:["N|{H} finds {R} at a grave near {L}. Their family's grave.","R|I come here every year. I didn't think anyone would follow.","T|I've never seen {R} cry."], c:[["Stay with {R}","bond"],["Promise {R} you'll get stronger together","resolve"],["Challenge {R} to a sparring match to take their mind off it","power"]], m:"{H} found {R} mourning their family."},
+      {mood:"battle", b:["N|Final day: everyone against {M} at {L}.","M|Show me what you've learned. All of you.","N|For one second, the whole group moves as one. {M} smiles, and steps back.","M|Good. Because you'll need it. {F} knows where we are."], m:"The group passed {M}'s final test, just as {F} found the camp."},
+    ]},
+    {t:"The Festival", parts:[
+      {mood:"calm", b:["N|The town festival is tomorrow at {L}. Everyone has a job.","A|You're on stall duty with me. Don't burn anything.","X|And I'm in charge of the fireworks!"], c:[["Volunteer for the heavy lifting","power"],["Help {A} with the stall","bond"],["Check the festival grounds for trouble","resolve"]], m:"The group prepared for the festival at {L}."},
+      {mood:"comedic", b:["N|Festival day. The stall is a disaster. In a good way.","A|We've sold everything! Even the burnt ones!","R|I want three. Don't tell anyone.","T|I {C}, and somehow it worked out."], c:[["Win the strength contest","power"],["Take {A} to see the lanterns","bond"],["Keep an eye on the strangers in the crowd","resolve"]], m:"The festival stall was a hit."},
+      {mood:"romantic", b:["N|The lanterns go up over {L}.","A|Make a wish. Out loud. Mine's dumb, so I'll go first.","A|I wish next year is just like this. All of us. Nobody missing."], c:[["Wish for the same thing","bond"],["Wish to be strong enough to protect it","power"],["Keep your wish secret","resolve"]], m:"{A} wished for everyone to still be together next year."},
+      {mood:"tense", b:["N|A firework goes wrong. It's not a firework. It's a signal.","X|Those aren't mine!","N|{F} pours into the festival from every side.","T|Of course. Of course tonight."], c:[["Hold them off at the main gate","power"],["Get the kids and families out","bond"],["Find who sent the signal","resolve"]], m:"{F} attacked the festival using a firework signal."},
+      {mood:"sad", b:["N|By morning, the festival grounds at {L} are quiet and broken.","A|At least everyone got out.","N|Nearly everyone. {X}'s stall is empty. On the counter, {O} and a note: 'They wanted me. Not you.'","T|Not again."], m:"After the festival attack, {X} was taken."},
+    ]},
+    {t:"The Heist", parts:[
+      {mood:"tense", b:["N|{O} is locked in {F}'s vault under {L}. They'll use it to wake {T}.","M|We have one night. We do this clean.","R|Clean is boring. I'm in."], c:[["Take the role of the muscle","power"],["Recruit everyone you trust","bond"],["Draw up the plan yourself","resolve"]], m:"The group planned a heist to steal {O} from {F}."},
+      {mood:"comedic", b:["N|Planning session. {A} has drawn the vault as a cat.","A|The cat is the vault. Obviously.","R|We're all going to prison.","T|I {C}. I'm starting to regret it."], c:[["Practice breaking in for real","power"],["Give everyone a job they're good at","bond"],["Memorize every guard schedule","resolve"]], m:"The heist plans came together, sort of."},
+      {mood:"tense", b:["N|Midnight. Inside {L}. Everything's going perfectly.","X|Too perfectly. Where are the guards?","N|A slow clap echoes down the hallway."], c:[["Go loud and grab {O}","power"],["Get everyone out","bond"],["Keep going, it might be a bluff","resolve"]], m:"The heist went too smoothly and {F} was waiting."},
+      {mood:"battle", b:["R|Go! I'll hold them here!","H|We're not leaving you!","R|You're not leaving me. You're coming back for me. Big difference.","N|The vault door opens. {O} is right there."], c:[["Grab {O} and run back for {R}","power"],["Leave {O}, save {R}","bond"],["Trust {R} and finish the job","resolve"]], m:"{R} stayed behind so the heist could succeed."},
+      {mood:"mystery", b:["N|Back at {L}, they open the case. {O} is inside. And under it, a note.","N|'Thank you for delivering it to the right place. — {T}'","A|Wait. What does that mean?","T|It means we were never stealing it. We were moving it."], m:"The heist turned out to be {T}'s plan all along."},
+    ]},
+    {t:"The Rival's Secret", parts:[
+      {mood:"mystery", b:["N|{R} has been skipping training. And sneaking out every night.","A|Want to follow them? I want to follow them.","T|This is none of my business. I'm absolutely going."], c:[["Follow them tonight","power"],["Just ask {R} directly","bond"],["Ask around about where they go","resolve"]], m:"{R} had been sneaking out every night."},
+      {mood:"tense", b:["N|{R} goes to {L} and meets someone from {F}.","T|No. Not {R}.","A|After you {C}... I didn't want it to be this."], c:[["Confront them both","power"],["Wait and give {R} the benefit of the doubt","bond"],["Get closer to hear what they're saying","resolve"]], m:"{H} saw {R} meeting with {F}."},
+      {mood:"sad", b:["R|Fine. You want to know? {F} raised me. They're the only family I had.","R|I'm trying to get out. It's not easy.","T|I've been calling them an enemy since the day we met."], c:[["Offer to help them get out","bond"],["Ask what {F} wants from them","resolve"],["Swear to take {F} down for them","power"]], m:"{R} revealed {F} raised them."},
+      {mood:"battle", b:["N|{F} finds out. They come for {R} at {L}.","R|Go. This isn't your fight.","H|It is now."], c:[["Stand in front of {R}","power"],["Fight side by side","bond"],["Get {R} out while the others hold the line","resolve"]], m:"{F} came for {R}, and {H} stood with them."},
+      {mood:"romantic", b:["N|Afterwards, on the roof of {L}, {R} sits close to {H}.","R|Why did you do that?","H|Because you'd have done it for me.","R|...Yeah. I would. Don't let it go to your head."], m:"{R} admitted they'd do anything for {H}, and they became true allies."},
+    ]},
+    {t:"Haunted Week", parts:[
+      {mood:"mystery", b:["N|Things start moving on their own at {L}. Doors. Chairs. {A}'s lunch.","A|My lunch! Who would DO this?","X|Ghosts. Obviously ghosts."], c:[["Spend the night to catch it","power"],["Ask everyone about strange things they've seen","bond"],["Research the history of {L}","resolve"]], m:"Strange hauntings began at {L}."},
+      {mood:"comedic", b:["N|The ghost-catching operation is going badly.","R|Why am I holding a flashlight and a frying pan?","A|In case the ghost is hungry. Or evil.","T|I {C}. This is what it led to."], c:[["Swing first, ask later","power"],["Try to make friends with it","bond"],["Set up a proper trap","resolve"]], m:"The ghost hunt went comically wrong."},
+      {mood:"mystery", b:["N|At midnight, a girl in an old uniform appears at {L}.","Q|You can see me? Nobody's seen me in fifty years.","T|She's not scary. She's lonely."], c:[["Ask what's keeping her here","resolve"],["Tell her she's not alone anymore","bond"],["Ask who did this to her","power"]], m:"{H} met the ghost of a girl trapped at {L} for fifty years."},
+      {mood:"sad", b:["Q|I was looking for {O}. It was my mother's. I never found it.","N|{H} realizes: they've seen {O}. Recently.","T|It's been in front of me all along."], c:[["Race to find {O}","power"],["Bring her to it together","bond"],["Ask her what happens when she finds it","resolve"]], m:"The ghost had been searching for {O}."},
+      {mood:"sad", b:["N|{H} places {O} in her hands at {L}.","Q|Thank you. I can go home now.","N|She fades into light. But just before she's gone, she whispers.","Q|Be careful. The thing that trapped me is still here. And it's been watching you."], m:"{H} freed the ghost, who warned that her captor is still watching."},
+    ]},
+    {t:"The Exam", parts:[
+      {mood:"tense", b:["N|The big promotion exam is in three days. Fail, and you're out.","M|You're not ready.","A|Thanks for the confidence."], c:[["Train harder than ever","power"],["Form a study group","bond"],["Find out what's on the exam","resolve"]], m:"{H} prepared for a promotion exam."},
+      {mood:"comedic", b:["N|The study group at {L} has gotten distracted.","X|What if the exam is just a dance-off?","A|Then {H} fails.","T|I {C}, and this is where we ended up."], c:[["Practice the dance anyway","power"],["Get everyone back on track","bond"],["Quiz yourself all night","resolve"]], m:"The study group got hilariously distracted."},
+      {mood:"tense", b:["N|Exam day. The first test: survive {L} until sunset.","X|Nobody said there'd be monsters!","T|Of course there are monsters."], c:[["Fight every monster you see","power"],["Team up with other students","bond"],["Hide and save your energy","resolve"]], m:"The exam's first test pitted students against monsters."},
+      {mood:"battle", b:["N|Second test: fight a partner. {H}'s partner is {A}.","A|I'm not holding back. You'd be insulted if I did.","T|They're right. I would."], c:[["Go all out","power"],["Fight to make each other look good","bond"],["Win cleanly and quickly","resolve"]], m:"{H} had to fight {A} in the exam."},
+      {mood:"mystery", b:["N|Results. {H} passed. So did {A}. But one name isn't on the list: {R}'s.","R|Doesn't matter. I'm leaving anyway.","T|Leaving? Where?","N|{R} is already gone. On the desk: {F}'s recruitment letter."], m:"{H} passed the exam, but {R} failed and left with {F}'s recruitment letter."},
+    ]},
+    {t:"The Cursed Item", parts:[
+      {mood:"mystery", b:["N|{H} picks up {O} at {L}. It won't let go.","A|Put it down. Put it down! Why can't you put it down?","T|It's warm. It's like it's alive."], c:[["Try to force it off with {P}","power"],["Ask {A} to hold your other hand","bond"],["Take it to {M}","resolve"]], m:"{O} attached itself to {H}."},
+      {mood:"tense", b:["N|Strange things follow {H} now. Lights burst. Animals hiss.","M|It's feeding on you. Slowly.","T|After I {C}... it got worse."], c:[["Fight the curse with willpower","power"],["Let friends stay with you in shifts","bond"],["Find who made {O}","resolve"]], m:"The curse of {O} began feeding on {H}."},
+      {mood:"mystery", b:["N|The trail leads to {L}, where {O} was made.","X|Ah. You found my old work. Do you know what it's for?","T|I'm about to find out, aren't I?"], c:[["Make them remove it","power"],["Ask them gently for help","bond"],["Ask what it's for","resolve"]], m:"{H} found the maker of {O}."},
+      {mood:"sad", b:["X|It was made to hold someone's heart. Someone who loved them too much to let go.","X|Whoever it chose has a heart it thinks is worth keeping.","A|So it's... not evil?","X|Not evil. Just lonely."], c:[["Promise to keep it safe","resolve"],["Let it go with kindness","bond"],["Break it to free yourself","power"]], m:"{O} was made to hold a loving heart."},
+      {mood:"mystery", b:["N|{O} finally loosens from {H}'s hand at {L}.","N|But it leaves a mark: a small glowing symbol on {H}'s palm.","M|That's the mark of {T}.","T|So this was never about a curse."], m:"{O} left {T}'s mark on {H}'s palm."},
+    ]},
+    {t:"The Rescue Mission", parts:[
+      {mood:"tense", b:["N|A distress call reaches {L}: {X} is trapped behind enemy lines.","M|It's a suicide mission.","A|So when do we leave?"], c:[["Leave immediately","power"],["Ask everyone to come","bond"],["Plan the route first","resolve"]], m:"{X} called for rescue from behind enemy lines."},
+      {mood:"tense", b:["N|The journey to {L} is long. Too quiet.","R|We're being followed.","T|I {C}. I hope it was the right call."], c:[["Turn and ambush the followers","power"],["Keep the group calm and close","bond"],["Lose them with a false trail","resolve"]], m:"The rescue team was followed."},
+      {mood:"battle", b:["N|{X} is in a cage at {L}, guarded by a lieutenant of {T}.","Q|Ah. The rescuers. You're very predictable.","A|We're also very annoyed."], c:[["Fight the lieutenant head-on","power"],["Distract them while {A} frees {X}","bond"],["Find the cage's weak point","resolve"]], m:"The team reached {X}'s cage."},
+      {mood:"tense", b:["N|{X} is free. But the exit is collapsing.","X|Leave me! I'll slow you down!","T|Not a chance."], c:[["Carry {X} out","power"],["Everyone pulls together","bond"],["Find another way out","resolve"]], m:"The escape route collapsed with {X} injured."},
+      {mood:"mystery", b:["N|Back at {L}, {X} finally speaks.","X|I wasn't captured. I was sent in. I found out what {T} is planning.","X|And I found out what it wants. It wants {H}.","T|Me? Why me?"], m:"{X} revealed {T}'s plan, and that it wants {H}."},
+    ]},
+    {t:"The Mentor's Past", parts:[
+      {mood:"mystery", b:["N|A stranger at {L} calls {M} by a name nobody's heard before.","X|Commander. It's been a long time.","M|...Not here. Not now."], c:[["Demand to know who the stranger is","power"],["Ask {M} privately later","bond"],["Follow the stranger","resolve"]], m:"A stranger called {M} by a secret title."},
+      {mood:"sad", b:["M|I used to lead {F}. I did things I'm not proud of.","A|You were one of them?","T|I {C}, and now everything I knew about {M} is cracking."], c:[["Say it doesn't change anything","bond"],["Ask what made them leave","resolve"],["Demand they prove they've changed","power"]], m:"{M} revealed they once led {F}."},
+      {mood:"tense", b:["N|{F} wants {M} back. They're coming to {L} tonight.","M|I'll go with them. No one else gets hurt.","R|Like that's happening."], c:[["Defend {M} with everything","power"],["Show {M} they're family now","bond"],["Set up a trap for {F}","resolve"]], m:"{F} came to take {M} back."},
+      {mood:"battle", b:["N|The fight at {L} is brutal. {M} fights like someone half their age.","M|Didn't know I still had it, did you?","A|Show-off!"], c:[["Fight beside {M}","bond"],["Take on {F}'s leader yourself","power"],["Protect {M}'s back","resolve"]], m:"{M} fought alongside the group against {F}."},
+      {mood:"mystery", b:["N|{F}'s leader falls. Their mask cracks.","N|Underneath: someone with {M}'s eyes.","M|...My child.","T|Oh no."], m:"{F}'s leader turned out to be {M}'s child."},
+    ]},
+    {t:"Lost in the Storm", parts:[
+      {mood:"tense", b:["N|A huge storm hits during the trip to {L}. The group gets separated.","T|I can't see anyone. Just rain and wind.","Q|{H}... over here..."], c:[["Head toward the voice","power"],["Shout for {A}","bond"],["Find shelter first","resolve"]], m:"A storm separated the group near {L}."},
+      {mood:"mystery", b:["N|{H} finds a cabin. Inside, a warm fire. Nobody's home.","N|On the table, a meal for exactly as many people as are in the group.","T|I {C}, and it led me here. Creepy."], c:[["Search the cabin","power"],["Wait for the others here","bond"],["Leave immediately","resolve"]], m:"{H} found a strange cabin set for the whole group."},
+      {mood:"calm", b:["N|One by one, the others find the cabin. Wet, cold, alive.","A|Oh thank goodness. You're okay.","R|Who made dinner?","X|Nobody. That's the problem."], c:[["Eat it, you're starving","power"],["Make sure everyone's warm first","bond"],["Don't touch anything","resolve"]], m:"The group regrouped at the mysterious cabin."},
+      {mood:"mystery", b:["N|At midnight, the owner comes home. An old woman with a lantern.","X|Ah. My guests. I've been waiting for you for a long time.","T|How long?"], c:[["Ask her how she knew","resolve"],["Thank her for the meal","bond"],["Get between her and the group","power"]], m:"An old woman claimed she'd been waiting for the group."},
+      {mood:"mystery", b:["X|I'm the last one who remembers what {T} was before. Listen carefully.","N|She tells them everything. By dawn, the storm has gone, and so has the cabin.","A|Did that just happen?","T|And now we know how to stop it."], m:"A mysterious old woman told the group how to stop {T}, then vanished."},
+    ]},
+    {t:"The Duel of Honor", parts:[
+      {mood:"tense", b:["N|{R} throws a glove at {H}'s feet at {L}.","R|A formal duel. In three days. Winner gets {O}.","A|Is that even legal?"], c:[["Accept on the spot","power"],["Ask {A} to be your second","bond"],["Ask why {R} wants {O} so badly","resolve"]], m:"{R} challenged {H} to a formal duel for {O}."},
+      {mood:"calm", b:["N|Three days of training. {M} is merciless.","M|{R} has never lost a formal duel.","T|I {C}. Hope that was enough."], c:[["Learn a brand-new move","power"],["Train with {A} as your partner","bond"],["Study {R}'s old duels","resolve"]], m:"{H} trained for the duel."},
+      {mood:"tense", b:["N|The night before the duel, {R} shows up at {L}.","R|I need {O} to save someone. I'm sorry. I can't lose.","T|So that's why."], c:[["Say you'll still fight your hardest","power"],["Offer to help without fighting","bond"],["Ask who they're trying to save","resolve"]], m:"{R} admitted they needed {O} to save someone."},
+      {mood:"battle", b:["N|Duel day. The whole town watches at {L}.","R|Don't hold back. I'd never forgive you.","N|They fight until neither can stand."], c:[["Win","power"],["Let it end in a draw","bond"],["Lose on purpose","resolve"]], m:"{H} and {R} fought their formal duel."},
+      {mood:"romantic", b:["N|After the duel, {H} hands {O} to {R} anyway.","R|Why? You won.","H|Because winning isn't what I wanted.","N|{R} doesn't say thank you. But they don't let go of {H}'s hand for a long time."], m:"{H} gave {O} to {R} after the duel."},
+    ]},
+    {t:"The Prison Break", parts:[
+      {mood:"tense", b:["N|{H} wakes up in {F}'s prison under {L}. Framed for something they didn't do.","X|New kid. What're you in for?","H|Being right, I think."], c:[["Start a fight to show you're not easy prey","power"],["Make friends with your cellmate","bond"],["Learn the guard rotation","resolve"]], m:"{F} framed {H} and threw them in prison."},
+      {mood:"calm", b:["N|Prison life at {L} is boring and terrible.","X|I've been planning an escape for ten years. Want in?","T|I {C}. Might as well go all in."], c:[["Join the plan","bond"],["Make your own plan","power"],["Find out why they've failed for ten years","resolve"]], m:"{H}'s cellmate offered to break out together."},
+      {mood:"tense", b:["N|Outside, {A} and {R} are planning a rescue. Inside, {H} is planning an escape.","T|If they come in while we're breaking out, it's chaos.","X|Chaos is good. Guards hate chaos."], c:[["Go tonight, ready or not","power"],["Get a message to {A}","bond"],["Wait for the perfect night","resolve"]], m:"Rescuers and prisoners both prepared to break out."},
+      {mood:"battle", b:["N|The breakout starts. Alarms everywhere.","A|{H}! This way!","X|Go, kid. Go!"], c:[["Clear the way","power"],["Don't leave anyone behind","bond"],["Take the hidden route","resolve"]], m:"{H} broke out of prison."},
+      {mood:"mystery", b:["N|Free, at last, at {L}. The cellmate takes off a disguise.","X|Sorry, kid. I'm with {T}. I needed someone strong to get me out.","N|And they're gone.","T|I just let something terrible out of prison."], m:"{H}'s cellmate was secretly working for {T}."},
+    ]},
+    {t:"The Lost City", parts:[
+      {mood:"mystery", b:["N|{O} glows whenever it's pointed at the edge of the map.","M|There's a city out there. Lost for a thousand years.","A|Road trip!"], c:[["Set out right away","power"],["Bring everyone","bond"],["Prepare supplies properly","resolve"]], m:"{O} pointed the way to a lost city."},
+      {mood:"tense", b:["N|The way is guarded. {F} got there first.","R|Of course they did.","T|I {C}. Now we're racing them."], c:[["Race past them","power"],["Sneak past together","bond"],["Let them clear the traps first","resolve"]], m:"{F} raced the group to the lost city."},
+      {mood:"mystery", b:["N|The city is beautiful. Gardens. Fountains. No people.","N|Every statue has the same face. {H}'s face.","A|Okay. What.","T|What does this mean?"], c:[["Touch the biggest statue","power"],["Stay close to {A}","bond"],["Read the inscriptions","resolve"]], m:"The lost city was full of statues with {H}'s face."},
+      {mood:"battle", b:["N|{F} attacks inside the city. The fountains turn red. The statues begin to move.","X|They're protecting us!","T|They're protecting me."], c:[["Command the statues","power"],["Fight with everyone","bond"],["Get to the city's heart","resolve"]], m:"The statues of the lost city came alive to protect {H}."},
+      {mood:"mystery", b:["N|At the city's heart: a throne. On it, a message.","N|'Welcome home. We waited. Now, finish what we started.'","M|{H}... this city was built for you.","T|A thousand years ago?"], m:"The lost city was built a thousand years ago for {H}."},
+    ]},
+    {t:"Summer Break", parts:[
+      {mood:"calm", b:["N|Summer break. No missions. No fights. {L} is warm and lazy.","A|What do normal people do on vacation?","R|Sleep. Forever."], c:[["Plan an epic adventure anyway","power"],["Plan a trip with everyone","bond"],["Just rest, for once","resolve"]], m:"Summer break began at {L}."},
+      {mood:"comedic", b:["N|The beach trip is a disaster. {A} is sunburned. {R} lost a fight with a crab.","R|The crab cheated.","T|I {C}. Best decision of the year."], c:[["Avenge {R} against the crab","power"],["Build the biggest sandcastle ever","bond"],["Watch the sunset in peace","resolve"]], m:"The beach trip went hilariously wrong."},
+      {mood:"romantic", b:["N|Fireworks over the water at {L}.","A|This is the first time I haven't been scared in a long time.","T|Me too."], c:[["Tell {A} how you feel","bond"],["Promise more days like this","resolve"],["Swim out to get a better view","power"]], m:"{H} and {A} watched summer fireworks together."},
+      {mood:"tense", b:["N|On the last night, {M} calls. Their voice is tight.","M|Come back. Now. {F} has made its move.","A|Can't we have one more day?","T|Not this time."], c:[["Leave immediately","power"],["Give everyone one last hour","bond"],["Ask {M} for details first","resolve"]], m:"{F} ended summer break early."},
+      {mood:"tense", b:["N|They get back to {L}. It's changed. Locked down.","N|Posters of {T} everywhere. People wearing {F}'s colors.","A|We were gone one week.","T|Summer's over."], m:"The group returned from summer break to find {L} under {F}'s control."},
+    ]},
+    {t:"Body and Soul", parts:[
+      {mood:"mystery", b:["N|{H} starts losing time. Hours missing. Waking up in strange places.","A|Last night you were on the roof of {L}. Talking to nobody.","T|I don't remember any of that."], c:[["Stay awake all night","power"],["Ask {A} to watch you","bond"],["Keep a journal","resolve"]], m:"{H} began losing time and sleepwalking."},
+      {mood:"tense", b:["N|In the journal, new handwriting appears. Not {H}'s.","N|'Stop fighting me. We want the same thing.'","T|I {C}. Now it's writing back."], c:[["Write back: 'Get out'","power"],["Show {A} the journal","bond"],["Ask it what it wants","resolve"]], m:"Something inside {H} began writing in their journal."},
+      {mood:"mystery", b:["M|There's someone else in there with you. Something from {T}.","A|Can you get it out?","M|Not without hurting {H}."], c:[["Fight it from the inside","power"],["Hold onto your friends","bond"],["Talk to it and learn its name","resolve"]], m:"{M} found something from {T} living inside {H}."},
+      {mood:"battle", b:["N|{H} closes their eyes and goes inside their own mind.","N|There, at a mirror version of {L}, stands a dark copy of {H}.","Q|We could be so strong together.","T|Strong, maybe. But not me."], c:[["Defeat it","power"],["Accept it as part of yourself","bond"],["Lock it away","resolve"]], m:"{H} faced their dark side inside their own mind."},
+      {mood:"mystery", b:["N|{H} wakes up. {A} is holding their hand.","A|You're you. Right? Tell me something only you would know.","H|You snore.","A|It's you. But {H}, your eyes. One of them is a different color now."], m:"{H} returned to themselves, but one eye changed color."},
+    ]},
+  ];
+
+  /* ===== Expansion pack: four more worlds ===== */
+  W.ninja = {
+    locs:["the hidden village gate","the bamboo training grounds","the clan elder's tea room","a waterfall where students meditate","the rooftops at midnight","the mission assignment hall","an abandoned enemy outpost","a lantern-lit inn on the trade road","the cliffside shrine","the forbidden scroll archive","a misty river crossing","the village hot springs","the border watchtower","a hidden cave of old weapons"],
+    objs:["a forbidden scroll","a cracked headband","a smoke bomb that never explodes","a clan crest dagger","a sealed mission letter","a ninja cat's collar","a map drawn in invisible ink","a broken mask","a bell that only the dead can hear","a jar of rare poison antidote"],
+    factions:["the Mist Clan","the Shadow Council","the Iron Daimyo's army","the Rogue Shinobi","the Crow Brotherhood"],
+    threats:["the nine-tailed storm sealed under the village","a rogue clan that steals bloodline powers","the Daimyo's war on the hidden villages","a forbidden jutsu that erases memories","the masked one who wiped out a clan in a night"],
+    allies:[["Haruto","loud genin who wants to be clan leader"],["Suzu","medical ninja who's scary when angry"],["Kenji","silent tracker with a hawk"],["Aya","illusion specialist who loves pranks"],["Daisuke","big-hearted ninja who fights with a giant fan"]],
+    rivals:[["Itsuki","prodigy from a fallen clan"],["Reiko","Shadow Council's youngest assassin"],["Gaku","rival genin who copies every move"],["Shiden","lightning-fast rogue ninja"]],
+    mentors:[["Sensei Kaname","lazy jonin who reads novels during missions"],["Elder Yori","village elder who sees through every lie"],["Master Hotaru","retired ninja who lives on the cliff"]],
+    extras:[["Kuro","ninja cat who delivers messages"],["Momo","dango shop girl"],["Taichi","academy kid who follows you around"],["Old Man Ishi","weapon smith"],["Nami","village gossip"],["Shin","mysterious traveling monk"]],
+    atmo:{day:["Kunai thunk into practice targets across the training fields.","Bamboo creaks in the warm wind."],dusk:["Lanterns are lit along the village walls.","The mountains turn purple, then black."],night:["Shadows move across the rooftops. Some of them are ninjas.","An owl calls from the forest. Then another answers."]},
+  };
+  W.idol = {
+    locs:["the audition hall","the practice studio","the rooftop stage","the dorm kitchen","backstage before a live show","a karaoke box","the agency director's office","the recording booth","a fan meeting hall","the costume room","the train to the big city","the empty stadium the night before","the TV station green room","a tiny live house"],
+    objs:["a lucky hair clip","a mic that glows when you sing from the heart","a contract with a strange clause","a fan letter with a warning","a debut album test pressing","a cursed stage costume","a ranking ticket","a lost setlist","a photo from the first audition","a crown from last year's winner"],
+    factions:["Starlight Agency","the rival group Eclipse","the Fan Club Council","the Producers' Guild","the Shadow Stage"],
+    threats:["a producer who steals singers' voices","the Final Ranking that eliminates half the trainees","a song that hypnotizes audiences","a scandal set to break on debut night","the Shadow Stage where failed idols vanish"],
+    allies:[["Hikaru","dancer who practices until sunrise"],["Rina","vocal powerhouse with stage fright"],["Sora","rapper who writes lyrics in their sleep"],["Mimi","cute center who's secretly ruthless"],["Kotaro","stylist who can fix any outfit in seconds"]],
+    rivals:[["Seira","Eclipse's untouchable center"],["Haruki","trainee ranked number one all season"],["Luna","ex-idol making a comeback"],["Ren","producer's nephew with perfect pitch"]],
+    mentors:[["Ms. Kazuki","strict vocal coach who was a legend"],["Producer Takeda","sunglasses indoors, never smiles"],["Choreographer Mai","dance coach who can do everything backwards"]],
+    extras:[["Pochi","agency dog who attends every rehearsal"],["Yuna","superfan who runs your fan account"],["Mr. Abe","stage manager who's seen everything"],["Kiki","makeup artist with gossip"],["Taiga","sound engineer who hums every song"],["Nanami","trainee who gets eliminated first"]],
+    atmo:{day:["Mirrors and music fill the practice studio.","Trainees run vocal scales down every hallway."],dusk:["Stage lights test themselves, one color at a time.","The city lights up the big billboard with tonight's rankings."],night:["The dorm is quiet except for someone practicing in the bathroom.","Fans line up outside the stadium hours early."]},
+  };
+  W.bloom = {
+    locs:["a highway swallowed by flowers","a ruined shopping mall with a forest inside","the last working greenhouse","a radio tower covered in vines","a flooded train station turned into a lake","the survivors' camp in a school","a library where the books grow moss","a city square full of giant mushrooms","an abandoned amusement park","a seed vault in the mountains","a rooftop garden settlement","a bridge held together by roots","an old hospital full of glowing flowers","the edge of the Bloom where nothing grows"],
+    objs:["a seed that glows","an old radio that still works","a map of safe routes","a gas mask with a flower growing in it","a photo of the world before","a canteen of clean water","a bracelet made from vines","a key to the seed vault","a journal from the first day of the Bloom","a music player with one song"],
+    factions:["the Gardeners","the Rust Raiders","the Last City","the Petal Cult","the Scavenger Union"],
+    threats:["the Heart of the Bloom spreading faster","flower beasts that hunt by sound","a spore storm heading for camp","the Petal Cult's plan to let the Bloom take everyone","the dying of the last clean water source"],
+    allies:[["Ivy","botanist who talks to plants"],["Max","mechanic who can fix any engine"],["June","scout who climbs anything"],["Cole","cook who turns weeds into feasts"],["Pip","kid who was born after the Bloom"]],
+    rivals:[["Rook","Raider leader who wants your camp"],["Dahlia","Petal Cult priestess"],["Ash","lone survivor who trusts nobody"],["Thorn","scavenger who beats you to everything"]],
+    mentors:[["Doc Fern","old doctor who remembers the world before"],["Grandpa Oak","retired soldier who leads the camp"],["the Radio Voice","someone broadcasting hope every night"]],
+    extras:[["Moss","a dog with flowers in its fur"],["Lou","trader who rides a bicycle cart"],["Sunny","girl who paints murals on ruins"],["Gus","beekeeper"],["Briar","former Raider"],["Echo","parrot who repeats old radio ads"]],
+    atmo:{day:["Sunlight filters through the vines covering the old buildings.","Pollen drifts like snow across the empty streets."],dusk:["The glowing flowers begin to open as the sun goes down.","Birds roost in the windows of the old towers."],night:["The whole city glows soft blue with sleeping flowers.","Something large moves through the flowers, then stops."]},
+  };
+  W.space = {
+    locs:["the academy's zero-gravity gym","the bridge of the starship Aurora","a space station market","the engine core","a desert moon outpost","the observation dome","a derelict alien ship","the cadet dormitory pod","an asteroid mining base","the medical bay","an ice planet research lab","a crowded spaceport cantina","the escape pod bay","the edge of a black hole"],
+    objs:["an alien star map","a cracked helmet","a prototype warp key","a captain's badge","a crystal that hums in space","a distress beacon","a holo-message from home","a broken robot companion's core","a cargo crate nobody ordered","an alien egg"],
+    factions:["the Star Fleet Academy","the Void Pirates","the Galactic Senate","the Iron Syndicate","the Wanderer Clans"],
+    threats:["a dark nebula eating star systems","an ancient alien fleet waking up","the Syndicate's planet-cracking weapon","a virus that controls ship AIs","the signal coming from inside the black hole"],
+    allies:[["Nova","pilot cadet who flies too fast"],["Orion","engineer who talks to the ship"],["Zia","alien exchange student who can read emotions"],["Kip","cheerful robot with a broken voice box"],["Vega","medic who's been to forty planets"]],
+    rivals:[["Commander Raze","top cadet with a famous family"],["Lyra","Void Pirate captain"],["Unit X","android rival built to beat you"],["Sirius","bounty hunter who's never missed"]],
+    mentors:[["Captain Solis","starship captain with a mysterious past"],["Professor Kael","alien teacher who's 400 years old"],["Admiral Wren","retired admiral running the cantina"]],
+    extras:[["Bleep","tiny cleaning droid"],["Mara","cantina singer from a gas giant"],["Juno","cadet who's always lost"],["Tank","dock worker with four arms"],["Ollie","stowaway kid"],["SAM","the station's overly friendly AI"]],
+    atmo:{day:["A blue gas giant fills the viewport.","The station hums with engines and a dozen languages."],dusk:["The station dims its lights for night cycle.","Two suns set over the moon outpost."],night:["Stars stretch into lines as the ship jumps to warp.","Through the window, a nebula glows like spilled paint."]},
+  };
+
   function rng(seed){ let a = seed >>> 0 || 1; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   const pickR = (r, a) => a[Math.floor(r() * a.length)];
   function seriesSeed(s){ return hash(s.series + "|" + s.hero.name + "|" + s.world); }
@@ -979,7 +1160,7 @@ const Engine = (() => {
     return {w, c, H:s.hero.name, A:c.A[0], R:c.R[0], M:c.M[0], X:X[0], Xrole:X[1],
       L:pickR(r, w.locs), O:pickR(r, w.objs), F:pickR(r, w.factions), T:w.threats[seriesSeed(s) % w.threats.length], P:s.hero.power.replace(/[.!]+$/,"")};
   }
-  const fill = (str, x) => String(str).replace(/\{(H|A|R|M|X|L|O|F|T|P|ATMO)\}/g, (_, k) => x[k] || "");
+  const fill = (str, x) => String(str).replace(/\{(H|A|R|M|X|L|O|F|T|P|C|ATMO)\}/g, (_, k) => x[k] || "");
   const cap1 = t => t ? t[0].toUpperCase() + t.slice(1) : t;
 
   function speaker(code, x){
@@ -990,7 +1171,26 @@ const Engine = (() => {
   }
 
   /* An "event card": a premise the live writer can build on, so Claude's scenes vary as much as the built-in ones. */
+  /* Roughly two of every three episodes after the first are a five-part story chain. */
+  function chainFor(s){
+    if(s.ep < 2) return null;
+    const er = rng(seriesSeed(s) * 97 + s.ep * 131);
+    if(er() > .68) return null;
+    return CHAINS[(seriesSeed(s) + s.ep * 5) % CHAINS.length];
+  }
+  function chainCtx(s){ return ctxFor(s, rng(seriesSeed(s) * 13 + s.ep * 101)); }
+  function asI(action){
+    return clean(action || "kept going", 120).replace(/[.!?]+$/,"")
+      .replace(/^./, c => c.toLowerCase())
+      .replace(/\byourself\b/gi,"myself").replace(/\byou'll\b/gi,"I'll").replace(/\byour\b/gi,"my").replace(/\byou\b/gi,"me");
+  }
   function eventCard(s){
+    const ch = chainFor(s);
+    if(ch){
+      const x = chainCtx(s), k = s.sceneInEp + 1;
+      const outline = ch.parts.map((p, i) => `${i+1}) ${cap1(fill(p.m, x))}`).join(" ");
+      return `This episode is the STORYLINE "${ch.t}". Write part ${Math.min(k, ch.parts.length)} of ${ch.parts.length}. Whole-episode outline: ${outline} Keep this part's key beat, carry details from earlier parts, and adapt names to the existing cast and world.`;
+    }
     const r = rng(seriesSeed(s) * 31 + (s.sceneNo || 0) * 7919 + 17);
     const x = ctxFor(s, r), e = pickR(r, EVENTS), tw = pickR(r, TWISTS);
     return `${e.t} (${e.mood}): ${cap1(fill(e.m, x))} Place: ${x.L}. Item in play: ${x.O}. Possible twist: ${cap1(fill(tw, x))}`;
@@ -1002,8 +1202,15 @@ const Engine = (() => {
     const x = ctxFor(s, r);
     x.ATMO = pickR(r, x.w.atmo[pickR(r, ["day","dusk","night"])] || x.w.atmo.day);
     const k = s.sceneInEp + 1, first = k === 1, last = k >= SCENES_PER_EP;
+    const chain = chainFor(s);
     let tpl;
-    if(last) tpl = pickR(r, FINALES);
+    if(chain){
+      Object.assign(x, chainCtx(s), {ATMO: x.ATMO});
+      x.C = asI(action);
+      const part = chain.parts[Math.min(k, chain.parts.length) - 1];
+      tpl = {mood: part.mood, b: (first ? ["N|{ATMO}"] : []).concat(part.b), c: part.c, m: part.m, chain: true};
+    }
+    else if(last) tpl = pickR(r, FINALES);
     else if(first && s.ep > 1) tpl = Object.assign({}, pickR(r, OPENERS), {follow: pickR(r, EVENTS)});
     else tpl = pickR(r, EVENTS);
     const raw = [];
@@ -1017,7 +1224,7 @@ const Engine = (() => {
     if(first && s.ep === 1 && !s.cast.length) raw.push("N|" + (pickR(r, x.w.atmo.day)), `T|Just another ordinary day. That's what I keep telling myself.`);
     raw.push(...tpl.b);
     if(tpl.follow) raw.push(...tpl.follow.b.slice(0, 2));
-    if(!last) raw.push("N|" + pickR(r, TWISTS));
+    if(!last && (!tpl.chain || r() < .35)) raw.push("N|" + pickR(r, TWISTS));
     const beats = [], newChars = [], seen = new Set(s.cast.map(c => c.name.toLowerCase()));
     for(const line of raw){
       const code = line[0], text = fill(line.slice(2), x), sp = speaker(code, x);
@@ -1041,7 +1248,7 @@ const Engine = (() => {
     if(tag === "resolve" && r() < .5) bondChanges[x.M] = 1;
     const arc = fill(pickR(rng(seriesSeed(s) + s.ep), ARCS), x);
     return {
-      episodeTitle: first ? `${pickR(r, ADJ)} ${pickR(r, NOUN)}` : "",
+      episodeTitle: first ? (chain ? chain.t : `${pickR(r, ADJ)} ${pickR(r, NOUN)}`) : "",
       location: cap1(x.L.replace(/^(a|an|the) /i, "")),
       time: pickR(r, ["day","dusk","night"]),
       mood: (tpl.follow ? tpl.follow.mood : tpl.mood) || "calm",
@@ -1051,14 +1258,14 @@ const Engine = (() => {
       memory: cap1(fill(body.m || tpl.m || "The story moved on at {L}.", x)),
       episodeEnd: last,
       nextEpisodeTitle: last ? `${pickR(r, ADJ)} ${pickR(r, NOUN)}` : "",
-      keyChoice: last ? `This episode was part of ${arc}.` : "",
+      keyChoice: last ? (chain ? `Storyline complete: ${chain.t}. Part of ${arc}.` : `This episode was part of ${arc}.`) : "",
     };
   }
   const combos = () => {
     const perWorld = Object.values(W).map(w => w.locs.length * w.objs.length * 3 * 2);
     return (EVENTS.length + FINALES.length + OPENERS.length * EVENTS.length) * TWISTS.length * perWorld.reduce((a,b)=>a+b, 0);
   };
-  return {scene, eventCard, combos, counts:{events:EVENTS.length, finales:FINALES.length, twists:TWISTS.length, openers:OPENERS.length}};
+  return {scene, eventCard, combos, counts:{events:EVENTS.length, finales:FINALES.length, twists:TWISTS.length, openers:OPENERS.length, chains:CHAINS.length, worlds:Object.keys(W).length}};
 })();
 
 /* ---------- scene generation ---------- */
@@ -1596,6 +1803,10 @@ const TEASE = {
   mecha:["The wall alarms are quiet. For now.","Your mech's core is humming a little too loud.","The Senate sent another sealed order.","Something big moved beyond the wall last night."],
   train:["The train slows for a station nobody recognizes.","A new passenger boarded without a ticket.","The last car's door rattled again.","The dining car is serving tomorrow's breakfast."],
   kitchen:["The Elite Ten just posted a new challenge.","Someone stole the secret spice again.","The judges are rumored to be in a terrible mood.","A food critic has been spotted on campus."],
+  ninja:["A messenger hawk just landed at the elder's window.","Someone left a kunai in your door. With a note.","The forbidden archive's seal is cracked.","Mission rankings are posted at dawn."],
+  idol:["Rankings drop at midnight.","Someone leaked the next song.","The director is watching from the back row.","A fan letter arrived with no return address."],
+  bloom:["The radio crackles: another camp went quiet.","The flowers are glowing brighter than usual.","The scouts found clean water to the north.","Something big is moving through the old highway."],
+  space:["The navigation computer found a signal that shouldn't exist.","A Void Pirate ship was spotted near the station.","The academy rankings update after the simulator run.","Your robot companion is humming an unknown song."],
   isekai:["Your status window is glitching again.","The Demon Lord's scouts reached the border.","A guild clerk is staring at your stats.","A quest notice appeared that only you can read."],
 };
 const TIPS = ["Power choices push and fight. Bond choices build trust. Resolve choices dig deeper.","Gold moves unlock when a stat is high enough. Grow your stats to reach them.","Characters remember how you treat them. Check their bonds in the Menu.","You can type any move you want instead of picking a choice.","Turn on Auto to let lines play by themselves, or Skip to jump to the choices.","Press 1, 2 or 3 to pick a choice from the keyboard.","Collect badges in the Menu. Some only unlock with a certain play style.","Every 5 scenes, the episode ends on a cliffhanger."];
@@ -1871,6 +2082,10 @@ function seriesTitle(world, name){
     mecha:["Iron Horizon","Steel Hearts Over the Wall","Pilot Zero"],
     train:["Midnight Express","Last Stop for Tomorrow","Ticket to Nowhere"],
     kitchen:["Flame Kitchen","Taste of Victory","The Last Recipe"],
+    ninja:["Mist Valley","Shadow of the Hidden Leaf Blade","The Last Headband"],
+    idol:["Starlight Stage","Debut or Disappear","Center of the Universe"],
+    bloom:["Bloomfall","After the Petals Fell","Seeds of Tomorrow"],
+    space:["Starbound","Cadets of the Aurora","Signal from the Dark"],
     isekai:["My Status Window Is Broken","Second Life, First Sword","Reborn as the Glitch"],
   }[world];
   return opts[hash(name)%opts.length];
