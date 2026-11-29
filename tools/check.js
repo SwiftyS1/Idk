@@ -1,0 +1,136 @@
+#!/usr/bin/env node
+/* Game quality gate. Every lesson in agent/LESSONS.md that can be checked automatically lives here,
+   so a mistake that was fixed once fails loudly if it ever comes back.
+   Usage: node tools/check.js [path/to/game.html]   (exit code 0 = all passed) */
+const fs = require("fs"), path = require("path");
+const FILE = path.resolve(process.argv[2] || path.join(__dirname, "..", "anime-arc.html"));
+const URL = "file://" + FILE;
+const results = [];
+const ok = (id, pass, note) => { results.push({id, pass: !!pass, note: note || ""}); };
+const html = fs.readFileSync(FILE, "utf8");
+const js = html.slice(html.indexOf("<script>") + 8, html.lastIndexOf("</script>"));
+
+/* ---------- static checks ---------- */
+try { new Function(js); ok("L01 script parses", true); } catch(e){ ok("L01 script parses", false, e.message); }
+ok("L02 no raw line-separator characters", !/[\u2028\u2029\u0085]/.test(html), "Write tool turns \\u2028 escapes into real characters; use escapes.");
+ok("L03 [hidden] rule present", /\[hidden\]\{display:none!important\}/.test(html), "display:flex overrides the hidden attribute without it.");
+ok("L04 border-box sizing", /box-sizing:border-box/.test(html), "padding + width:100% overflowed the panel on phones.");
+ok("L05 no alert/confirm/prompt", !/\b(alert|confirm|prompt)\s*\(/.test(js.replace(/promptFor|buildPrompt|prompt_too_large|\.prompt/g,"")), "artifact viewers block these dialogs.");
+ok("L06 page under 2 MB", fs.statSync(FILE).size < 2e6, (fs.statSync(FILE).size/1024|0) + " KB");
+ok("L07 title tag first", /^<title>[^<]{2,40}<\/title>/.test(html.trim()));
+ok("L08 no narration/tts code (removed by request)", !/use\("tts"\)|speechSynthesis/.test(js));
+
+/* Engine data validation */
+try {
+  const ej = js.slice(js.indexOf("/* ---------- built-in story engine"), js.indexOf("/* ---------- scene generation"));
+  const hash = x => { let h = 0; for(const c of String(x)) h = (h*31 + c.charCodeAt(0))|0; return Math.abs(h); };
+  const clean = (x, n) => String(x ?? "").slice(0, n), PALETTE = ["#ffffff"], SCENES_PER_EP = 5;
+  const D = eval("(()=>{" + ej.replace("const Engine = (() => {", "").split("  function rng(seed)")[0] + ";return {W,EVENTS,FINALES,OPENERS,TWISTS,CHAINS};})()");
+  const bad = [];
+  const beatOk = l => /^[NHTARMXQ]\|/.test(l);
+  D.EVENTS.forEach(e => { if(e.c.map(c=>c[1]).sort().join() !== "bond,power,resolve") bad.push("event tags: " + e.t); if(!e.b.every(beatOk)) bad.push("event beat: " + e.t); if(!e.m) bad.push("event memory: " + e.t); });
+  D.FINALES.forEach((f,i) => { if(!f.b.every(beatOk)) bad.push("finale " + i); });
+  (D.CHAINS||[]).forEach(c => { if(c.parts.length !== 5) bad.push("chain length: " + c.t); c.parts.forEach((p,i) => { if(i<4 && p.c.map(x=>x[1]).sort().join() !== "bond,power,resolve") bad.push(`chain ${c.t} part ${i+1} tags`); if(!p.b.every(beatOk)) bad.push(`chain ${c.t} part ${i+1} beat`); }); });
+  for(const [k,w] of Object.entries(D.W)) for(const f of ["locs","objs","factions","threats","allies","rivals","mentors","extras"]) if(!w[f] || !w[f].length) bad.push(`world ${k} missing ${f}`);
+  const worldIds = [...js.matchAll(/\{id:"([a-z]+)", name:"[^"]+", blurb:"[^"]*", desc:/g)].map(m=>m[1]);
+  worldIds.forEach(id => { if(!D.W[id]) bad.push("world in picker but not in engine: " + id); });
+  ok("L09 story content well-formed", !bad.length, bad.slice(0,8).join("; ") || `${D.EVENTS.length} events, ${(D.CHAINS||[]).length} chains, ${Object.keys(D.W).length} worlds`);
+} catch(e){ ok("L09 story content well-formed", false, e.message); }
+
+/* ---------- runtime checks ---------- */
+const MOCK = (delay) => `window.__calls=0;window.__prompts=[];window.claude={use:async n=>n==='sample'?Object.assign(async()=>({text:''}),{json:async(p,o)=>{window.__calls++;window.__prompts.push(p);await new Promise((r,j)=>{const t=setTimeout(r,${delay});o&&o.signal&&o.signal.addEventListener('abort',()=>{clearTimeout(t);j({code:'cancelled'})})});const fin=p.includes('FINAL scene');return {episodeTitle:p.includes('FIRST scene')?'Ep':'',location:'Rooftop',time:'dusk',mood:fin?'battle':'calm',beats:[{speaker:'Narrator',text:'Beat one.'},{speaker:'Rin',text:'Beat two!'}],choices:[{text:'A',tag:'power'},{text:'B',tag:'bond'},{text:'C',tag:'resolve'}],special:{text:'Big',tag:'power',min:3},newCharacters:[{name:'Rin',role:'Rival',color:'#ff0000'}],bondChanges:{Rin:2,rin:2,RIN:2},memory:'m',episodeEnd:fin,nextEpisodeTitle:fin?'Next':'',keyChoice:fin?'k':''}}}):null};`;
+
+async function runtime(){
+  let chromium;
+  try { ({chromium} = require("playwright")); } catch(e){ ok("R00 playwright available", false, "install or use the preinstalled Playwright"); return; }
+  const b = await chromium.launch();
+  const page = async (init, w=390, h=844) => { const p = await b.newPage({viewport:{width:w,height:h}}); p.errs = []; p.on("pageerror", e => p.errs.push(e.message)); p.on("dialog", d => { p.errs.push("DIALOG " + d.message()); d.dismiss(); }); if(init) await p.addInitScript(init); await p.goto(URL); return p; };
+  const ready = async (p) => { for(let i=0;i<60;i++){ if(await p.locator(".titlecard").count()) await p.click(".titlecard").catch(()=>{}); if(await p.isVisible("#dlg") && (await p.textContent("#line")).length) return true; await p.waitForTimeout(100); } return false; };
+  const pump = async (p, scenes) => {
+    for(let n=0; n<scenes; n++){
+      for(let i=0;i<30;i++){ if(await p.locator(".endcard").count()) await p.locator(".endcard button").first().click().catch(()=>{}); if(await p.locator(".titlecard").count()) await p.click(".titlecard").catch(()=>{}); if(await p.locator(".choice:not(.locked)").count()) break; await p.click("#line").catch(()=>{}); await p.waitForTimeout(30); }
+      const ch = p.locator(".choice:not(.locked)"); const k = await ch.count(); if(!k) return false;
+      await ch.nth(n % k).click(); await p.waitForTimeout(450);
+    }
+    return true;
+  };
+  try {
+    // R01 built-in engine playthrough in two worlds
+    for(const world of ["ninja","academy"]){
+      const p = await page(null);
+      await p.fill("#heroName","Tester"); await p.click("#world-" + world).catch(()=>{}); await p.click("#startBtn"); await p.waitForTimeout(2800);
+      const went = await pump(p, 12);
+      const st = await p.evaluate(() => JSON.parse(localStorage["your-own-arc-v1"]));
+      ok(`R01 built-in playthrough (${world})`, went && st.ep >= 2 && !p.errs.length, `ep ${st.ep}, cast ${st.cast.length}, errors ${p.errs.join(" | ")}`);
+      await p.close();
+    }
+    // R02 Claude mode: single call on double Start, prompts carry continuity blocks, bond cap holds
+    { const p = await page(MOCK(300));
+      await p.fill("#heroName","Tester"); await p.evaluate(() => { const b = document.getElementById("startBtn"); b.click(); b.click(); });
+      await p.waitForTimeout(3200);
+      const first = await p.evaluate(() => window.__calls);
+      await pump(p, 3);
+      const st = await p.evaluate(() => JSON.parse(localStorage["your-own-arc-v1"]));
+      const pr = await p.evaluate(() => window.__prompts[window.__prompts.length-1] || "");
+      ok("R02a double Start makes one request", first === 1, `calls after start: ${first}`);
+      ok("R02b prompt has fence, event card, avoid list", pr.includes("<<<") && pr.includes("EVENT CARD") && pr.includes("AVOID REPEATING"));
+      ok("R02c bond change capped per scene", st.cast[0] && st.cast[0].bond <= 2 * st.sceneNo, `Rin bond ${st.cast[0] && st.cast[0].bond}`);
+      ok("R02d no errors in Claude mode", !p.errs.length, p.errs.join(" | "));
+      await p.close(); }
+    // R03 slow call: Stop hidden at first, appears later; the hidden attribute must win over CSS
+    { const p = await page(MOCK(60000));
+      await p.fill("#heroName","Tester"); await p.click("#startBtn"); await p.waitForTimeout(4000);
+      const early = await p.isVisible(".eyecatch button");
+      await p.waitForTimeout(11000);
+      const late = await p.isVisible(".eyecatch button");
+      if(late){ await p.click(".eyecatch button"); await p.waitForTimeout(300); }
+      const line = await p.textContent("#line");
+      ok("R03 Stop hidden early, shown late, stopping recovers", !early && late && line.length > 0, `early ${early}, late ${late}`);
+      await p.close(); }
+    // R04 tampered save cannot run code and is clamped
+    { const p = await page(`localStorage['your-own-arc-v1']=JSON.stringify({hero:{name:'X',power:'p',look:{hairColor:'red"/><img src=x onerror="window.__pwned=1">'}},world:'neon',series:'S',stats:{power:99},cast:[{name:'Evil',color:'red"/></svg><img src=x onerror="window.__pwned=1"><svg x="',bond:0}],memory:[],ep:1,sceneInEp:1,scene:{location:'L',beats:[{speaker:'Evil',text:'hi'},{speaker:'X',text:'me'}],choices:[{text:'a',tag:'power'}]}})`);
+      await p.click("#continueBtn"); await p.waitForTimeout(600);
+      if(await p.locator(".endcard").count()) await p.locator(".endcard button").first().click();
+      await p.click("#line").catch(()=>{}); await p.click("#line").catch(()=>{}); await p.waitForTimeout(400);
+      const pw = await p.evaluate(() => window.__pwned), pow = await p.textContent("#stPow");
+      ok("R04 tampered save is harmless and clamped", !pw && pow === "20" && !p.errs.length, `pwned ${pw}, power ${pow}, errors ${p.errs.join(" | ")}`);
+      await p.close(); }
+    // R05 phone layout: no sideways scroll; menu panel inside the screen
+    { const p = await page(null);
+      await p.fill("#heroName","Tester"); await p.click("#startBtn"); await p.waitForTimeout(3000);
+      await p.click("#menuBtn"); await p.waitForTimeout(200);
+      const m = await p.evaluate(() => { const r = document.getElementById("panel").getBoundingClientRect(); return {sw: document.documentElement.scrollWidth, left: r.left, right: r.right, app: document.getElementById("app").scrollLeft}; });
+      ok("R05 phone layout fits", m.sw <= 390 && m.left >= 0 && m.right <= 390.5 && m.app === 0, JSON.stringify(m));
+      await p.close(); }
+    // R06 tapping the middle of the dialogue advances the story (buttons must not sit in the tap area)
+    { const p = await page(null);
+      await p.fill("#heroName","Tester"); await p.click("#startBtn"); await ready(p);
+      const before = await p.evaluate(() => JSON.parse(localStorage["your-own-arc-v1"]).beatIdx);
+      const box = await p.locator("#dlg").boundingBox();
+      for(let i=0;i<4;i++){ await p.mouse.click(box.x + box.width/2, box.y + box.height/2); await p.waitForTimeout(120); }
+      const after = await p.evaluate(() => JSON.parse(localStorage["your-own-arc-v1"]).beatIdx);
+      ok("R06 tap in text box advances", after > before, `beat ${before} -> ${after}`);
+      await p.close(); }
+    // R07 keyboard: Escape closes menu and Enter does not reopen it
+    { const p = await page(null);
+      await p.fill("#heroName","Tester"); await p.click("#startBtn"); await ready(p);
+      await p.click("#menuBtn"); await p.keyboard.press("Escape"); await p.keyboard.press("Enter"); await p.waitForTimeout(150);
+      ok("R07 Escape then Enter keeps menu closed", !(await p.isVisible("#panel")));
+      await p.close(); }
+    // R08 desktop smoke + character creator renders
+    { const p = await page(null, 1280, 800);
+      const svg = await p.locator("#lookEditor svg").count();
+      await p.fill("#heroName","Tester"); await p.click("#startBtn"); await p.waitForTimeout(3000); await pump(p, 3);
+      ok("R08 desktop + character creator", svg > 0 && !p.errs.length, p.errs.join(" | "));
+      await p.close(); }
+  } catch(e){ ok("R99 runtime harness", false, e.message); }
+  await b.close();
+}
+
+(async () => {
+  await runtime();
+  const failed = results.filter(r => !r.pass);
+  for(const r of results) console.log(`${r.pass ? "PASS" : "FAIL"}  ${r.id}${r.note ? "  — " + r.note : ""}`);
+  console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
+  process.exit(failed.length ? 1 : 0);
+})();

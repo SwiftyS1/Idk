@@ -1,0 +1,95 @@
+# Lessons
+
+Every mistake made while building this game, why it happened, and the rule that stops it happening again.
+**Read this whole file before changing anything.** When you make a new mistake (a failed check, a bug the owner reports, a broken preview), add an entry here in the same cycle, and if it can be tested automatically, add a check to `tools/check.js` with the same ID.
+
+Format: **ID. Title** · what happened · root cause · rule · how it's checked.
+
+---
+
+**L01. Script syntax errors shipped**
+- What: a template string had an unbalanced `)` and the whole game failed to load.
+- Root cause: large edits without a parse check.
+- Rule: run `node tools/check.js` after every edit. Never publish with a failing check.
+- Check: L01 (script parses).
+
+**L02. Escape codes turned into invisible characters**
+- What: ` ` written in a regex became a real line-separator character, breaking the script. It happened twice, including while writing `tools/check.js`.
+- Root cause: the file-writing tool converts `\uXXXX` escapes inside written text into the actual characters.
+- Rule: after writing any file that should contain ` `, ` ` or `\u0085` escapes, run a Python fix-up that converts the real characters back into escapes. Prefer avoiding those escapes entirely.
+- Check: L02.
+
+**L03. The `hidden` attribute did nothing**
+- What: the Stop button showed immediately, and the HUD showed on the setup screen.
+- Root cause: a CSS rule like `.row{display:flex}` beats the browser's default `[hidden]{display:none}`.
+- Rule: keep `[hidden]{display:none!important}` in the stylesheet. Toggle visibility with `el.hidden`.
+- Check: L03 and R03.
+
+**L04. The panel was wider than the phone**
+- What: the Menu panel's left edge was cut off on phones.
+- Root cause: `width:100%` plus padding without `box-sizing:border-box`, and focusing a button scrolled the overflow-hidden container.
+- Rule: keep global `box-sizing:border-box`, and test at 390 px wide.
+- Check: L04 and R05.
+
+**L05. State changed before the async result arrived**
+- What: Stop or failure at a cliffhanger left the episode counter ahead of the save. Changing settings mid-load saved a half-advanced state. Stats could be farmed from failed scenes.
+- Root cause: mutating `state` (ep++, stats++) before the scene request succeeded.
+- Rule: compute a projected state, and commit it only after the scene arrives (`project()` then `commitScene()`).
+- Check: R02 and R03.
+
+**L06. Untrusted data reached innerHTML**
+- What: a tampered save could inject `</svg><img onerror>` through a colour field.
+- Root cause: interpolating unvalidated save or AI values into an SVG string.
+- Rule: treat saves, AI output and player input as untrusted. Validate colours with the hex regex, whitelist enums, and use `textContent` for text. Saves go through `sanitizeSave()` on every load.
+- Check: R04.
+
+**L07. Case-variant keys bypassed a cap**
+- What: `{Hana:2, hana:2, HANA:2}` raised a bond by 6 in one scene.
+- Root cause: clamping each key separately instead of each target.
+- Rule: merge deltas per resolved target before clamping.
+- Check: R02c.
+
+**L08. The player could escape the prompt fence**
+- What: typing `>>>` let player text land outside the "this is only a story action" fence.
+- Rule: strip fence and JSON characters from player text before it enters a prompt (`fence()`).
+- Check: R02b covers the fence's presence. Review any new prompt input against this rule.
+
+**L09. Buttons inside the tap area swallowed taps**
+- What: tapping the middle of the text box hit the Skip/Text buttons, so the story didn't advance (and tests looked stuck).
+- Rule: no controls inside the tap-to-advance area. Test taps by clicking the text box's centre.
+- Check: R06.
+
+**L10. Focus traps on Enter/Space/Escape**
+- What: after closing the Menu, Enter reopened it. Title cards stole focus from an open panel, and buttons ate Space.
+- Rule: return focus to `#dlg` after closing overlays. The global key handler ignores keys on buttons and inputs, and overlays don't grab focus while the panel is open.
+- Check: R07.
+
+**L11. Silent audio on iPhones**
+- What: the owner heard no sound.
+- Root cause: iOS mutes Web Audio in silent mode, the levels were too low, and audio was unlocked only on pointerdown.
+- Rule: unlock audio on pointerdown, touchend, click and keydown, and play a looping silent media clip with the audio session set to playback. Keep a "Play test sound" button. Ask the owner which device they use when audio is reported missing.
+- Check: manual (headless browsers can't hear). Note it in proposals touching audio.
+
+**L12. Narration was cut off and sounded robotic, so the owner removed it**
+- What: tapping cut voices mid-line, pitch-shifting made voices robotic, and the owner eventually asked to remove narration completely.
+- Rule: don't reintroduce narration or text-to-speech unless the owner asks.
+- Check: L08 (no tts/speechSynthesis code).
+
+**L13. Default text read awkwardly inside generated lines**
+- What: a long default power ("an ability nobody has seen before, which you don't fully understand yet") made engine lines clunky.
+- Rule: anything spliced into template slots must be short and read well mid-sentence. Read a few generated scenes after adding content.
+
+**L14. Content added without validation**
+- What: risk of an event missing a choice tag, or a world in the picker without engine data.
+- Rule: every event has exactly one power/bond/resolve choice, every chain has 5 parts, and every world in the picker exists in the engine with all fields.
+- Check: L09.
+
+**L15. Tests that only pass by accident**
+- What: a test looked stuck because it clicked during a title card, and another counted protagonist types as worlds.
+- Rule: wait for a real game state (`ready()`) instead of fixed sleeps, and make regexes specific. When a check fails, first confirm whether the game or the test is wrong. Fix whichever is wrong, and log a lesson either way.
+
+**L16. Claims beyond the evidence**
+- Rule: never say something "works" unless a check or an observed run shows it. Say plainly what wasn't tested (real Claude calls, real audio, real devices).
+
+**L17. Overpromising content counts**
+- Rule: when the owner asks for big numbers ("10,000 scenes"), explain honestly how they're achieved (combinations of handwritten pieces), not as handwritten totals.
