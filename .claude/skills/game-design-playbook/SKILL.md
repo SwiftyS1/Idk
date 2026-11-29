@@ -92,7 +92,7 @@ Get real legal advice before launching paid features to kids.
 
 ## 5. Fake-player playtest (run before any real player sees it)
 
-Send four subagents to play the build with a headless browser (mock any AI/network calls so both live and fallback paths are exercised). Each reports only reproduced bugs with repro steps and the culprit line; the main agent fixes them all, then re-runs.
+Send four subagents to play the build with a headless browser (mock any AI/network calls so both live and fallback paths are exercised). Each reports only reproduced bugs with repro steps and the culprit line, plus its top 3 feature ideas from that persona's point of view with an implementation sketch; the main agent fixes them all, builds the strongest features, then re-runs. On later rounds, also send the four research lenses (core loops, monetization, UI, mistakes) to read the game and this playbook and pitch features for that specific game. Mock tip: test taps by clicking the actual text element, since buttons inside a tap area silently swallow taps.
 
 | Persona | Tries to | Catches |
 |---|---|---|
