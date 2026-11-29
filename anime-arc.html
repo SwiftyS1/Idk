@@ -176,6 +176,8 @@ button{cursor:pointer}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:999px;padding:7px 14px;font-family:var(--f-ui);font-size:14px}
 .chip[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#fff}
+.audio{display:grid;gap:10px}
+.audio input[type=range]{width:100%;accent-color:var(--hot);margin:0 0 6px 28px;max-width:calc(100% - 28px)}
 .usage{font-size:13px;color:var(--muted);line-height:1.5;font-variant-numeric:tabular-nums}
 .toggle{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.45;cursor:pointer}
 .toggle input{margin-top:3px;accent-color:var(--hot);width:18px;height:18px;flex:none}
@@ -221,7 +223,7 @@ button{cursor:pointer}
         <button type="button" id="autoBtn" aria-pressed="false">Auto</button>
         <button type="button" id="speedBtn">Text: Normal</button>
         <button type="button" id="skipBtn">Skip</button>
-        <button type="button" id="soundBtn" aria-pressed="true">Sound: On</button>
+        <button type="button" id="soundBtn" aria-pressed="true">Audio: On</button>
       </div>
       <div id="choiceArea"></div>
     </div>
@@ -285,6 +287,16 @@ button{cursor:pointer}
     </div>
     <label class="toggle" style="margin-top:12px"><input type="checkbox" id="prefetchToggle"> <span><b>Instant choices.</b> Writes each choice's next scene while you read, so picks feel instant. Uses up to 3 times more of your Claude usage.</span></label>
     <p class="usage" id="usageLine"></p>
+    <h3>Sound</h3>
+    <div class="audio">
+      <label class="toggle"><input type="checkbox" id="musicToggle"> <span><b>Background music.</b> An original score that changes with each scene's mood.</span></label>
+      <input type="range" id="musicVol" min="0" max="100" aria-label="Music volume">
+      <label class="toggle"><input type="checkbox" id="sfxToggle"> <span><b>Sound effects.</b> Text blips, choices, stat gains and battles.</span></label>
+      <input type="range" id="sfxVol" min="0" max="100" aria-label="Sound effects volume">
+      <label class="toggle"><input type="checkbox" id="voiceToggle"> <span><b>Narration.</b> Reads every line aloud, with a different voice for the narrator, you and the cast.</span></label>
+      <div class="chips" id="voiceRate" role="group" aria-label="Narration speed"></div>
+      <p class="usage" id="voiceNote"></p>
+    </div>
     <h3>New series</h3>
     <div id="resetArea"><button class="danger" id="resetBtn" type="button">Start a new story</button></div>
   </aside>
@@ -411,7 +423,7 @@ function sanitizeSave(s){
     sceneNo: clampN(s.sceneNo,0,999999,0), scenesWritten: clampN(s.scenesWritten,0,999999,0),
     engine: s.engine==="rich" ? "rich" : "fast", offStep: clampN(s.offStep,0,10,0),
     textSpeed: ["normal","fast","instant"].includes(s.textSpeed) ? s.textSpeed : "normal",
-    sound: s.sound!==false, prefetch: s.prefetch!==false,
+    prefetch: s.prefetch!==false,
     lastPlayed: clampN(s.lastPlayed,0,9e15,0),
   };
 }
@@ -702,7 +714,7 @@ function commitScene(sc, proj, action, tag, opts){
 function choose(text, tag, special){
   if(busy || !$("panel").hidden) return;
   if(state.scene && state.scene.episodeEnd && offline && state.offStep>=4) return offlineEnd();
-  sfx.play("confirm");
+  sfx.play("confirm"); narrator.stop(); speechP = null;
   runScene(text, tag, {special:!!special});
 }
 
@@ -741,48 +753,242 @@ function checkBadges(){
   if(meta.worlds.length>=3) award("hopper");
 }
 
-/* ---------- sound (WebAudio, no files; starts after the first tap) ---------- */
-const sfx = (() => {
-  let ctx = null, master = null;
+/* ---------- audio: one mixer with a music bus and an effects bus (WebAudio, no files; starts after the first tap) ---------- */
+const PREFS_KEY = "your-own-arc-prefs-v1";
+const prefs = (() => {
+  let p = {};
+  try{ p = JSON.parse(localStorage.getItem(PREFS_KEY)||"{}") || {}; }catch(e){}
+  const num = (v,d) => { v = Number(v); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : d; };
+  return {
+    sfx: p.sfx!==false, music: p.music!==false, voice: p.voice!==false, muted: p.muted===true,
+    sfxVol: num(p.sfxVol,.7), musicVol: num(p.musicVol,.5),
+    voiceRate: [0.9,1,1.15].includes(p.voiceRate) ? p.voiceRate : 1,
+  };
+})();
+function savePrefs(){ try{ localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); }catch(e){} }
+
+const mixer = (() => {
+  let ctx = null, musicBus = null, sfxBus = null, duck = null, echo = null;
   function ensure(){
     if(ctx) return ctx;
-    try{ const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return null; ctx = new AC(); master = ctx.createGain(); master.gain.value = .08; master.connect(ctx.destination); }catch(e){ ctx = null; }
+    try{
+      const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return null;
+      ctx = new AC();
+      const comp = ctx.createDynamicsCompressor(); comp.connect(ctx.destination);
+      musicBus = ctx.createGain(); duck = ctx.createGain(); sfxBus = ctx.createGain();
+      musicBus.connect(duck); duck.connect(comp); sfxBus.connect(comp);
+      // A soft feedback echo gives the music some room.
+      const d = ctx.createDelay(1), fb = ctx.createGain(), wet = ctx.createGain(), lp = ctx.createBiquadFilter();
+      d.delayTime.value = .33; fb.gain.value = .32; wet.gain.value = .28; lp.type = "lowpass"; lp.frequency.value = 2400;
+      d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(wet); wet.connect(duck);
+      echo = d;
+      apply();
+    }catch(e){ ctx = null; }
     return ctx;
   }
-  function tone(freq, dur, type, at, vol){
-    const t0 = ctx.currentTime + (at||0);
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = type || "sine"; o.frequency.setValueAtTime(freq, t0);
-    g.gain.setValueAtTime(vol||1, t0); g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
-    o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + dur + .02);
-    return o;
+  function apply(){
+    if(!ctx) return;
+    const t = ctx.currentTime;
+    musicBus.gain.setTargetAtTime(prefs.muted || !prefs.music ? 0 : prefs.musicVol * .55, t, .3);
+    sfxBus.gain.setTargetAtTime(prefs.muted || !prefs.sfx ? 0 : prefs.sfxVol * .12, t, .05);
   }
-  function noise(dur){
-    const len = Math.floor(ctx.sampleRate*dur), buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
-    for(let i=0;i<len;i++) d[i] = (Math.random()*2-1) * (1 - i/len);
-    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-    src.buffer = buf; f.type = "bandpass"; f.frequency.setValueAtTime(400, ctx.currentTime); f.frequency.exponentialRampToValueAtTime(2400, ctx.currentTime+dur);
-    g.gain.value = .9; src.connect(f); f.connect(g); g.connect(master); src.start();
-  }
-  const on = () => !!(state ? state.sound : true);
-  function play(kind, arg){
-    if(!on() || !ctx) return;
-    try{
-      if(ctx.state==="suspended") ctx.resume();
-      if(kind==="blip") tone(arg||420, .035, "square", 0, .35);
-      else if(kind==="tick") tone(880, .04, "triangle", 0, .5);
-      else if(kind==="confirm"){ tone(523, .08, "sine"); tone(784, .1, "sine", .08); }
-      else if(kind==="stat"){ tone(660, .07, "sine"); tone(880, .07, "sine", .06); tone(1175, .12, "sine", .12); }
-      else if(kind==="bond"){ tone(784, .12, "sine"); tone(988, .25, "sine", .1); }
-      else if(kind==="whoosh") noise(.3);
-      else if(kind==="thump"){ const o = tone(80, .18, "sine", 0, 1.4); o.frequency.exponentialRampToValueAtTime(40, ctx.currentTime+.15); }
-      else if(kind==="badge"){ [523,659,784,1047].forEach((f,i)=>tone(f, .14, "triangle", i*.07, .7)); }
-    }catch(e){}
-  }
-  const unlock = () => { ensure(); if(ctx && ctx.state==="suspended") ctx.resume().catch(()=>{}); };
+  function setDuck(on){ if(ctx) duck.gain.setTargetAtTime(on ? .45 : 1, ctx.currentTime, .25); }
+  const unlock = () => { const c = ensure(); if(c && c.state==="suspended") c.resume().catch(()=>{}); music.wake(); };
   document.addEventListener("pointerdown", unlock, {passive:true});
   document.addEventListener("keydown", unlock);
-  return {play};
+  return { get ctx(){ return ctx; }, get music(){ return musicBus; }, get sfx(){ return sfxBus; }, get echo(){ return echo; }, apply, setDuck };
+})();
+
+/* Small synth voices shared by effects and music. */
+function synth(dest, freq, t0, dur, type, vol, opts = {}){
+  const ctx = mixer.ctx;
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type || "sine"; o.frequency.setValueAtTime(freq, t0);
+  if(opts.detune) o.detune.setValueAtTime(opts.detune, t0);
+  if(opts.slideTo) o.frequency.exponentialRampToValueAtTime(opts.slideTo, t0 + dur*.9);
+  const a = opts.attack || .005;
+  g.gain.setValueAtTime(.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol || .5, t0 + a);
+  g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
+  let node = o;
+  if(opts.lp){ const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.setValueAtTime(opts.lp, t0); if(opts.lpTo) f.frequency.exponentialRampToValueAtTime(opts.lpTo, t0 + dur); o.connect(f); node = f; }
+  node.connect(g); g.connect(dest);
+  if(opts.send && mixer.echo){ const s = ctx.createGain(); s.gain.value = opts.send; g.connect(s); s.connect(mixer.echo); }
+  o.start(t0); o.stop(t0 + dur + .05);
+  return o;
+}
+function noiseHit(dest, t0, dur, vol, type, freq, freqTo){
+  const ctx = mixer.ctx;
+  const len = Math.max(1, Math.floor(ctx.sampleRate*dur)), buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+  for(let i=0;i<len;i++) d[i] = (Math.random()*2-1) * (1 - i/len);
+  const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  src.buffer = buf; f.type = type || "bandpass"; f.frequency.setValueAtTime(freq || 400, t0); if(freqTo) f.frequency.exponentialRampToValueAtTime(freqTo, t0+dur);
+  g.gain.value = vol || .9; src.connect(f); f.connect(g); g.connect(dest); src.start(t0);
+}
+
+const sfx = {
+  play(kind, arg){
+    const ctx = mixer.ctx; if(!ctx || prefs.muted || !prefs.sfx) return;
+    try{
+      if(ctx.state==="suspended") ctx.resume();
+      const t = ctx.currentTime, d = mixer.sfx;
+      if(kind==="blip") synth(d, arg||420, t, .04, "square", .3);
+      else if(kind==="tick") synth(d, 880, t, .05, "triangle", .45);
+      else if(kind==="confirm"){ synth(d, 523, t, .1, "sine", .8); synth(d, 784, t+.08, .14, "sine", .8); }
+      else if(kind==="stat"){ [660,880,1175].forEach((f,i)=>synth(d, f, t+i*.06, .14, "sine", .7)); }
+      else if(kind==="bond"){ synth(d, 784, t, .15, "sine", .7); synth(d, 988, t+.1, .3, "sine", .7); }
+      else if(kind==="whoosh") noiseHit(d, t, .35, 1, "bandpass", 400, 2400);
+      else if(kind==="thump") synth(d, 90, t, .22, "sine", 1.4, {slideTo:40});
+      else if(kind==="badge"){ [523,659,784,1047].forEach((f,i)=>synth(d, f, t+i*.07, .2, "triangle", .7)); }
+    }catch(e){}
+  }
+};
+
+/* ---------- background music: a small generative score with one cue per mood ---------- */
+const NOTE = n => 440 * Math.pow(2, (n - 69) / 12);
+const CUES = {
+  // root: MIDI note; prog: chords as scale-degree triads; scale: semitones; style picks the arrangement.
+  title:    {bpm:92,  root:57, scale:[0,2,4,7,9],     prog:[[0,2,4],[5,0,2],[3,5,0],[4,6,1]], style:"anthem"},
+  calm:     {bpm:78,  root:60, scale:[0,2,4,5,7,9,11], prog:[[0,2,4],[5,0,2],[3,5,0],[4,6,1]], style:"lofi"},
+  comedic:  {bpm:126, root:67, scale:[0,2,4,5,7,9,11], prog:[[0,2,4],[3,5,0],[4,6,1],[0,2,4]], style:"bouncy"},
+  tense:    {bpm:104, root:62, scale:[0,2,3,5,7,8,10], prog:[[0,2,4],[0,2,4],[5,0,2],[6,1,3]], style:"pulse"},
+  battle:   {bpm:152, root:64, scale:[0,2,3,5,7,8,10], prog:[[0,2,4],[5,0,2],[6,1,3],[4,6,1]], style:"battle"},
+  romantic: {bpm:70,  root:65, scale:[0,2,4,5,7,9,11], prog:[[0,2,4,6],[5,0,2,4],[1,3,5,0],[4,6,1,3]], style:"bells"},
+  mystery:  {bpm:72,  root:57, scale:[0,2,3,6,7,8,11], prog:[[0,2,4],[0,2,4],[1,3,5],[5,0,2]], style:"sparse"},
+  sad:      {bpm:62,  root:57, scale:[0,2,3,5,7,8,10], prog:[[0,2,4],[5,0,2],[2,4,6],[6,1,3]], style:"piano"},
+};
+const music = (() => {
+  let cueName = null, cue = null, bus = null, timer = null, nextT = 0, step = 0, seed = 1;
+  const rnd = () => { seed = (seed*16807) % 2147483647; return (seed-1)/2147483646; };
+  function deg(c, d, oct){ const s = c.scale, n = s.length; const o = Math.floor(d / n); return c.root + s[((d % n)+n)%n] + 12*(o + (oct||0)); }
+  function schedule(){
+    const ctx = mixer.ctx; if(!ctx || !cue) return;
+    const spb = 60 / cue.bpm, sixteenth = spb/4;
+    while(nextT < ctx.currentTime + .35){
+      playStep(step, nextT, sixteenth);
+      nextT += sixteenth; step++;
+    }
+  }
+  function playStep(i, t, s16){
+    const c = cue, d = bus, bar = Math.floor(i/16) % c.prog.length, pos = i % 16, chord = c.prog[bar];
+    const tone = (deg_, oct) => NOTE(deg(c, deg_, oct));
+    switch(c.style){
+      case "lofi":
+        if(pos===0) chord.forEach((n,k)=>synth(d, tone(n,-1), t+k*.02, s16*15, "triangle", .12, {attack:.3, lp:1400, send:.2}));
+        if(pos%4===0) synth(d, tone(chord[0],-2), t, s16*3.5, "sine", .35, {lp:400});
+        if(pos%2===0 && rnd()<.55) synth(d, tone(chord[Math.floor(rnd()*chord.length)]+ (rnd()<.3?2:0), 1), t, s16*2.5, "triangle", .1, {send:.45});
+        if(pos===4||pos===12) noiseHit(d, t, .05, .25, "highpass", 6000);
+        break;
+      case "anthem":
+        if(pos===0) chord.forEach(n=>synth(d, tone(n,-1), t, s16*16, "sawtooth", .045, {attack:.4, lp:1200, detune:7, send:.25}));
+        if(pos%2===0) synth(d, tone(chord[0],-2), t, s16*1.8, "triangle", .3, {lp:600});
+        if([0,3,6,8,10,12,14].includes(pos)) synth(d, tone(chord[(pos/2|0)%chord.length]+ (pos>=12?2:0), 1), t, s16*2.6, "square", .045, {lp:2600, send:.35});
+        if(pos%4===0) synth(d, 110, t, .15, "sine", .35, {slideTo:45});
+        break;
+      case "bouncy":
+        if(pos%4===0) synth(d, tone(chord[0],-2), t, s16*1.2, "square", .12, {lp:700});
+        if(pos%4===2) synth(d, tone(chord[2],-2), t, s16*1.2, "square", .1, {lp:700});
+        if(pos%2===0 && rnd()<.7) synth(d, tone(chord[Math.floor(rnd()*chord.length)]+(rnd()<.4?1:0), 1), t, s16*1.4, "sine", .16, {send:.2});
+        if(pos%8===4) noiseHit(d, t, .06, .35, "highpass", 3000);
+        break;
+      case "pulse":
+        if(pos%2===0) synth(d, tone(chord[0],-2), t, s16*1.6, "sawtooth", .07, {lp:500});
+        if(pos===0) chord.forEach(n=>synth(d, tone(n,0), t, s16*16, "sine", .05, {attack:1.2, send:.3}));
+        if(pos===8 && rnd()<.6) synth(d, tone(chord[2]+1,1), t, s16*6, "triangle", .06, {send:.5});
+        if(pos%4===0) noiseHit(d, t, .03, .18, "highpass", 8000);
+        break;
+      case "battle":
+        synth(d, tone(chord[0],-2), t, s16*.9, "sawtooth", .09, {lp:900});
+        if(pos%4===0) synth(d, 120, t, .18, "sine", .55, {slideTo:42});
+        if(pos%8===4) noiseHit(d, t, .12, .5, "bandpass", 1800);
+        if(pos%2===1) noiseHit(d, t, .03, .22, "highpass", 7000);
+        if([0,3,6,10,12].includes(pos)) synth(d, tone(chord[[0,1,2,1,2][[0,3,6,10,12].indexOf(pos)]]+ (bar===3&&pos===12?1:0), 1), t, s16*2.2, "square", .06, {lp:3200, send:.15});
+        if(pos===0) chord.forEach(n=>synth(d, tone(n,0), t, s16*14, "sawtooth", .03, {attack:.05, lp:1800, detune:9}));
+        break;
+      case "bells":
+        if(pos===0) chord.forEach(n=>synth(d, tone(n,-1), t, s16*16, "sine", .07, {attack:.8, send:.3}));
+        if(pos%4===0) synth(d, tone(chord[0],-2), t, s16*4, "sine", .25);
+        if(pos%4===2 || (pos%2===0 && rnd()<.35)){ const f = tone(chord[Math.floor(rnd()*chord.length)], 1); synth(d, f, t, 1.6, "sine", .13, {send:.5}); synth(d, f*2.76, t, .5, "sine", .03); }
+        break;
+      case "sparse":
+        if(pos===0) synth(d, tone(chord[0],-2), t, s16*16, "sine", .2, {attack:.6, send:.3});
+        if(pos===0 || (pos%4===0 && rnd()<.4)){ const f = tone(chord[Math.floor(rnd()*chord.length)]+ (rnd()<.3?1:0), 1); synth(d, f, t, 2.2, "sine", .1, {send:.7}); synth(d, f*3.01, t, .6, "sine", .025, {send:.6}); }
+        if(pos===8 && rnd()<.5) synth(d, tone(chord[1],-1), t, s16*8, "triangle", .05, {attack:.9, send:.5});
+        break;
+      case "piano":
+        if(pos===0) synth(d, tone(chord[0],-2), t, s16*16, "triangle", .2, {lp:500});
+        if(pos%2===0){ const arp = [0,1,2,1,2,1,0,1]; const n = chord[arp[(pos/2)%8]]; synth(d, tone(n, pos>=8?0:0), t, s16*6, "triangle", .1, {lp:1800, lpTo:500, send:.35}); }
+        if(pos===12 && rnd()<.5) synth(d, tone(chord[2]+2,1), t, s16*8, "sine", .07, {send:.6});
+        break;
+    }
+  }
+  function start(name){
+    const ctx = mixer.ctx;
+    if(!ctx || !CUES[name]) { cueName = name; return; }
+    if(name === cueName && bus) return;
+    cueName = name; cue = CUES[name]; seed = hash(name)+1;
+    // Crossfade: fade the old cue's bus out and start a fresh one.
+    if(bus){ const old = bus; old.gain.setTargetAtTime(.0001, ctx.currentTime, .5); setTimeout(()=>old.disconnect(), 3000); }
+    bus = ctx.createGain(); bus.gain.setValueAtTime(.0001, ctx.currentTime); bus.gain.setTargetAtTime(1, ctx.currentTime + .2, .6); bus.connect(mixer.music);
+    step = 0; nextT = ctx.currentTime + .25;
+    if(!timer) timer = setInterval(schedule, 90);
+  }
+  function wake(){ if(cueName && !bus) start(cueName); }
+  return { start, wake, get cue(){ return cueName; } };
+})();
+
+/* ---------- narration: Claude voices when this view has them, else the browser's own voice ---------- */
+const narrator = (() => {
+  let tts = null, ttsState = "unknown", fallback = !!window.speechSynthesis, current = null, warned = false;
+  const ready = (window.claude && window.claude.use) ? window.claude.use("tts").catch(()=>null) : Promise.resolve(null);
+  ready.then(t => {
+    tts = t; ttsState = t ? "ok" : "none";
+    if(t && t.onState) t.onState(({state:s}) => mixer.setDuck(s==="speaking" || s==="starting"));
+    updateAudioUi();
+  });
+  const CAST_VOICES = ["airy","glassy","rounded"];
+  function voiceFor(info){
+    if(info.kind==="narr") return {voice:"rounded", rate:.95, pitch:.9};
+    if(info.hero) return {voice:"buttery", rate: info.kind==="mono" ? .92 : 1, pitch:1};
+    const h = hash(info.name);
+    return {voice: CAST_VOICES[h % 2], rate: 1, pitch: .8 + (h % 7) * .1};
+  }
+  function available(){ return ttsState==="ok" || (ttsState==="none" && fallback); }
+  function stop(){
+    try{ if(tts) tts.stop().catch(()=>{}); }catch(e){}
+    try{ if(ttsState!=="ok" && fallback) window.speechSynthesis.cancel(); }catch(e){}
+    mixer.setDuck(false); current = null;
+  }
+  /* Speak one line. Resolves when it has been spoken (or immediately when narration is off). */
+  function say(info, text){
+    if(prefs.muted || !prefs.voice || !available()) return Promise.resolve();
+    // Never let a voice that stalls hold up Auto mode.
+    const cap = new Promise(r => setTimeout(r, 2500 + text.length * 110));
+    return Promise.race([speak(info, text), cap]);
+  }
+  function speak(info, text){
+    const v = voiceFor(info), rate = v.rate * prefs.voiceRate;
+    const token = {}; current = token;
+    if(ttsState==="ok"){
+      return tts.speak(text, {voice: v.voice, rate, language:"en"}).catch(e => {
+        const code = e && e.code;
+        if(code==="not_granted"){ ttsState = "denied"; prefs.voice = false; savePrefs(); updateAudioUi(); toast("Narration is turned off for this page."); }
+        else if(code==="stopped" && e.reason==="viewer_stopped"){ prefs.voice = false; savePrefs(); updateAudioUi(); }
+        else if(code==="rate_limited" && !warned){ warned = true; toast("Narration is resting for a bit. Text keeps going."); }
+      });
+    }
+    return new Promise(res => {
+      try{
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.rate = rate; u.pitch = v.pitch; u.lang = "en-US";
+        u.onend = u.onerror = () => { if(current===token) mixer.setDuck(false); res(); };
+        mixer.setDuck(true);
+        window.speechSynthesis.speak(u);
+      }catch(e){ res(); }
+    });
+  }
+  return { say, stop, available, get kind(){ return ttsState==="ok" ? "claude" : ttsState==="denied" ? "denied" : fallback ? "browser" : "none"; } };
 })();
 
 /* ---------- rendering ---------- */
@@ -801,6 +1007,7 @@ function renderScene(fresh){
   $("box").hidden = false; $("box").classList.remove("empty");
   $("loc").hidden = false; $("loc").textContent = `${sc.location} · ${sc.time}`;
   scene.set(sc);
+  music.start(sc.mood);
   if(fresh) impact(sc.mood);
   showBeat();
 }
@@ -842,7 +1049,7 @@ function pushBacklog(speaker, text){
   if(state.backlog.length > 60) state.backlog.splice(0, state.backlog.length-60);
 }
 
-let lastSpeaker = "";
+let lastSpeaker = "", lineId = 0, speechP = null;
 function showLine(speaker, text){
   const info = speakerInfo(speaker);
   pushBacklog(info.kind==="mono" ? `${info.name} (thoughts)` : info.name, text);
@@ -858,6 +1065,10 @@ function showLine(speaker, text){
   $("nextHint").hidden = true;
   if(typing) clearInterval(typing);
   typing = null;
+  const myLine = ++lineId;
+  speechP = skipOn ? null : narrator.say(info, text);
+  if(speechP) speechP.then(()=>{ if(myLine===lineId){ speechP = null; if(!typing) scheduleAuto(); } });
+  const voiced = !!speechP && prefs.voice && !prefs.muted && narrator.available();
   const speed = skipOn ? "instant" : (state.textSpeed || "normal");
   if(reduceMotion() || speed==="instant"){ p.textContent = text; lineDone(); return; }
   const step = speed==="fast" ? 5 : 2;
@@ -866,7 +1077,7 @@ function showLine(speaker, text){
   $("portrait").classList.add("talk");
   typing = setInterval(()=>{
     i += step; p.textContent = text.slice(0,i);
-    if(++n % 3 === 0 && text[i-1] && text[i-1]!==" ") sfx.play("blip", pitch);
+    if(!voiced && ++n % 3 === 0 && text[i-1] && text[i-1]!==" ") sfx.play("blip", pitch);
     if(i>=text.length){ clearInterval(typing); typing=null; lineDone(); }
   }, 18);
 }
@@ -893,6 +1104,8 @@ function advance(){
 function scheduleAuto(){
   clearTimeout(autoT);
   if(!autoOn) return;
+  if(speechP) return; // narration still speaking; its end calls scheduleAuto again
+  if(prefs.voice && !prefs.muted && narrator.available()){ autoT = setTimeout(()=>{ if(autoOn && !typing && canAdvance() && $("choiceArea").dataset.mode!=="choices") advance(); }, 500); return; }
   const len = ($("line").dataset.full||"").length;
   const sp = state.textSpeed;
   const delay = sp==="instant" ? 600 + len*14 : sp==="fast" ? 1000 + len*20 : 1400 + len*28;
@@ -1037,7 +1250,7 @@ function overlayCard(build){
 
 function episodeComplete(){
   const sc = state.scene, start = state.epStart.stats;
-  sfx.play("whoosh");
+  sfx.play("whoosh"); music.start("title");
   meta.eps++; checkBadges(); award("pilot"); saveMeta();
   return overlayCard((inner, close) => {
     const sub = document.createElement("div"); sub.className="sub"; sub.textContent = state.series;
@@ -1235,6 +1448,7 @@ buildOptions("worldGrid", WORLDS, "world");
 buildOptions("archGrid", ARCHES, "arch");
 buildOptions("vibeChips", VIBES, "vibe", "chip");
 scene.set({time:"day",mood:"calm",location:"academy"});
+music.start("title");
 
 function seriesTitle(world, name){
   const opts = {
@@ -1259,7 +1473,7 @@ $("startBtn").onclick = () => {
     stats:{power:1,bond:1,resolve:1}, epStart:{stats:{power:1,bond:1,resolve:1}}, cast:[], memory:[], backlog:[],
     bible:{summary:"", facts:[], threads:[]}, recent:[], picks:{power:0,bond:0,resolve:0,custom:0},
     ep:1, sceneInEp:0, beatIdx:0, scene:null, sceneNo:0, scenesWritten:0,
-    engine: prev.engine || "fast", textSpeed: prev.textSpeed || "normal", sound: prev.sound!==false, prefetch: prev.prefetch!==false,
+    engine: prev.engine || "fast", textSpeed: prev.textSpeed || "normal", prefetch: prev.prefetch!==false,
     offStep:0, lastPlayed:0,
   };
   if(!meta.worlds.includes(sel.world)){ meta.worlds.push(sel.world); saveMeta(); }
@@ -1294,14 +1508,13 @@ function updateQuick(){
   $("speedBtn").textContent = `Text: ${SPEED_LABEL[state.textSpeed||"normal"]}`;
   $("autoBtn").setAttribute("aria-pressed", String(autoOn));
   $("skipBtn").setAttribute("aria-pressed", String(skipOn));
-  $("soundBtn").setAttribute("aria-pressed", String(!!state.sound));
-  $("soundBtn").textContent = state.sound ? "Sound: On" : "Sound: Off";
+  updateAudioUi();
 }
 function quick(id, fn){ $(id).addEventListener("click", e=>{ e.stopPropagation(); fn(); e.currentTarget.blur(); $("dlg").focus({preventScroll:true}); }); }
 quick("autoBtn", ()=>{ autoOn = !autoOn; if(autoOn) stopSkip(); updateQuick(); if(autoOn){ if(!typing) advance(); scheduleAuto(); } else clearTimeout(autoT); });
 quick("speedBtn", ()=>{ const order=["normal","fast","instant"]; state.textSpeed = order[(order.indexOf(state.textSpeed||"normal")+1)%3]; save(); updateQuick(); });
-quick("skipBtn", ()=>{ skipOn = !skipOn; if(skipOn){ stopAuto(); skipOn = true; updateQuick(); advance(); } else stopSkip(); updateQuick(); });
-quick("soundBtn", ()=>{ state.sound = !state.sound; save(); updateQuick(); if(state.sound) sfx.play("confirm"); });
+quick("skipBtn", ()=>{ skipOn = !skipOn; if(skipOn){ narrator.stop();  stopAuto(); skipOn = true; updateQuick(); advance(); } else stopSkip(); updateQuick(); });
+quick("soundBtn", ()=>{ prefs.muted = !prefs.muted; savePrefs(); mixer.apply(); if(prefs.muted) narrator.stop(); else sfx.play("confirm"); updateAudioUi(); });
 $("logBtn").addEventListener("click", e=>{ e.stopPropagation(); openPanel(true); });
 
 /* ---------- panel ---------- */
@@ -1365,6 +1578,31 @@ function resetArmed(on){
   const n=document.createElement("button"); n.className="btn ghost"; n.type="button"; n.textContent="Keep playing"; n.onclick=()=>resetArmed(false);
   row.append(y,n); a.append(p,row); y.focus();
 }
+
+/* ---------- audio settings ---------- */
+function updateAudioUi(){
+  const q = $("soundBtn"); if(!q) return;
+  q.setAttribute("aria-pressed", String(!prefs.muted)); q.textContent = prefs.muted ? "Audio: Off" : "Audio: On";
+  $("musicToggle").checked = prefs.music; $("sfxToggle").checked = prefs.sfx; $("voiceToggle").checked = prefs.voice;
+  $("musicVol").value = Math.round(prefs.musicVol*100); $("sfxVol").value = Math.round(prefs.sfxVol*100);
+  $("musicVol").disabled = !prefs.music; $("sfxVol").disabled = !prefs.sfx;
+  const rc = $("voiceRate"); rc.replaceChildren();
+  [[0.9,"Calm"],[1,"Normal"],[1.15,"Quick"]].forEach(([r,l])=>{ const b=document.createElement("button"); b.type="button"; b.className="chip"; b.textContent=l; b.setAttribute("aria-pressed", String(prefs.voiceRate===r)); b.onclick=()=>{ prefs.voiceRate=r; savePrefs(); updateAudioUi(); }; rc.append(b); });
+  const k = narrator.kind;
+  $("voiceToggle").disabled = k==="none" || k==="denied";
+  $("voiceNote").textContent = k==="claude" ? "Narration uses Claude voices and draws on your Claude account's speaking allowance." :
+    k==="browser" ? "Claude voices aren't available in this view, so narration uses your browser's built-in voice." :
+    k==="denied" ? "Narration was turned off for this page. You can allow it again in the page's permissions." :
+    k==="none" ? "Narration isn't available in this browser." : "Checking which voices are available…";
+  if(prefs.muted) $("voiceNote").textContent = "All audio is muted. Turn Audio on below the text box.";
+}
+$("musicToggle").onchange = e => { prefs.music = e.target.checked; savePrefs(); mixer.apply(); updateAudioUi(); };
+$("sfxToggle").onchange = e => { prefs.sfx = e.target.checked; savePrefs(); mixer.apply(); updateAudioUi(); if(prefs.sfx) sfx.play("confirm"); };
+$("voiceToggle").onchange = e => { prefs.voice = e.target.checked; savePrefs(); if(!prefs.voice) narrator.stop(); updateAudioUi(); };
+$("musicVol").oninput = e => { prefs.musicVol = Number(e.target.value)/100; mixer.apply(); };
+$("sfxVol").oninput = e => { prefs.sfxVol = Number(e.target.value)/100; mixer.apply(); };
+$("musicVol").onchange = $("sfxVol").onchange = () => { savePrefs(); sfx.play("tick"); };
+updateAudioUi();
 
 /* ---------- input ---------- */
 $("dlg").onclick = advance;
