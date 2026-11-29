@@ -1,0 +1,756 @@
+<title>Your Own Arc</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Maru+Gothic:wght@500;700&display=swap">
+<style>
+/* Layout: one full-screen stage — painted canvas sky behind, cast portrait mid, VN dialogue box pinned low; setup and panels slide over it. */
+:root{
+  --ink:#0d0b1a;          /* night ink base */
+  --panel:rgba(16,13,34,.82);
+  --line:rgba(255,255,255,.14);
+  --fg:#f4f0ff;
+  --muted:#b6aed6;
+  --hot:#ff4f8b;          /* sakura-magenta accent */
+  --gold:#ffd166;         /* title-card gold */
+  --cyan:#6ee7ff;
+  --f-display:"Dela Gothic One","Arial Black",system-ui,sans-serif;
+  --f-body:"Zen Kaku Gothic New","Hiragino Sans",system-ui,sans-serif;
+  --f-ui:"Zen Maru Gothic","Zen Kaku Gothic New",system-ui,sans-serif;
+  color-scheme:dark;
+}
+html,body{height:100%}
+body{background:var(--ink);color:var(--fg);font-family:var(--f-body);font-size:16px;overflow:hidden;-webkit-tap-highlight-color:transparent}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+
+#app{position:relative;height:100%;width:100%;overflow:hidden}
+#bg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 40%,transparent 45%,rgba(5,3,15,.7) 100%)}
+
+/* HUD */
+.hud{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:10px;padding:10px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));z-index:5;flex-wrap:wrap}
+.ep{font-family:var(--f-display);font-size:13px;letter-spacing:.12em;background:var(--hot);color:#fff;padding:4px 10px;transform:skewX(-12deg)}
+.ep span{display:inline-block;transform:skewX(12deg)}
+.series{font-family:var(--f-ui);font-weight:700;font-size:14px;color:var(--fg);text-shadow:0 1px 6px #000;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.stats{display:flex;gap:6px}
+.stat{font-family:var(--f-ui);font-size:12px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:3px 9px;font-variant-numeric:tabular-nums;backdrop-filter:blur(6px)}
+.stat b{color:var(--gold);margin-left:4px}
+.iconbtn{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 11px;font-family:var(--f-ui);font-size:13px;backdrop-filter:blur(6px)}
+.iconbtn:hover{border-color:var(--hot)}
+
+/* Location tag */
+.loc{position:absolute;left:max(16px,env(safe-area-inset-left,0px));top:56px;z-index:4;font-family:var(--f-ui);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--fg);background:linear-gradient(90deg,rgba(0,0,0,.55),transparent);padding:5px 30px 5px 10px;border-left:3px solid var(--cyan)}
+
+/* Portrait */
+#portrait{position:absolute;left:50%;bottom:190px;transform:translateX(-50%);width:min(340px,70vw);height:min(420px,52vh);z-index:2;pointer-events:none;transition:opacity .35s,transform .35s}
+#portrait.hide{opacity:0;transform:translateX(-50%) translateY(16px)}
+#portrait svg{width:100%;height:100%}
+
+/* Dialogue box */
+.box{position:absolute;left:0;right:0;bottom:0;z-index:6;padding:0 max(16px,env(safe-area-inset-right,0px)) calc(14px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.box-inner{max-width:880px;margin:0 auto;position:relative}
+.name{position:absolute;top:-17px;left:18px;font-family:var(--f-display);font-size:15px;padding:5px 16px;background:var(--hot);color:#fff;transform:skewX(-12deg);box-shadow:4px 4px 0 rgba(0,0,0,.4);z-index:2}
+.name span{display:inline-block;transform:skewX(12deg)}
+.name.narr{background:#2b2650;color:var(--muted)}
+.dlg{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:24px 22px 18px;min-height:128px;backdrop-filter:blur(10px);cursor:pointer;position:relative}
+.dlg p{margin:0;font-size:17px;line-height:1.7;max-width:70ch}
+.dlg p.narr{color:#ddd6f5;font-style:italic}
+.dlg p.mono{color:var(--cyan)}
+.next{position:absolute;right:16px;bottom:10px;font-size:12px;color:var(--gold);animation:bob 1s infinite ease-in-out}
+@keyframes bob{50%{transform:translateY(3px)}}
+
+.choices{display:grid;gap:8px;margin-top:10px}
+.choice{text-align:left;background:rgba(20,16,44,.9);border:1px solid var(--line);border-radius:12px;padding:11px 14px;font-family:var(--f-ui);font-weight:500;font-size:15px;display:flex;gap:10px;align-items:center;transition:transform .12s,border-color .12s}
+.choice:hover{transform:translateX(4px);border-color:var(--hot)}
+.tag{font-size:10px;letter-spacing:.12em;text-transform:uppercase;padding:2px 7px;border-radius:6px;flex:none}
+.tag.power{background:#ff4f8b33;color:#ff8fb5}.tag.bond{background:#6ee7ff2b;color:var(--cyan)}.tag.resolve{background:#ffd16630;color:var(--gold)}
+.custom{display:flex;gap:8px}
+.custom input{flex:1;min-width:0;background:rgba(10,8,26,.9);border:1px dashed var(--line);border-radius:12px;padding:11px 14px;font-size:15px}
+.custom button,.btn{background:var(--hot);border:0;border-radius:12px;padding:11px 16px;font-family:var(--f-ui);font-weight:700;color:#fff}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--fg)}
+
+/* Loading eyecatch */
+.eyecatch{position:absolute;inset:0;z-index:8;display:grid;place-items:center;background:rgba(8,6,20,.55);backdrop-filter:blur(3px)}
+.eyecatch .card{text-align:center;padding:0 16px}
+.eyecatch .big{font-family:var(--f-display);font-size:clamp(28px,7vw,54px);line-height:1.05;color:#fff;text-shadow:3px 3px 0 var(--hot)}
+.eyecatch .small{font-family:var(--f-ui);color:var(--muted);margin-top:12px;font-size:14px}
+.spark{display:inline-block;width:10px;height:10px;background:var(--gold);transform:rotate(45deg);margin:0 6px;animation:spin 1.2s infinite linear}
+@keyframes spin{to{transform:rotate(405deg)}}
+
+/* Title card */
+.titlecard{position:absolute;inset:0;z-index:9;display:grid;place-items:center;background:linear-gradient(115deg,#120c2e 0 48%,var(--hot) 48% 52%,#120c2e 52%);cursor:pointer;padding:0 16px}
+.titlecard .num{font-family:var(--f-ui);font-weight:700;letter-spacing:.4em;color:var(--gold);font-size:14px}
+.titlecard h2{font-family:var(--f-display);font-size:clamp(30px,8vw,72px);line-height:1.05;margin:10px 0 0;text-wrap:balance;text-align:center;max-width:16ch;text-shadow:4px 4px 0 rgba(0,0,0,.5)}
+.titlecard .hint{margin-top:22px;font-size:12px;color:var(--muted);text-align:center}
+.titlecard.in h2{animation:slam .5s cubic-bezier(.2,1.6,.4,1)}
+@keyframes slam{from{transform:scale(1.6);opacity:0}}
+
+/* Setup */
+.setup{position:absolute;inset:0;z-index:10;overflow-y:auto;background:linear-gradient(180deg,rgba(13,11,26,.55),rgba(13,11,26,.95) 40%)}
+.setup-in{max-width:880px;margin:0 auto;padding-block:40px 60px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.logo{font-family:var(--f-display);font-size:clamp(44px,11vw,96px);line-height:.95;margin:0;letter-spacing:-.01em}
+.logo em{font-style:normal;color:var(--hot);display:block;-webkit-text-stroke:0}
+.kicker{font-family:var(--f-ui);font-weight:700;letter-spacing:.3em;font-size:12px;color:var(--gold);text-transform:uppercase}
+.lede{color:var(--muted);max-width:56ch;line-height:1.6;margin:14px 0 28px}
+.field{margin-bottom:26px}
+.field label,.field .lbl{display:block;font-family:var(--f-ui);font-weight:700;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
+.field input[type=text]{width:100%;max-width:440px;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.opt{text-align:left;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0;transition:border-color .15s,background .15s}
+.opt b{display:block;font-family:var(--f-ui);font-size:15px;margin-bottom:4px}
+.opt small{color:var(--muted);font-size:13px;line-height:1.45;display:block}
+.opt[aria-pressed=true]{border-color:var(--hot);background:#ff4f8b1c;box-shadow:inset 0 0 0 1px var(--hot)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.note{font-size:13px;color:var(--muted);margin-top:12px;line-height:1.5}
+
+/* Side panel */
+.panel{position:absolute;top:0;right:0;bottom:0;width:min(400px,100%);z-index:11;background:#120f28f2;border-left:1px solid var(--line);overflow-y:auto;padding-block:20px 30px;padding-left:20px;padding-right:max(20px,env(safe-area-inset-right,0px));backdrop-filter:blur(10px)}
+.panel h3{font-family:var(--f-display);font-size:20px;margin:18px 0 10px}
+.panel h3:first-of-type{margin-top:6px}
+.cast{display:grid;gap:8px}
+.member{display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.04);border-radius:12px;padding:10px}
+.dot{width:30px;height:30px;border-radius:50%;flex:none;display:grid;place-items:center;font-family:var(--f-display);font-size:13px;color:#120f28}
+.member div{min-width:0}
+.member b{font-family:var(--f-ui);display:block}
+.member small{color:var(--muted);font-size:12px}
+.hearts{margin-left:auto;font-size:12px;color:var(--hot);font-variant-numeric:tabular-nums;flex:none}
+.log{list-style:none;padding:0;margin:0;display:grid;gap:8px;font-size:14px;line-height:1.5;color:#ddd6f5}
+.log li{border-left:2px solid var(--line);padding-left:10px}
+.log li.ephead{border-color:var(--gold);color:var(--gold);font-family:var(--f-ui);font-weight:700}
+.danger{background:transparent;border:1px solid #ff4f8b80;color:#ff8fb5;border-radius:10px;padding:9px 12px}
+
+.toast{position:absolute;left:50%;top:64px;transform:translateX(-50%);z-index:12;background:var(--gold);color:#1a1230;font-family:var(--f-ui);font-weight:700;font-size:13px;padding:7px 14px;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.4);max-width:calc(100% - 32px);text-align:center}
+.err{color:#ffb3c9;font-size:14px;margin-top:8px}
+
+@media (max-width:560px){
+  .dlg p{font-size:15.5px}
+  #portrait{bottom:220px;height:40vh}
+  .stats .stat{padding:3px 7px}
+  .series{order:5;flex-basis:100%}
+  .loc{top:84px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<div id="app">
+  <canvas id="bg" aria-hidden="true"></canvas>
+  <div class="vignette"></div>
+  <div id="portrait" class="hide" aria-hidden="true"></div>
+
+  <div class="hud" id="hud" hidden>
+    <div class="ep"><span id="epLabel">EP 1</span></div>
+    <div class="series" id="seriesName"></div>
+    <div class="stats">
+      <div class="stat">Power<b id="stPow">1</b></div>
+      <div class="stat">Bonds<b id="stBond">1</b></div>
+      <div class="stat">Resolve<b id="stRes">1</b></div>
+    </div>
+    <button class="iconbtn" id="menuBtn" type="button">Menu</button>
+  </div>
+  <div class="loc" id="loc" hidden></div>
+
+  <div class="box" id="box" hidden>
+    <div class="box-inner">
+      <div class="name" id="nameplate"><span id="speaker">Narrator</span></div>
+      <div class="dlg" id="dlg" role="button" tabindex="0" aria-label="Advance dialogue">
+        <p id="line"></p>
+        <div class="next" id="nextHint">▼ tap</div>
+      </div>
+      <div id="choiceArea"></div>
+    </div>
+  </div>
+
+  <div class="setup" id="setup">
+    <div class="setup-in">
+      <div class="kicker">An anime starring you</div>
+      <h1 class="logo">Your Own<em>Arc</em></h1>
+      <p class="lede">Build your protagonist, pick a world, and the series writes itself around your choices. Rivals turn into allies, mysteries get paid off, and every episode ends on a cliffhanger.</p>
+
+      <div class="field">
+        <label for="heroName">Your name</label>
+        <input type="text" id="heroName" maxlength="24" placeholder="e.g. Kaito, Rin, Sora" autocomplete="off">
+      </div>
+      <div class="field">
+        <div class="lbl">World</div>
+        <div class="grid" id="worldGrid"></div>
+      </div>
+      <div class="field">
+        <div class="lbl">Protagonist type</div>
+        <div class="grid" id="archGrid"></div>
+      </div>
+      <div class="field">
+        <label for="heroPower">Your power or special skill</label>
+        <input type="text" id="heroPower" maxlength="80" placeholder="e.g. I can rewind 3 seconds, but it costs a memory">
+      </div>
+      <div class="row">
+        <button class="btn" id="startBtn" type="button">Start Episode 1</button>
+        <button class="btn ghost" id="continueBtn" type="button" hidden>Continue saved story</button>
+      </div>
+      <p class="note" id="engineNote">The story is written live by Claude as you play, using your own Claude account. You'll be asked once to allow it.</p>
+      <p class="err" id="setupErr" hidden></p>
+    </div>
+  </div>
+
+  <aside class="panel" id="panel" hidden aria-label="Story menu">
+    <div class="row" style="justify-content:space-between">
+      <h3>Cast</h3>
+      <button class="iconbtn" id="closePanel" type="button">Close</button>
+    </div>
+    <div class="cast" id="castList"></div>
+    <h3>Story so far</h3>
+    <ol class="log" id="logList"></ol>
+    <h3>Story engine</h3>
+    <div class="row">
+      <button class="opt" id="engFast" type="button" style="flex:1"><b>Fast</b><small>Scenes in a few seconds</small></button>
+      <button class="opt" id="engRich" type="button" style="flex:1"><b>Rich</b><small>Deeper plotting, slower</small></button>
+    </div>
+    <h3>New series</h3>
+    <div id="resetArea"><button class="danger" id="resetBtn" type="button">Start a new story</button></div>
+  </aside>
+</div>
+
+<script>
+(() => {
+"use strict";
+const $ = id => document.getElementById(id);
+const SAVE_KEY = "your-own-arc-v1";
+const SCENES_PER_EP = 5;
+const PALETTE = ["#ff8fb5","#6ee7ff","#ffd166","#b69cff","#7ef0b0","#ff9f6e","#f5f5ff","#ff6b6b"];
+
+const WORLDS = [
+  {id:"neon", name:"Neon Ward", blurb:"Cyber-Tokyo, 2089. Hackers, megacorps and spirits living in the network.", desc:"a rain-soaked cyberpunk megacity in 2089 where digital spirits haunt the network, megacorps rule the towers and street crews fight in the neon underbelly", sky:"night"},
+  {id:"academy", name:"Arcanum Academy", blurb:"A magic high school where students are ranked by monthly duels.", desc:"an elite magic high school where every student holds a rank decided by monthly duels, student council has terrifying power, and something sleeps beneath the old east wing", sky:"day"},
+  {id:"wardens", name:"Lantern Wardens", blurb:"A seaside town where night spirits rise and wardens hold them back.", desc:"a sleepy seaside town where restless spirits rise each night from the sea fog, and a small order of lantern-bearing wardens keeps the townsfolk safe in secret", sky:"dusk"},
+  {id:"sky", name:"Skyfall Isles", blurb:"Floating islands, airship crews and a sky that is slowly falling.", desc:"an archipelago of floating islands linked by airships, where rival crews hunt relics of a lost civilization while the islands slowly sink into the cloud sea", sky:"day"},
+  {id:"isekai", name:"Second Life", blurb:"You died and woke up in a fantasy kingdom with a glitched status window.", desc:"a sword-and-sorcery kingdom where the protagonist has just been reincarnated from modern Earth with a glitchy status window nobody else can see, and the Demon Lord's army is on the move", sky:"day"},
+];
+const ARCHES = [
+  {id:"hot", name:"Hot-blooded rookie", blurb:"Loud, stubborn, never gives up."},
+  {id:"cool", name:"Cool loner", blurb:"Few words, sharp mind, secret soft side."},
+  {id:"genius", name:"Hidden genius", blurb:"Acts lazy. Is secretly overpowered."},
+  {id:"chosen", name:"Reluctant chosen one", blurb:"Just wanted a normal life. Fate disagrees."},
+  {id:"trick", name:"Chaotic trickster", blurb:"Wins with schemes, jokes and nerve."},
+];
+
+let state = null;
+let sel = {world:"academy", arch:"hot"};
+let sampleFn = null, sampleReady = false, offline = false;
+let beatIdx = 0, typing = null, busy = false;
+
+/* ---------- storage ---------- */
+function save(){ try{ localStorage.setItem(SAVE_KEY, JSON.stringify(state)); }catch(e){} }
+function loadSave(){ try{ const s = JSON.parse(localStorage.getItem(SAVE_KEY)||"null"); return s && s.hero && s.scene ? s : null; }catch(e){ return null; } }
+
+/* ---------- Claude ---------- */
+const samplePromise = (window.claude && window.claude.use) ? window.claude.use("sample").catch(()=>null) : Promise.resolve(null);
+samplePromise.then(s => {
+  sampleFn = s; sampleReady = true;
+  if(!s){ offline = true; $("engineNote").textContent = "Live story writing isn't available in this view, so you'll play the handwritten pilot episode. Open this page in Claude to unlock the full evolving series."; }
+});
+
+function hash(str){ let h=0; for(const c of String(str)) h=(h*31+c.charCodeAt(0))|0; return Math.abs(h); }
+function clean(s, n){ return String(s ?? "").replace(/\s+/g," ").trim().slice(0, n); }
+
+function buildPrompt(action){
+  const w = WORLDS.find(x=>x.id===state.world);
+  const a = ARCHES.find(x=>x.id===state.arch);
+  const k = state.sceneInEp + 1;
+  const cast = state.cast.length ? state.cast.map(c=>`- ${c.name}: ${c.role} (bond ${c.bond})`).join("\n") : "- (nobody yet: introduce 1-2 memorable core characters, e.g. a loyal friend and a rival or mentor)";
+  const mem = state.memory.slice(-24).join("\n") || "(the series is just starting)";
+  const phase = k===1
+    ? `This is the FIRST scene of Episode ${state.ep}: open with a strong hook${state.ep===1?" that establishes the world, the protagonist's ordinary life, and the first sign of something extraordinary":" that picks up right after the last cliffhanger"}. Include "episodeTitle" (a punchy anime-style episode title).`
+    : k>=SCENES_PER_EP
+    ? `This is the FINAL scene of Episode ${state.ep}: deliver a payoff and end on a cliffhanger or dramatic reveal. Set "episodeEnd": true and give "nextEpisodeTitle".`
+    : `This is scene ${k} of ${SCENES_PER_EP} in Episode ${state.ep}: escalate, develop a relationship, or reveal a clue.`;
+  return `You are the head writer of an original, ongoing anime series in which the reader is the protagonist. Write the NEXT SCENE as a visual-novel scene.
+
+SERIES: "${state.series}"
+WORLD: ${w.desc}.
+PROTAGONIST: ${state.hero.name}, archetype "${a.name}" (${a.blurb}). Power/skill: ${state.hero.power}.
+PROTAGONIST STATS (shape what succeeds): Power ${state.stats.power}, Bonds ${state.stats.bond}, Resolve ${state.stats.resolve}. Low stats mean attempts can fail or cost something; high stats unlock bigger moments (power awakenings at high Resolve, allies arriving to help at high Bonds).
+CAST SO FAR:
+${cast}
+
+STORY SO FAR (one line per scene):
+${mem}
+
+${phase}
+
+THE PLAYER'S LAST ACTION: ${action}
+Show its consequences directly and logically. It may succeed, partly succeed, or backfire.
+
+LONG-RUNNING STORY RULES: keep continuity with everything above; plant mysteries and pay them off episodes later; let rivals become allies and allies hide secrets; escalate stakes across episodes toward a season-scale threat; give side characters their own wants. Mix anime flavor: dramatic inner monologue, banter, comedic beats, and big emotional moments. Original characters only.
+
+FORMAT: 4-7 beats. Each beat's "speaker" is "Narrator", "${state.hero.name}" (spoken line), "${state.hero.name} (thoughts)" (inner monologue), a cast member's exact name, or "???" for someone not yet named. Each "text" under 230 characters, no stage-direction asterisks. Then exactly 3 distinct choices for what ${state.hero.name} does next, each tagged "power" (fight, push, use the ability), "bond" (connect, trust, protect someone) or "resolve" (stand firm, investigate, sacrifice) — use each tag once.
+
+Reply with ONLY this JSON:
+{"episodeTitle":"only on the first scene of an episode","location":"short place name","time":"day|dusk|night","mood":"calm|tense|battle|romantic|mystery|sad|comedic","beats":[{"speaker":"Narrator","text":"..."}],"choices":[{"text":"...","tag":"power"},{"text":"...","tag":"bond"},{"text":"...","tag":"resolve"}],"newCharacters":[{"name":"...","role":"one-line description","color":"#hex"}],"bondChanges":{"Name":1},"memory":"one sentence summarising what happened in this scene","episodeEnd":false,"nextEpisodeTitle":""}`;
+}
+
+function normalizeScene(raw){
+  if(!raw || typeof raw!=="object") throw {code:"invalid_json"};
+  const beats = Array.isArray(raw.beats) ? raw.beats.map(b=>({speaker:clean(b&&b.speaker,40)||"Narrator", text:clean(b&&b.text,400)})).filter(b=>b.text) : [];
+  let choices = Array.isArray(raw.choices) ? raw.choices.map(c=>({text:clean(c&&c.text,160), tag:["power","bond","resolve"].includes(c&&c.tag)?c.tag:"resolve"})).filter(c=>c.text).slice(0,4) : [];
+  if(!beats.length) throw {code:"invalid_json"};
+  if(!choices.length) choices=[{text:"Keep going.",tag:"resolve"}];
+  return {
+    episodeTitle: clean(raw.episodeTitle,80),
+    location: clean(raw.location,50) || "Somewhere",
+    time: ["day","dusk","night"].includes(raw.time)?raw.time:"day",
+    mood: ["calm","tense","battle","romantic","mystery","sad","comedic"].includes(raw.mood)?raw.mood:"calm",
+    beats, choices,
+    newCharacters: Array.isArray(raw.newCharacters)?raw.newCharacters.slice(0,3):[],
+    bondChanges: raw.bondChanges && typeof raw.bondChanges==="object" ? raw.bondChanges : {},
+    memory: clean(raw.memory,260),
+    episodeEnd: !!raw.episodeEnd,
+    nextEpisodeTitle: clean(raw.nextEpisodeTitle,80),
+  };
+}
+
+function applyScene(sc){
+  for(const nc of sc.newCharacters){
+    const name = clean(nc&&nc.name,30);
+    if(!name || name===state.hero.name || state.cast.some(c=>c.name.toLowerCase()===name.toLowerCase())) continue;
+    const color = /^#[0-9a-f]{6}$/i.test(nc.color||"") ? nc.color : PALETTE[state.cast.length % PALETTE.length];
+    state.cast.push({name, role:clean(nc.role,100)||"A new face", color, bond:0});
+  }
+  for(const [n,d] of Object.entries(sc.bondChanges)){
+    const c = state.cast.find(c=>c.name.toLowerCase()===String(n).toLowerCase());
+    const v = Math.max(-2,Math.min(2,Math.round(Number(d)||0)));
+    if(c) c.bond = Math.max(-5,Math.min(10,c.bond+v));
+  }
+  if(sc.memory) state.memory.push(`E${state.ep}: ${sc.memory}`);
+}
+
+/* ---------- offline pilot ---------- */
+function offlineScene(step){
+  const n = state.hero.name, w = WORLDS.find(x=>x.id===state.world);
+  const P = [
+    {episodeTitle:"The Day the Sky Blinked", location:"First light", time:"day", mood:"calm",
+     beats:[{speaker:"Narrator",text:`${w.name}. Another ordinary morning, or so ${n} believes.`},
+            {speaker:`${n} (thoughts)`,text:"Same road, same noise, same me. Just once I'd like something to actually happen."},
+            {speaker:"Hana",text:`${n}! You're late again. If you're late one more time I'm telling everyone about the thing.`},
+            {speaker:"Narrator",text:"Then the sky flickers like a broken screen, and for one second every sound in the world stops."},
+            {speaker:"???",text:"Found you. The vessel."}],
+     newCharacters:[{name:"Hana",role:"Childhood friend, far too observant",color:"#ff8fb5"}],
+     choices:[{text:"Shout back at the voice: \"Who's there?\"",tag:"power"},{text:"Grab Hana's hand and run",tag:"bond"},{text:"Stay still and watch what happens next",tag:"resolve"}],
+     memory:`The sky glitched and a voice called ${n} "the vessel".`},
+    {location:"The empty street", time:"dusk", mood:"tense",
+     beats:[{speaker:"Narrator",text:"A figure in a long coat steps out of nowhere. The air bends around them."},
+            {speaker:"Kurou",text:"You don't even know what you are. Pathetic. Come quietly and nobody here gets hurt."},
+            {speaker:"Hana",text:`${n}, your hand... it's glowing.`},
+            {speaker:`${n} (thoughts)`,text:`My power... ${state.hero.power}. So it was real all along.`}],
+     newCharacters:[{name:"Kurou",role:"Cold-eyed hunter who knows your secret",color:"#b69cff"}],
+     choices:[{text:"Unleash the power for the first time",tag:"power"},{text:"Step in front of Hana",tag:"bond"},{text:"Ask Kurou what a \"vessel\" is",tag:"resolve"}],
+     memory:`Kurou, a hunter, tried to take ${n}, and ${n}'s power woke up.`},
+    {location:"Rooftop at nightfall", time:"night", mood:"battle",
+     beats:[{speaker:"Narrator",text:"Light and shadow collide. The rooftop cracks in a perfect circle."},
+            {speaker:"Kurou",text:"Hah. Raw, sloppy... but strong. Maybe they were right about you."},
+            {speaker:`${n}`,text:"I don't care what anyone says I am. I'm not going anywhere with you!"},
+            {speaker:"Narrator",text:"Kurou lowers his blade, and for a moment he looks almost relieved."}],
+     choices:[{text:"Press the attack while he's off guard",tag:"power"},{text:"Offer him a hand instead",tag:"bond"},{text:"Demand the whole truth",tag:"resolve"}],
+     memory:`${n} held off Kurou on the rooftop.`},
+    {location:"Under the stars", time:"night", mood:"mystery", episodeEnd:true, nextEpisodeTitle:"The Vessel Wakes",
+     beats:[{speaker:"Kurou",text:"There are others hunting you. Worse than me. Tomorrow, they'll come with an army."},
+            {speaker:"Hana",text:"Then we'll be ready. Right? ...Right?"},
+            {speaker:`${n} (thoughts)`,text:"Yesterday I wished for something to happen. I should've been more specific."},
+            {speaker:"Narrator",text:"Far away, a dozen eyes open in the dark. To be continued."}],
+     choices:[{text:"Continue to Episode 2",tag:"resolve"}],
+     memory:"Kurou warned that worse hunters are coming."},
+  ];
+  return P[Math.min(step,P.length-1)];
+}
+
+/* ---------- game flow ---------- */
+async function nextScene(action){
+  if(busy) return; busy = true;
+  hideChoices();
+  const ep = state.sceneInEp===0;
+  showEyecatch(ep ? `EPISODE ${state.ep}` : pick(["Meanwhile…","Next scene","Moments later…","The story moves…"]), ep ? "Writing the episode…" : "Writing what happens next…");
+  if(!sampleReady) await samplePromise;
+  let sc;
+  try{
+    if(offline || !sampleFn){
+      offline = true;
+      sc = normalizeScene(offlineScene(state.offStep||0));
+      state.offStep = (state.offStep||0)+1;
+      await wait(500);
+    } else {
+      const raw = await sampleFn.json(buildPrompt(action), {modelTier: state.engine==="rich"?"default":"quick", cache:false});
+      sc = normalizeScene(raw);
+    }
+  } catch(e){
+    busy = false; hideEyecatch();
+    const code = e && e.code;
+    if(code==="not_granted" || code==="sampling_disabled" || code==="not_declared" || code==="capability_disabled"){
+      offline = true; toast("Claude wasn't allowed, so you're playing the handwritten pilot.");
+      return nextScene(action);
+    }
+    showError(code==="rate_limited" ? "Claude needs a short break. Wait a minute, then try again." :
+              code==="refused" ? "That direction couldn't be written. Try a different action." :
+              "The next scene didn't come through. Try again.", action);
+    return;
+  }
+  applyScene(sc);
+  state.lastAction = action;
+  state.scene = sc; state.sceneInEp++; beatIdx = 0;
+  if(sc.episodeTitle && state.sceneInEp===1) state.memory.push(`— Episode ${state.ep}: ${sc.episodeTitle} —`);
+  save();
+  hideEyecatch(); busy = false;
+  if(sc.episodeTitle && state.sceneInEp===1) await titleCard(`EPISODE ${state.ep}`, sc.episodeTitle);
+  renderScene();
+}
+
+function choose(text, tag){
+  if(busy) return;
+  if(tag) state.stats[tag] = Math.min(20, state.stats[tag]+1);
+  const sc = state.scene;
+  if(sc && sc.episodeEnd){
+    state.ep++; state.sceneInEp = 0;
+    if(offline && state.offStep>=4){ save(); renderHud(); return offlineEnd(); }
+  }
+  renderHud();
+  nextScene(text);
+}
+
+function offlineEnd(){
+  hideChoices();
+  showLine("Narrator", "That's the end of the pilot. Open this page inside Claude and allow it to write, and the series keeps going from here, shaped by every choice you make.");
+  const area = $("choiceArea"); area.replaceChildren();
+  const wrap = document.createElement("div"); wrap.className="choices";
+  const b = document.createElement("button"); b.className="btn"; b.type="button"; b.textContent="Try live mode again";
+  b.onclick = () => { offline = !sampleFn; if(offline){ toast("Live writing isn't available in this view."); } else nextScene("Begin Episode 2"); };
+  wrap.append(b); area.append(wrap);
+}
+
+/* ---------- rendering ---------- */
+function renderHud(){
+  $("hud").hidden = false;
+  $("epLabel").textContent = `EP ${state.ep}`;
+  $("seriesName").textContent = state.series;
+  $("stPow").textContent = state.stats.power;
+  $("stBond").textContent = state.stats.bond;
+  $("stRes").textContent = state.stats.resolve;
+}
+
+function renderScene(){
+  const sc = state.scene;
+  renderHud();
+  $("box").hidden = false;
+  $("loc").hidden = false; $("loc").textContent = `${sc.location} · ${sc.time}`;
+  scene.set(sc);
+  showBeat();
+}
+
+function speakerInfo(sp){
+  const hero = state.hero.name;
+  if(sp==="Narrator") return {kind:"narr", name:"Narrator"};
+  if(sp.startsWith(hero) && /thought/i.test(sp)) return {kind:"mono", name:hero, color:"#6ee7ff", hero:true};
+  if(sp===hero) return {kind:"hero", name:hero, color:"#ff4f8b", hero:true};
+  const c = state.cast.find(c=>c.name.toLowerCase()===sp.toLowerCase());
+  if(c) return {kind:"cast", name:c.name, color:c.color};
+  return {kind:"cast", name:sp, color: sp==="???" ? "#222" : PALETTE[hash(sp)%PALETTE.length], mystery: sp==="???"};
+}
+
+function showBeat(){
+  const sc = state.scene;
+  if(beatIdx >= sc.beats.length){ return showChoices(); }
+  const b = sc.beats[beatIdx];
+  showLine(b.speaker, b.text);
+}
+
+function showLine(speaker, text){
+  const info = speakerInfo(speaker);
+  const plate = $("nameplate");
+  plate.className = "name" + (info.kind==="narr" ? " narr" : "");
+  plate.style.background = info.kind==="narr" ? "" : (info.kind==="mono" ? "#1f5f73" : info.color);
+  plate.style.color = info.kind==="narr" ? "" : (isLight(info.color) && info.kind!=="mono" ? "#1a1230" : "#fff");
+  $("speaker").textContent = info.kind==="mono" ? `${info.name} · thinking` : info.name;
+  const p = $("line");
+  p.className = info.kind==="narr" ? "narr" : info.kind==="mono" ? "mono" : "";
+  portrait(info);
+  $("nextHint").hidden = true;
+  if(typing) clearInterval(typing);
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if(reduce){ p.textContent = text; $("nextHint").hidden=false; typing=null; return; }
+  let i = 0; p.textContent = "";
+  typing = setInterval(()=>{
+    i += 2; p.textContent = text.slice(0,i);
+    if(i>=text.length){ clearInterval(typing); typing=null; $("nextHint").hidden=false; }
+  }, 18);
+  p.dataset.full = text;
+}
+
+function advance(){
+  if(busy || !state || !state.scene) return;
+  if(!$("choiceArea").firstChild || $("choiceArea").dataset.mode!=="choices"){
+    if(typing){ clearInterval(typing); typing=null; $("line").textContent = $("line").dataset.full||""; $("nextHint").hidden=false; return; }
+    if(beatIdx < state.scene.beats.length){ beatIdx++; showBeat(); }
+  }
+}
+
+function showChoices(){
+  const sc = state.scene;
+  $("nextHint").hidden = true;
+  const area = $("choiceArea"); area.replaceChildren(); area.dataset.mode = "choices";
+  const wrap = document.createElement("div"); wrap.className = "choices";
+  sc.choices.forEach(c=>{
+    const b = document.createElement("button"); b.type="button"; b.className="choice";
+    const t = document.createElement("span"); t.className = "tag "+c.tag; t.textContent = c.tag==="power"?"Power":c.tag==="bond"?"Bond":"Resolve";
+    const s = document.createElement("span"); s.textContent = c.text;
+    b.append(t,s); b.onclick = () => choose(c.text, c.tag);
+    wrap.append(b);
+  });
+  if(!offline && !sc.episodeEnd){
+    const f = document.createElement("form"); f.className="custom";
+    const inp = document.createElement("input"); inp.id="customAction"; inp.maxLength=160; inp.placeholder="Or write your own move…"; inp.autocomplete="off";
+    const go = document.createElement("button"); go.type="submit"; go.textContent="Do it";
+    f.append(inp,go);
+    f.onsubmit = e => { e.preventDefault(); const v = clean(inp.value,160); if(v) choose(v, null); };
+    wrap.append(f);
+  }
+  area.append(wrap);
+}
+function hideChoices(){ const a=$("choiceArea"); a.replaceChildren(); a.dataset.mode=""; }
+
+function showError(msg, action){
+  const area = $("choiceArea"); area.replaceChildren(); area.dataset.mode="choices";
+  const wrap = document.createElement("div"); wrap.className="choices";
+  const p = document.createElement("div"); p.className="err"; p.textContent = msg;
+  const b = document.createElement("button"); b.className="btn"; b.type="button"; b.textContent="Try again";
+  b.onclick = () => nextScene(action);
+  wrap.append(p,b); area.append(wrap);
+  $("box").hidden = false;
+}
+
+let eyeEl = null;
+function showEyecatch(big, small){
+  hideEyecatch();
+  eyeEl = document.createElement("div"); eyeEl.className="eyecatch";
+  const c = document.createElement("div"); c.className="card";
+  const b = document.createElement("div"); b.className="big"; b.textContent = big;
+  const s = document.createElement("div"); s.className="small";
+  const sp = document.createElement("span"); sp.className="spark";
+  s.append(sp, document.createTextNode(small));
+  c.append(b,s); eyeEl.append(c); $("app").append(eyeEl);
+}
+function hideEyecatch(){ if(eyeEl){ eyeEl.remove(); eyeEl=null; } }
+
+function titleCard(num, title){
+  return new Promise(res=>{
+    const el = document.createElement("div"); el.className="titlecard in"; el.setAttribute("role","button"); el.tabIndex=0;
+    const wrap = document.createElement("div");
+    const n = document.createElement("div"); n.className="num"; n.textContent = num;
+    const h = document.createElement("h2"); h.textContent = title;
+    const hint = document.createElement("div"); hint.className="hint"; hint.textContent="Tap to begin";
+    wrap.append(n,h,hint); el.append(wrap); $("app").append(el); el.focus();
+    let done=false; const close=()=>{ if(done) return; done=true; el.remove(); res(); };
+    el.onclick = close; el.onkeydown = e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); close(); } };
+    setTimeout(close, 3200);
+  });
+}
+
+let toastT;
+function toast(msg){
+  document.querySelectorAll(".toast").forEach(t=>t.remove());
+  const t = document.createElement("div"); t.className="toast"; t.textContent=msg; $("app").append(t);
+  clearTimeout(toastT); toastT = setTimeout(()=>t.remove(), 3500);
+}
+
+/* ---------- portrait ---------- */
+function isLight(hex){ if(!/^#[0-9a-f]{6}$/i.test(hex||"")) return false; const n=parseInt(hex.slice(1),16); return ((n>>16)*299+((n>>8)&255)*587+(n&255)*114)/1000 > 150; }
+function portrait(info){
+  const el = $("portrait");
+  if(info.kind==="narr" || info.hero){ el.classList.add("hide"); return; }
+  const h = hash(info.name), col = info.mystery ? "#141022" : info.color;
+  const spikes = 5 + (h%4), style = h%3;
+  let hair = "";
+  for(let i=0;i<spikes;i++){
+    const x = 70 + i*(160/(spikes-1)), len = 40 + ((h>>i)%30);
+    hair += `<path d="M${x-22} 150 L${x + (style===0?-10:style===1?10:0)} ${150-len} L${x+22} 150Z"/>`;
+  }
+  const eyes = info.mystery
+    ? `<circle cx="128" cy="190" r="6" fill="#ff3b6b"/><circle cx="172" cy="190" r="6" fill="#ff3b6b"/>`
+    : `<path d="M112 190 q16 -12 30 0" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" opacity=".9"/><path d="M158 190 q16 -12 30 0" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" opacity=".9"/>`;
+  el.innerHTML = `<svg viewBox="0 0 300 420" role="img" aria-label="">
+    <defs><linearGradient id="pg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}"/><stop offset="1" stop-color="#0d0b1a"/></linearGradient>
+    <filter id="glow"><feGaussianBlur stdDeviation="6"/></filter></defs>
+    <g opacity=".55" filter="url(#glow)"><ellipse cx="150" cy="300" rx="140" ry="130" fill="${col}"/></g>
+    <path d="M20 420 Q30 300 150 290 Q270 300 280 420Z" fill="url(#pg)"/>
+    <rect x="128" y="240" width="44" height="60" fill="#1a1530"/>
+    <ellipse cx="150" cy="185" rx="68" ry="78" fill="#1a1530"/>
+    <g fill="${col}">${hair}<ellipse cx="150" cy="140" rx="80" ry="40"/></g>
+    ${eyes}
+    <path d="M86 185 Q150 120 214 185" fill="none" stroke="${col}" stroke-width="3" opacity=".6"/>
+  </svg>`;
+  el.classList.remove("hide");
+}
+
+/* ---------- animated background ---------- */
+const scene = (() => {
+  const cv = $("bg"), ctx = cv.getContext("2d");
+  let W=0,H=0,dpr=1, cfg={time:"dusk",mood:"calm",location:"",seed:1}, parts=[], t=0, raf=0;
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const SKY = {day:["#4aa3ff","#a7d8ff","#ffe3f1"], dusk:["#2a1b5c","#c2457a","#ffb36b"], night:["#05041a","#1b1447","#3a2670"]};
+  const TINT = {calm:null, tense:"rgba(120,0,40,.18)", battle:"rgba(255,60,40,.16)", romantic:"rgba(255,120,190,.16)", mystery:"rgba(40,80,120,.25)", sad:"rgba(30,40,80,.3)", comedic:"rgba(255,230,120,.1)"};
+  function resize(){ dpr=Math.min(2,window.devicePixelRatio||1); W=cv.clientWidth; H=cv.clientHeight; cv.width=W*dpr; cv.height=H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0); }
+  function rnd(s){ return ()=>{ s=(s*16807)%2147483647; return (s-1)/2147483646; }; }
+  function kind(loc){
+    loc = loc.toLowerCase();
+    if(/sea|beach|ocean|harbor|harbour|shore|port|dock|bay/.test(loc)) return "sea";
+    if(/forest|wood|shrine|temple|garden|park|grove|mountain/.test(loc)) return "forest";
+    if(/sky|airship|cloud|island|deck/.test(loc)) return "clouds";
+    if(/school|academy|class|roof|hall|dorm|campus|gym|library/.test(loc)) return "school";
+    return "city";
+  }
+  function makeParts(){
+    const r = rnd(cfg.seed); parts=[];
+    const m = cfg.mood, n = m==="battle"?70: m==="sad"?160 : 60;
+    for(let i=0;i<n;i++) parts.push({x:r()*W, y:r()*H, s:.5+r()*1.5, v:.3+r(), a:r()*6.28});
+  }
+  function skyline(r, base, h, col, k){
+    ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0,H);
+    if(k==="forest"){
+      for(let x=0;x<=W+40;x+=28){ const th=h*(.5+r()*.6); ctx.lineTo(x,base-th*.3); ctx.lineTo(x+14,base-th); ctx.lineTo(x+28,base-th*.3); }
+    } else if(k==="sea"){
+      ctx.lineTo(0,base); for(let x=0;x<=W;x+=20) ctx.lineTo(x, base + Math.sin(x*.02+t*.02)*3);
+    } else if(k==="clouds"){
+      for(let x=-40;x<=W+80;x+=70){ const rr=30+r()*40; ctx.moveTo(x+rr,base); ctx.arc(x,base,rr,0,Math.PI,true); }
+      ctx.rect(0,base,W,H-base);
+    } else {
+      let x=0; while(x<W+40){ const bw=30+r()*70, bh=h*(.3+r()*.9); ctx.lineTo(x,base-bh); ctx.lineTo(x+bw,base-bh); x+=bw; if(k==="school"&&r()<.15){ ctx.lineTo(x,base-bh-30); ctx.lineTo(x+10,base-bh-30); ctx.lineTo(x+10,base-bh); } }
+    }
+    ctx.lineTo(W,H); ctx.closePath(); ctx.fill();
+    if((k==="city"||k==="school") && cfg.time!=="day"){
+      const r2=rnd(cfg.seed+7); ctx.fillStyle = cfg.time==="night"?"rgba(255,220,140,.75)":"rgba(255,200,140,.4)";
+      for(let i=0;i<120;i++){ const wx=r2()*W, wy=base-r2()*h*.9; if(r2()<.5) ctx.fillRect(wx,wy,3,4); }
+    }
+  }
+  function draw(){
+    const [a,b,c] = SKY[cfg.time]||SKY.dusk;
+    const g = ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,a); g.addColorStop(.6,b); g.addColorStop(1,c);
+    ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+    if(cfg.time==="night"){ const r=rnd(cfg.seed+3); for(let i=0;i<140;i++){ ctx.fillStyle=`rgba(255,255,255,${.3+.7*Math.abs(Math.sin(t*.01+i))})`; ctx.fillRect(r()*W,r()*H*.6,1.5,1.5);} ctx.fillStyle="#fff7e0"; ctx.beginPath(); ctx.arc(W*.78,H*.18,Math.min(W,H)*.06,0,7); ctx.fill(); }
+    else { ctx.fillStyle = cfg.time==="day"?"rgba(255,255,240,.9)":"rgba(255,190,120,.9)"; ctx.beginPath(); ctx.arc(W*.22,H*(cfg.time==="day"?.18:.55),Math.min(W,H)*.08,0,7); ctx.fill(); }
+    const k = kind(cfg.location);
+    const r = rnd(cfg.seed+11);
+    const far = cfg.time==="day"?"rgba(60,80,140,.45)":"rgba(20,12,50,.6)";
+    const near = cfg.time==="day"?"#2b3a6b":"#0b0820";
+    skyline(r, H*.62, H*.25, far, k);
+    skyline(r, H*.74, H*.32, near, k);
+    const tint = TINT[cfg.mood]; if(tint){ ctx.fillStyle=tint; ctx.fillRect(0,0,W,H); }
+    // particles
+    const m = cfg.mood;
+    for(const p of parts){
+      if(m==="sad"){ ctx.strokeStyle="rgba(180,200,255,.35)"; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(p.x,p.y); ctx.lineTo(p.x-2,p.y+12*p.s); ctx.stroke(); if(!reduce){p.y+=8*p.v; if(p.y>H){p.y=-10;p.x=Math.random()*W;}} }
+      else if(m==="battle"){ ctx.fillStyle=`rgba(255,${120+p.s*60|0},60,.8)`; ctx.fillRect(p.x,p.y,2*p.s,2*p.s); if(!reduce){p.y-=1.5*p.v; p.x+=Math.sin(t*.05+p.a); if(p.y<0){p.y=H;p.x=Math.random()*W;}} }
+      else if(m==="mystery"||m==="tense"){ ctx.fillStyle="rgba(200,220,255,.06)"; ctx.beginPath(); ctx.arc(p.x,p.y,40*p.s,0,7); ctx.fill(); if(!reduce){p.x+=.3*p.v; if(p.x>W+60)p.x=-60;} }
+      else { ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.a+t*.02*p.v); ctx.fillStyle = m==="comedic"?"rgba(255,230,140,.8)":"rgba(255,182,210,.85)"; ctx.beginPath(); ctx.ellipse(0,0,4*p.s,2.2*p.s,0,0,7); ctx.fill(); ctx.restore(); if(!reduce){p.y+=.7*p.v; p.x+=Math.sin(t*.02+p.a)*.6+.3; if(p.y>H){p.y=-10;p.x=Math.random()*W;}} }
+    }
+    if(m==="battle"){ // speed lines
+      ctx.strokeStyle="rgba(255,255,255,.12)"; ctx.lineWidth=2; const cx=W/2, cy=H*.45; const r3=rnd(cfg.seed+(t/6|0));
+      for(let i=0;i<40;i++){ const ang=r3()*6.28, r1=Math.min(W,H)*(.35+r3()*.2); ctx.beginPath(); ctx.moveTo(cx+Math.cos(ang)*r1,cy+Math.sin(ang)*r1); ctx.lineTo(cx+Math.cos(ang)*W,cy+Math.sin(ang)*W); ctx.stroke(); }
+    }
+  }
+  function loop(){ t++; draw(); if(!reduce) raf=requestAnimationFrame(loop); }
+  window.addEventListener("resize", ()=>{ resize(); makeParts(); if(reduce) draw(); });
+  resize(); makeParts(); loop();
+  return { set(sc){ cfg = {time:sc.time, mood:sc.mood, location:sc.location, seed: (hash(sc.location+sc.time)%2147483646)+1}; makeParts(); if(reduce) draw(); } };
+})();
+
+/* ---------- setup UI ---------- */
+function buildOptions(gridId, list, key){
+  const g = $(gridId); g.replaceChildren();
+  list.forEach(o=>{
+    const b = document.createElement("button"); b.type="button"; b.className="opt"; b.id = `${key}-${o.id}`;
+    b.setAttribute("aria-pressed", String(sel[key]===o.id));
+    const t = document.createElement("b"); t.textContent=o.name;
+    const s = document.createElement("small"); s.textContent=o.blurb;
+    b.append(t,s);
+    b.onclick = () => { sel[key]=o.id; buildOptions(gridId,list,key); if(key==="world"){ const w=WORLDS.find(x=>x.id===o.id); scene.set({time:w.sky,mood:"calm",location:o.id==="wardens"?"sea":o.id==="sky"?"sky island":o.id==="academy"?"academy":"city"}); } };
+    g.append(b);
+  });
+}
+buildOptions("worldGrid", WORLDS, "world");
+buildOptions("archGrid", ARCHES, "arch");
+scene.set({time:"day",mood:"calm",location:"academy"});
+
+function seriesTitle(world, name){
+  const opts = {
+    neon:["Ghost Signal","Neon Ward Requiem","Static Hearts"],
+    academy:["Rank Zero","Arcanum Rising","The Last Duel of Spring"],
+    wardens:["Lanterns in the Fog","Tidebound","The Night Shore Watch"],
+    sky:["Skyfall","Wings Over the Cloud Sea","Drift Crown"],
+    isekai:["My Status Window Is Broken","Second Life, First Sword","Reborn as the Glitch"],
+  }[world];
+  return opts[hash(name)%opts.length];
+}
+
+$("startBtn").onclick = () => {
+  const name = clean($("heroName").value,24);
+  const power = clean($("heroPower").value,80) || "an ability nobody has seen before, which you don't fully understand yet";
+  if(!name){ const e=$("setupErr"); e.hidden=false; e.textContent="Give your protagonist a name to start."; $("heroName").focus(); return; }
+  state = {
+    hero:{name, power}, world:sel.world, arch:sel.arch, series: seriesTitle(sel.world,name),
+    stats:{power:1,bond:1,resolve:1}, cast:[], memory:[], ep:1, sceneInEp:0, scene:null,
+    engine: (loadSave()||{}).engine || "fast", offStep:0,
+  };
+  $("setup").hidden = true;
+  titleCard("A NEW SERIES", state.series).then(()=> nextScene(`${name} starts an ordinary day, unaware everything is about to change.`));
+};
+
+const existing = loadSave();
+if(existing){ $("continueBtn").hidden=false; $("continueBtn").textContent = `Continue “${existing.series}” · EP ${existing.ep}`; }
+$("continueBtn").onclick = () => {
+  state = loadSave(); if(!state) return;
+  $("setup").hidden = true; beatIdx = 0; renderScene();
+};
+
+/* ---------- panel ---------- */
+function openPanel(){
+  const cl = $("castList"); cl.replaceChildren();
+  const all = [{name:state.hero.name, role:`You · ${ARCHES.find(a=>a.id===state.arch).name} · ${state.hero.power}`, color:"#ff4f8b", bond:null}, ...state.cast];
+  all.forEach(c=>{
+    const m = document.createElement("div"); m.className="member";
+    const d = document.createElement("div"); d.className="dot"; d.style.background=c.color; d.textContent=c.name.slice(0,1).toUpperCase();
+    const info = document.createElement("div"); const b=document.createElement("b"); b.textContent=c.name; const s=document.createElement("small"); s.textContent=c.role; info.append(b,s);
+    m.append(d,info);
+    if(c.bond!==null){ const h=document.createElement("div"); h.className="hearts"; h.textContent = c.bond>=0 ? `♥ ${c.bond}` : `✕ ${-c.bond}`; h.title = c.bond>=0?"Bond":"Hostility"; m.append(h); }
+    cl.append(m);
+  });
+  const ll = $("logList"); ll.replaceChildren();
+  if(!state.memory.length){ const li=document.createElement("li"); li.textContent="Your story starts now."; ll.append(li); }
+  state.memory.forEach(line=>{ const li=document.createElement("li"); if(line.startsWith("—")) li.className="ephead"; li.textContent = line.replace(/^E\d+: /,""); ll.append(li); });
+  $("engFast").setAttribute("aria-pressed", String(state.engine!=="rich"));
+  $("engRich").setAttribute("aria-pressed", String(state.engine==="rich"));
+  resetArmed(false);
+  $("panel").hidden = false;
+}
+$("menuBtn").onclick = openPanel;
+$("closePanel").onclick = () => $("panel").hidden = true;
+$("engFast").onclick = () => { state.engine="fast"; save(); openPanel(); };
+$("engRich").onclick = () => { state.engine="rich"; save(); openPanel(); };
+function resetArmed(on){
+  const a = $("resetArea"); a.replaceChildren();
+  if(!on){ const b=document.createElement("button"); b.className="danger"; b.type="button"; b.textContent="Start a new story"; b.onclick=()=>resetArmed(true); a.append(b); return; }
+  const p=document.createElement("p"); p.className="note"; p.textContent="This erases the current series. Sure?";
+  const row=document.createElement("div"); row.className="row";
+  const y=document.createElement("button"); y.className="danger"; y.type="button"; y.textContent="Yes, erase it";
+  y.onclick=()=>{ try{localStorage.removeItem(SAVE_KEY);}catch(e){} location.reload(); };
+  const n=document.createElement("button"); n.className="btn ghost"; n.type="button"; n.textContent="Keep playing"; n.onclick=()=>resetArmed(false);
+  row.append(y,n); a.append(p,row);
+}
+
+/* ---------- input ---------- */
+$("dlg").onclick = advance;
+document.addEventListener("keydown", e=>{
+  if(!$("setup").hidden || !$("panel").hidden) return;
+  if(e.target && (e.target.tagName==="INPUT")) return;
+  if(e.key===" " || e.key==="Enter"){ if(document.activeElement && document.activeElement.classList.contains("choice")) return; e.preventDefault(); advance(); }
+});
+
+function pick(a){ return a[Math.floor(Math.random()*a.length)]; }
+function wait(ms){ return new Promise(r=>setTimeout(r,ms)); }
+})();
+</script>
