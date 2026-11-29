@@ -101,3 +101,9 @@ Format: **ID. Title** · what happened · root cause · rule · how it's checked
 **L19. Many hands on one file**
 - What (preventive, set up with the dev team): the whole game is one file, so teammates editing it at the same time would overwrite each other.
 - Rule: each role edits only its area in `agent/TEAM.md`. Builders run in separate worktrees, and the Lead merges them. A merge conflict means someone left their area; find out who and why.
+
+**L20. New pop-ups landing on top of existing ones**
+- What (found by QA in P-001): the new bond-moment banner used the same spot as the badge toast (top:64px, centred), and a z-index above the Menu panel. On desktop the two covered each other, and the banner floated over the open Menu.
+- Root cause: a new temporary overlay was added without checking where the existing ones already appear.
+- Rule: every temporary overlay gets its own screen spot, with a z-index below the Menu panel (11), unless it's meant to block input. A check measures the rectangles and proves two overlays never overlap.
+- Check: R10.
