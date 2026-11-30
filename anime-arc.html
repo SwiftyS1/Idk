@@ -2623,8 +2623,9 @@ const Engine = (() => {
   }
   /* A filled label that runs past 90 characters is cut at a word, never mid-word. One pass, so slot text inside a filled
      value (a hero named "{A}") is never scanned again (L08 spirit). */
+  const echoLabelFull = (str, x) => capSent(clean(String(str).replace(/\{(H|A|R|M|X|F|O)\}/g, (_, k) => x[k] || ""), 400));
   function echoLabelText(str, x){
-    let t = capSent(clean(String(str).replace(/\{(H|A|R|M|X|F|O)\}/g, (_, k) => x[k] || ""), 400));
+    let t = echoLabelFull(str, x);
     if(t.length > ECHO_LABEL_MAX){ const cut = t.slice(0, ECHO_LABEL_MAX - 1); t = cut.slice(0, Math.max(cut.lastIndexOf(" "), 40)).replace(/[\s,;:]+$/, "") + "\u2026"; }
     return t;
   }
@@ -2637,6 +2638,25 @@ const Engine = (() => {
     if(!e) return null;
     const label = echoLabelText(e.label, chainCtx(s));
     return label ? {t: ch.t, tag, ep: s.ep, label} : null;
+  }
+  /* Test accessor (L29, R20e): a chain's echo label and beats, filled the way echoRecord fills the label (the chain's context
+     at part 4) for a world and seed; longest:true fills every slot with the world's longest value. Reads only, no state. */
+  const ECHO_FILL_HEROES = ["Tess","Kai","Ren","Haruka","Mio","Sora"];
+  function echoWorlds(t){
+    const c = chainByTitle(t);
+    return !c ? [] : CHAINS.includes(c) ? Object.keys(W) : Object.keys(W).filter(w => inWorld(c, w));
+  }
+  function echoFill(t, tag, world, seed, longest){
+    const e = echoEntry(t, tag);
+    if(!e || !W[world]) return null;
+    const n = Math.abs(Math.floor(Number(seed) || 0)), ep = 2 + n;
+    const s = {series:"Echo Fill " + n, hero:{name:ECHO_FILL_HEROES[n % ECHO_FILL_HEROES.length], power:"wind magic"}, world, ep, sceneInEp:4, sceneNo:ep * 5 + 4};
+    const x = Object.assign({}, chainCtx(s));
+    if(longest){
+      const w = W[world], big = a => a.map(v => Array.isArray(v) ? v[0] : v).reduce((m, v) => String(v).length > m.length ? String(v) : m, "");
+      Object.assign(x, {A:big(w.allies), R:big(w.rivals), M:big(w.mentors), X:big(w.extras), O:big(w.objs), F:big(w.factions), L:big(w.locs)});
+    }
+    return {label: echoLabelText(e.label, x), full: echoLabelFull(e.label, x), beats: e.b.map(l => capSent(fill(l.slice(2), x)))};
   }
   /* Can the next scene (s = projected state) open with an echo? See the collision list above. */
   function echoEligible(s){
@@ -2794,7 +2814,7 @@ const Engine = (() => {
     const perWorld = Object.values(W).map(w => w.locs.length * w.objs.length * 3 * 2);
     return (EVENTS.length + FINALES.length + OPENERS.length * EVENTS.length) * TWISTS.length * perWorld.reduce((a,b)=>a+b, 0);
   };
-  return {scene, eventCard, combos, roles, letter, chainTitle: s => { const c = chainFor(s); return c ? c.t : ""; }, isChainTitle: t => !!chainByTitle(t), echoRecord, echoDue, echoEligible, hasEcho: (t, tag) => !!echoEntry(t, tag), hasBondScene, bondTheme, seasonEndingText, hasSeasonEnding: id => !!seasonEndingTpl(id), hasSeasonOpeners: () => seasonOpeners().length > 0, counts:{events:EVENTS.length, finales:FINALES.length, twists:TWISTS.length, openers:OPENERS.length, chains:CHAINS.length, worldChains:worldChains().length, worlds:Object.keys(W).length}};
+  return {scene, eventCard, combos, roles, letter, chainTitle: s => { const c = chainFor(s); return c ? c.t : ""; }, isChainTitle: t => !!chainByTitle(t), echoRecord, echoDue, echoEligible, echoFill, echoWorlds, echoLabelMax: ECHO_LABEL_MAX, chainTitles: () => [...CHAINS, ...worldChains()].map(c => c.t), hasEcho: (t, tag) => !!echoEntry(t, tag), hasBondScene, bondTheme, seasonEndingText, hasSeasonEnding: id => !!seasonEndingTpl(id), hasSeasonOpeners: () => seasonOpeners().length > 0, counts:{events:EVENTS.length, finales:FINALES.length, twists:TWISTS.length, openers:OPENERS.length, chains:CHAINS.length, worldChains:worldChains().length, worlds:Object.keys(W).length}};
 })();
 
 /* ---------- scene generation ---------- */
@@ -3585,12 +3605,34 @@ function bondBanner(name, tier){
   setTimeout(()=>el.remove(), 2600);
 }
 
-let toastT;
-function toast(msg, cls){
+/* Toasts queue (L30): one on screen at a time, and a new one never replaces one still inside its minimum reading time
+   (TOAST_MIN). Waiting toasts show in order as each one's minimum time ends; the last one stays for TOAST_LIFE. At most
+   TOAST_WAIT wait: beyond that the oldest non-echo ones are dropped. Echo toasts (the feature's only feedback) never are. */
+const TOAST_MIN = 2500, TOAST_LIFE = 3500, TOAST_WAIT = 3;
+let toastT, toastCur = null, toastQ = [];
+function toastShow(item){
   document.querySelectorAll(".toast").forEach(t=>t.remove());
-  const t = document.createElement("div"); t.className = "toast" + (cls === "echo" ? " echo" : ""); t.setAttribute("role","status"); t.textContent=msg; $("app").append(t);
-  clearTimeout(toastT); toastT = setTimeout(()=>t.remove(), 3500);
+  const t = document.createElement("div"); t.className = "toast" + (item.cls === "echo" ? " echo" : ""); t.setAttribute("role","status"); t.textContent = item.msg; $("app").append(t);
+  toastCur = {el:t, at:Date.now()};
+  clearTimeout(toastT); toastT = setTimeout(toastNext, TOAST_MIN);
 }
+function toastNext(){
+  if(toastQ.length){ toastShow(toastQ.shift()); return; }
+  const cur = toastCur;
+  if(cur) toastT = setTimeout(()=>{ cur.el.remove(); if(toastCur === cur) toastCur = null; }, Math.max(0, TOAST_LIFE - (Date.now() - cur.at)));
+}
+function toast(msg, cls){
+  const item = {msg: String(msg ?? ""), cls: cls === "echo" ? "echo" : ""};
+  if(!toastCur || !toastCur.el.isConnected || Date.now() - toastCur.at >= TOAST_MIN){ toastShow(item); return; }
+  toastQ.push(item);
+  while(toastQ.length > TOAST_WAIT){
+    const i = toastQ.findIndex(q => q.cls !== "echo");
+    if(i < 0) break;
+    toastQ.splice(i, 1);
+  }
+}
+/* Test hook (R20f): only when a test page set window.__arcTest before load. toast() shows text only (textContent). */
+try{ if(window.__arcTest && typeof window.__arcTest === "object") window.__arcTest.toast = (m, c) => toast(clean(m, 200), c); }catch(e){}
 
 function statPop(tag, amount){
   sfx.play("stat");
