@@ -2324,94 +2324,94 @@ const Engine = (() => {
   /* ---------- P-006 lasting choices, part B: echoes of the climax choice (see also CHAIN_ECHOES) ---------- */
   const CHAIN_ECHOES_2 = {
     "The Rival's Secret": {
-      power:   {label:"You stood in front of {R} and took the blow meant for them.", b:["R|You stood in front of me once. Nobody had ever done that. I haven't forgotten.","H|Good. Then you can stop pretending you don't care."]},
-      bond:    {label:"You fought side by side with {R} when no one else would.", b:["R|We fought back to back once. I can still hear the two of us breathing in time.","N|Something steadier now lies between {H} and {R}, like a rope that held."]},
-      resolve: {label:"You pulled {R} out of danger while the others held the line.", b:["R|You dragged me out and never made it a debt. I'm making it one anyway.","N|A small favour changes hands: one free ask for {H}, any time."]}
+      power:   {label:"You took the blow meant for {R}, and it cost you.", b:["R|You took a hit meant for me, back then. Nobody had ever done that. I haven't forgotten.","H|Good. Then you can stop pretending you don't care."]},
+      bond:    {label:"You fought beside {R} when no one else would.", b:["R|When everyone else walked away, you fought beside me. I'm done pretending that didn't matter.","N|Something steadier now lies between {H} and {R}, like a rope that held."]},
+      resolve: {label:"You pulled {R} out of danger and never called it a debt.", b:["R|You dragged me out of danger and never called it a debt. Fine, I'm calling it one. Ask me anything.","H|Careful. I might actually take you up on that."]}
     },
     "Haunted Week": {
-      power:   {label:"You raced to find {O} before the ghost gave up hope.", b:["T|I raced a ghost once and won. A little thing like this can't scare me.","N|The memory of that sprint puts a spring back in every step."]},
-      bond:    {label:"You brought the ghost to {O} together, so she never searched alone.", b:["T|She never had to search alone, because I was there. I want to be that for someone again.","A|You've got that look, {H}. The 'I'll walk you there' look."]},
-      resolve: {label:"You asked the ghost what finding {O} would cost her, and listened.", b:["T|I asked what finding it would cost her, and I listened. Most people only ask what they can get.","M|Asking before acting. Remember that, {H}. It's rarer than strength."]}
+      power:   {label:"You raced to find what the ghost had lost.", b:["A|You outran a ghost's deadline to find what she lost. I'd follow that kind of speed anywhere, {H}.","H|Anyone would have run. She was almost out of hope."]},
+      bond:    {label:"You walked the ghost to what she lost, so she never searched alone.", b:["A|You walked that ghost the whole way so she wouldn't search alone. I'm not sure anyone has done that for me.","H|You wouldn't have had to ask."]},
+      resolve: {label:"You asked the ghost what her search cost, and listened.", b:["M|You asked that ghost what her search was costing her, and you listened. Most people only ask what they can gain.","H|It just seemed like the first thing to ask."]}
     },
     "The Exam": {
-      power:   {label:"You went all out against {A} in the partner fight.", b:["A|You came at me with everything in that fight. I bruised, but I respect you more for it.","T|No holding back. It was the most honest thing we ever did."]},
-      bond:    {label:"You fought to make both partners shine, {A} included.", b:["A|You made me look good in that fight, and you never said a word. I noticed.","H|That's what partners do."]},
-      resolve: {label:"You won the exam fight cleanly and quickly, with a cool head.", b:["T|Clean, quick, calm. That's how I won before, and that's how I'll win again.","N|A steady breath, and the old exam focus settles in like a tool picked up again."]}
+      power:   {label:"You went all out against {A} in the exam fight.", b:["A|You came at me with everything in the exam fight. I bruised for a week, and I respect you more for it.","H|You'd have been insulted if I'd held back."]},
+      bond:    {label:"You made your exam partner look good in the fight.", b:["A|You made me look good in the exam fight and never said a word. I noticed, {H}.","H|That's what partners do."]},
+      resolve: {label:"You won the exam fight fast, with a cool head.", b:["M|You won that exam fight clean and calm. The examiners still bring it up, {H}. Keep that cool head.","H|Calm was the only plan I had."]}
     },
     "The Cursed Item": {
-      power:   {label:"You smashed {O} to break free, whatever it cost.", b:["T|I broke something old and sad to save myself. The mark on my palm still itches.","A|You did what you had to, {H}. Maybe next time, ask it nicely first."]},
-      bond:    {label:"You let {O} go with kindness instead of force.", b:["T|I let something lonely go gently, and the mark on my palm warmed instead of burned.","N|Kindness leaves a different kind of scar: the kind that glows."]},
-      resolve: {label:"You promised to keep {O} safe, and meant it.", b:["T|I promised to keep something safe once. A promise like that doesn't expire.","M|A vow made in earnest has weight, {H}. Carry it well."]}
+      power:   {label:"You smashed the cursed item to break free.", b:["A|You smashed that cursed thing to save yourself, and I still see you rub your palm where the mark is.","H|It itches when I think about it. Worth it, though."]},
+      bond:    {label:"You let the cursed item go gently, not by force.", b:["N|The cursed item went quietly, and the mark on {H}'s palm glows warm now instead of burning.","A|You let it go kindly. I still don't know how you stayed so calm."]},
+      resolve: {label:"You promised to keep the cursed item safe.", b:["M|You promised to keep that cursed thing safe, and you have. A vow kept this long carries weight, {H}.","H|I meant it. A promise like that doesn't expire."]}
     },
     "The Rescue Mission": {
-      power:   {label:"You carried {X} out of the collapsing exit on your own back.", b:["A|You carried someone out of a collapsing tunnel. I've seen you lift worse than this.","T|My shoulders remember that weight. It's gone, and I'm stronger for it."]},
-      bond:    {label:"You got everyone to pull together and bring {X} out as a team.", b:["A|Remember the rescue? Nobody got out alone. That's still the rule.","H|Same rule. Everyone out, or nobody."]},
-      resolve: {label:"You found another way out when the exit collapsed around {X}.", b:["T|When the way out collapsed, I looked for another. There's always another.","N|A calm settles in, the calm of someone who has already survived the worst of a trap."]}
+      power:   {label:"You carried the survivor out of the collapse on your back.", b:["A|You carried a stranger out of a collapsing tunnel on your own back. Nobody here has forgotten it, {H}.","H|My shoulders haven't either. Worth it."]},
+      bond:    {label:"You got everyone to pull together and bring the survivor out.", b:["A|Back at the rescue, you got everyone pulling together, and nobody went out alone. That's still our rule.","H|Everyone out, or nobody."]},
+      resolve: {label:"You found another way out when the exit collapsed.", b:["N|When the exit collapsed, {H} found another way out. That calm returns whenever things go wrong.","H|There's always another way. I just have to look."]}
     },
     "The Mentor's Past": {
-      power:   {label:"You faced the leader of {F} alone while {M} watched.", b:["M|You faced that leader alone. I should have stopped you. I'm glad I didn't.","T|I stood alone against someone terrible. It's hard to be scared of much after that."]},
-      bond:    {label:"You fought beside {M} against the leader of {F}.", b:["M|We fought shoulder to shoulder once, {H}. I'd forgotten what that felt like. Don't tell anyone I said so.","T|Fighting beside someone you admire changes how you walk afterwards."]},
-      resolve: {label:"You guarded {M}'s back through the whole fight.", b:["M|You guarded my back without being asked. I carry that. Ask me for anything.","H|Just stay on your feet, and we're square."]}
+      power:   {label:"You faced the leader alone while {M} watched.", b:["M|You faced that leader alone while I watched. I should have stopped you. I'm glad I didn't.","H|After that, it's hard to be scared of much."]},
+      bond:    {label:"You fought beside {M} against the leader.", b:["M|We fought shoulder to shoulder against that leader, {H}. I'd forgotten that feeling. Don't tell anyone I said so.","H|Fighting beside someone you admire changes how you walk."]},
+      resolve: {label:"You guarded {M}'s back through the whole fight.", b:["M|You guarded my back all through that fight, unasked. I owe you, {H}. Ask me for anything.","H|Just stay on your feet, and we're square."]}
     },
     "Lost in the Storm": {
-      power:   {label:"You stepped between the old woman and the group.", b:["A|You stepped between a stranger and all of us, no hesitation. I felt safe, even though she was harmless.","T|Turns out I guard first and ask later. I should probably work on that."]},
-      bond:    {label:"You thanked the old woman for the meal when it would have been easy not to.", b:["T|One thank-you for a hot meal, and a stranger told us everything. Kindness opens odd doors.","N|The warm memory of a stranger's soup is a small lantern in the dark."]},
-      resolve: {label:"You asked the old woman how she knew, and kept asking.", b:["T|I asked the old woman how she knew. The best answers hide behind the questions nobody wants to ask.","A|You always ask the question we're all too scared to. It's exhausting. Don't stop."]}
+      power:   {label:"You stepped between the old woman and the group.", b:["A|In that storm you stepped between a stranger and all of us, no hesitation. She turned out harmless, but I felt safe.","H|Guard first, ask later. I should work on that."]},
+      bond:    {label:"You thanked the old woman for her meal.", b:["A|You thanked that old woman for her meal when it would have been easy not to. After that, she told us everything.","H|Kindness opens odd doors."]},
+      resolve: {label:"You asked the old woman how she knew, and kept asking.", b:["A|You kept asking that old woman how she knew, even when it got awkward. The rest of us were too scared.","H|The best answers hide behind the questions nobody wants to ask."]}
     },
     "The Duel of Honor": {
-      power:   {label:"You won the duel against {R} with nothing held back.", b:["R|I lost to you, fair and square. I think about it every day, and I hate that I respect it.","H|Good. Keep thinking about it. It keeps you sharp."]},
-      bond:    {label:"You fought {R} to a draw so that neither had to lose face.", b:["R|A draw. Still the best fight of my life. Nobody has to win for it to count.","T|Some fights end with two people standing, and that's the better ending."]},
-      resolve: {label:"You lost to {R} on purpose, and paid in pride for it.", b:["R|I know you let me win. I never said anything. But I know.","H|Then you know I'd do it again, if it mattered."]}
+      power:   {label:"You beat {R} in the duel with nothing held back.", b:["R|You beat me in that duel, fair and square. I think about it daily, and I hate that I respect it.","H|Good. Keep thinking about it. It keeps you sharp."]},
+      bond:    {label:"You fought {R} to a draw so neither lost face.", b:["R|You gave me a draw in that duel so neither of us lost face. Best fight of my life. I haven't forgotten.","H|Some fights end with two people standing. That's the better ending."]},
+      resolve: {label:"You lost to {R} on purpose, and paid in pride.", b:["R|I know you let me win that duel. I never said anything. But I know.","H|Then you know I'd do it again, if it mattered."]}
     },
     "The Prison Break": {
-      power:   {label:"You cleared the way through the alarms by force.", b:["T|I forced a way out of a prison once. Locked doors don't scare me anymore.","A|Careful, {H}. Last time you cleared the way, we let someone out we shouldn't have."]},
-      bond:    {label:"You refused to leave anyone behind in the breakout.", b:["A|We left nobody behind in that breakout. Even the liar. I still think it was the right call.","T|I can't regret it. Better to be fooled for trusting than safe for abandoning."]},
-      resolve: {label:"You took the hidden route out and kept the plan together.", b:["T|The hidden route was slow, but it got us out. Patience is a skill, not a weakness.","M|Slow and sure. You find the door nobody's watching. Keep that instinct."]}
+      power:   {label:"You cleared the way out of the prison by force.", b:["A|You forced our way out of that prison, and locked doors haven't scared me since. Careful, though, {H}. Force has a price.","H|I know. I'll remember that."]},
+      bond:    {label:"You refused to leave anyone behind in the breakout.", b:["A|We left nobody behind in that breakout, not even the liar. I still think it was the right call.","H|Better to be fooled for trusting than safe for abandoning."]},
+      resolve: {label:"You took the hidden route and kept the plan together.", b:["M|You took the hidden route out of that prison and kept the plan together. Slow and sure, {H}. Keep that instinct.","H|Patience is a skill, not a weakness."]}
     },
     "The Lost City": {
-      power:   {label:"You commanded the stone statues to defend the city.", b:["T|Stone obeyed me once. It still feels like a secret I'm not ready to understand.","A|You made statues move, {H}. We're not going to talk about how normal that felt."]},
-      bond:    {label:"You fought for the city side by side with everyone.", b:["A|Everyone fought together, and it held. Remember that when things look impossible.","T|It was never about being the strongest. It was about the crowd that showed up."]},
-      resolve: {label:"You pushed through the chaos to reach the city's heart.", b:["T|I walked through chaos toward the one thing that mattered. That sense of purpose doesn't leave.","N|A quiet determination settles in: the road is long, but the destination is sure."]}
+      power:   {label:"You commanded the stone statues to defend the city.", b:["A|You made stone statues move to defend that city, {H}. Everyone pretends it was normal. It wasn't.","H|It still feels like a secret I'm not ready to understand."]},
+      bond:    {label:"You fought for the city side by side with everyone.", b:["A|Everyone fought for that city together, and it held. Remember that when things look impossible.","H|It was never about being the strongest. It was the crowd that showed up."]},
+      resolve: {label:"You pushed through the chaos to reach the city's heart.", b:["M|You pushed through that chaos to the city's heart without once looking back. That purpose stays with a person, {H}.","H|I knew what mattered. The rest was noise."]}
     },
     "Summer Break": {
-      power:   {label:"You left at once when the call came from {M}.", b:["T|A call from {M}, and I left at once. Fast is good. But I never got a proper goodbye.","A|You always run first. Sometimes I wish you'd say goodbye first."]},
-      bond:    {label:"You gave everyone one last hour before heading back.", b:["A|That last hour with everyone was the best part of the whole summer. Thanks for fighting for it.","T|Duty can wait an hour. Friends are worth an hour."]},
-      resolve: {label:"You asked {M} for the details before rushing back.", b:["M|You asked for details before rushing in. Most people don't. It saved us time.","T|Information first, panic later. It works every time."]}
+      power:   {label:"You left at once when {M} called.", b:["M|You left the moment I called, {H}, no questions. It saved us. I know it cost you a proper goodbye.","A|You always run first. Sometimes I wish you'd say goodbye first."]},
+      bond:    {label:"You gave everyone one last hour before heading back.", b:["A|That last hour you gave everyone before heading back was the best of the whole summer. Thanks for fighting for it.","H|Duty can wait an hour. Friends are worth an hour."]},
+      resolve: {label:"You asked {M} for the details before rushing back.", b:["M|You asked me for the details before rushing back, {H}. Most people don't. It saved us hours.","H|Information first, panic later."]}
     },
     "Body and Soul": {
-      power:   {label:"You defeated the dark copy inside your own mind.", b:["T|I beat my own shadow once. Anything else should be easy. Mostly.","A|Your odd-colored eye flashes when you're fighting yourself. I've noticed."]},
-      bond:    {label:"You accepted the dark copy as part of yourself.", b:["T|I made peace with the worst of me. It's quieter now, and a lot less scary.","A|You're gentler with yourself lately, {H}. It suits you."]},
-      resolve: {label:"You locked the dark copy away rather than face it fully.", b:["T|I locked something away in my own mind. I can feel the door. It's still shut. For now.","A|You went quiet just then. Everything okay behind those eyes?"]}
+      power:   {label:"You beat the dark copy of yourself in your own mind.", b:["A|Ever since you beat that dark copy of yourself, your odd-colored eye flashes when you fight. I've noticed, {H}.","H|I beat my own shadow once. Anything else should be easy. Mostly."]},
+      bond:    {label:"You accepted the dark copy as part of yourself.", b:["A|Since you made peace with that dark copy, you've been gentler with yourself, {H}. It suits you.","H|The worst of me is quieter now, and a lot less scary."]},
+      resolve: {label:"You locked the dark copy away instead of facing it.", b:["A|You locked that dark copy away instead of facing it, and sometimes you go quiet like you're checking the door. You okay, {H}?","H|The door is still shut. For now."]}
     },
     "The Transfer Student": {
-      power:   {label:"You held the line against {F} with everything, to protect the newcomer.", b:["A|You held the line like a wall that day. The newcomer still talks about it.","T|People rely on me to stand firm. It's a heavy honor, and a good one."]},
-      bond:    {label:"You stood side by side with the newcomer and friends against {F}.", b:["A|We stood together that day, and the newcomer became one of us. I'd do it again.","T|Home isn't always a place. Sometimes it's the people standing beside you."]},
-      resolve: {label:"You offered the newcomer a way out of the orders from {F}.", b:["A|You offered the newcomer a choice no one else would. That's why people follow you.","T|Giving someone a way out can be braver than any fight."]}
+      power:   {label:"You held the line to protect the new student.", b:["A|You held the line like a wall to protect the new student. They still talk about it, {H}.","H|People rely on me to stand firm. It's heavy, and a good kind of heavy."]},
+      bond:    {label:"You stood side by side with the new student and friends.", b:["A|We stood together that day, and the new student became one of us. I'd do it again.","H|Home isn't always a place. Sometimes it's the people beside you."]},
+      resolve: {label:"You offered the new student a way out of their orders.", b:["A|You offered the new student a way out of those orders, a choice no one else would. That's why people follow you.","H|Giving someone a way out can be braver than any fight."]}
     },
     "The Time Loop": {
-      power:   {label:"You took the blast head-on on the last loop.", b:["T|I took a blast head-on and the world kept going. After that, ordinary danger feels small.","N|A flicker of the final loop returns: light, heat, and then a morning that finally came."]},
-      bond:    {label:"You held hands with everyone to share the blast on the last loop.", b:["A|I can't remember those days, but I remember the hands. Everyone's, holding on together.","T|Nobody carries a loop alone. Not anymore."]},
-      resolve: {label:"You held out until the last second of the final loop, then moved.", b:["T|I waited until the last second, then moved. Timing is half of courage.","M|Patience at the edge of disaster. You've learned what many never do, {H}."]}
+      power:   {label:"You took the blast head-on during the last loop.", b:["N|The memory of the final loop returns: {H} took the blast head-on, and a morning finally came.","H|I took a blast head-on and the world kept going. Ordinary danger feels small now."]},
+      bond:    {label:"You held hands with everyone to share the final blast.", b:["A|I can't remember the loops, but I remember the hands. Everyone held on and shared that blast together.","H|Nobody carries a loop alone. Not anymore."]},
+      resolve: {label:"You waited until the last second of the final loop, then moved.", b:["M|You waited until the last second of that final loop before you moved. Patience at the edge of disaster, {H}. Few learn it.","H|Timing is half of courage."]}
     },
     "The Secret Club": {
-      power:   {label:"You blasted through the invaders to defend the club.", b:["A|You blasted through that whole raid. The club still hasn't finished the repairs.","T|Power is fun. Power with friends behind me is better."]},
-      bond:    {label:"You reached the missing member with the truth instead of a fist.", b:["A|You talked the missing member back with the truth. Not a fist in sight. That's our {H}.","T|The strongest thing I ever did was say something honest to a friend."]},
-      resolve: {label:"You won with the club's silly traps and a clear head.", b:["A|Your silly traps won that day. I'm never mocking club inventions again. Probably.","T|Cleverness is a kind of strength. Odd, goofy, and entirely real."]}
+      power:   {label:"You blasted through the invaders to defend the club.", b:["A|You blasted through that whole raid to defend the club. They still haven't finished the repairs, {H}.","H|Power is fun. Power with friends behind me is better."]},
+      bond:    {label:"You brought the missing member back with the truth.", b:["A|You talked our missing member back with the truth. Not a fist in sight. That's you all over, {H}.","H|The strongest thing I ever did was say something honest to a friend."]},
+      resolve: {label:"You won with the club's silly traps and a clear head.", b:["A|Your silly traps won the day for the club. I'm never mocking club inventions again. Probably.","H|Cleverness is a kind of strength. Odd, goofy, and real."]}
     },
     "The Lost Signal": {
-      power:   {label:"You broadcast the message with everything you had.", b:["T|I sent my voice across the sky with everything I had. Most things feel quiet by comparison.","A|You yelled into that transmitter like it owed you money. I loved it."]},
-      bond:    {label:"You let everyone's voice join the message together.", b:["A|Every voice was in that message. Yours, mine, everyone's. Someone far away heard us all.","T|A message from many voices travels farther than one."]},
-      resolve: {label:"You held out until the message was fully sent.", b:["T|I held out until the very end of the message. Finishing matters as much as starting.","M|You waited until the last word went out. That's discipline, {H}. Quiet, stubborn, and real."]}
+      power:   {label:"You broadcast the message with everything you had.", b:["A|You yelled into that transmitter like it owed you money, and someone far away heard it. I loved it.","H|I sent my voice across the sky. Most things feel quiet now."]},
+      bond:    {label:"You let everyone's voice join the message.", b:["A|Every voice was in that message, yours, mine, everyone's, and someone far away heard us all.","H|A message from many voices travels farther than one."]},
+      resolve: {label:"You stayed on until the whole message was sent.", b:["M|You stayed at that transmitter until the last word went out, {H}. That's quiet, stubborn discipline.","H|Finishing matters as much as starting."]}
     },
     "The Last Day": {
-      power:   {label:"You vowed to return stronger on the last day.", b:["A|You promised you'd come back stronger. So I've been training. Don't let me down.","T|A vow said out loud is a debt. I'm glad to owe it."]},
-      bond:    {label:"You told everyone gathered what they meant to you on the last day.", b:["A|You told us what we meant to you. I keep it like a pocket treasure. I'm not giving it back.","T|Saying the quiet thing out loud was the hardest part. It was also the best."]},
-      resolve: {label:"You promised to carry every memory forward.", b:["T|I promised to carry every memory forward, so I do. They don't feel heavy.","A|You still remember everything, don't you? Even the dumb stuff. Especially the dumb stuff."]}
+      power:   {label:"You vowed to come back stronger on the last day.", b:["A|You vowed to come back stronger on that last day, so I've been training. Don't let me down, {H}.","H|A vow said out loud is a debt. I'm glad to owe it."]},
+      bond:    {label:"You told everyone what they meant to you on the last day.", b:["A|You told us what we meant to you on that last day. I keep it like a pocket treasure, and I'm not giving it back.","H|Saying the quiet thing out loud was the hardest part. Also the best."]},
+      resolve: {label:"You promised to carry every memory forward.", b:["A|You promised on the last day to carry every memory forward, and you still remember everything. Even the dumb stuff.","H|They don't feel heavy. They feel like mine."]}
     },
     "The Rumor": {
-      power:   {label:"You answered every accusation head-on in front of the crowd.", b:["T|I faced a whole crowd's accusations and didn't flinch. Noise doesn't scare me now.","A|People whisper less around you now, {H}. They remember how you stood."]},
-      bond:    {label:"You let friends speak up when the crowd turned on you.", b:["A|We spoke up for you in front of everyone. You didn't have to ask. That's what we do.","T|I thought I'd face it alone. I'm so glad I was wrong."]},
-      resolve: {label:"You laid out the evidence piece by piece until the truth showed.", b:["T|One piece of proof at a time, and the lie fell apart. Patience beats shouting.","M|Calm, steady and factual. That's how you beat a rumor, {H}."]}
+      power:   {label:"You answered every accusation head-on in front of the crowd.", b:["A|People whisper less around you since you answered every accusation head-on, {H}. They remember how you stood.","H|Noise doesn't scare me now."]},
+      bond:    {label:"You let your friends speak up when the crowd turned on you.", b:["A|We spoke up for you when the crowd turned, and you didn't even have to ask. That's what we do.","H|I thought I'd face it alone. I'm so glad I was wrong."]},
+      resolve: {label:"You laid out the evidence piece by piece until the truth showed.", b:["M|You laid out the evidence piece by piece until the rumor fell apart. Calm, steady and factual, {H}.","H|Patience beats shouting."]}
     }
   };
 
