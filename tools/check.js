@@ -297,15 +297,33 @@ const LETTER_STUB = (() => {
   }
   return {LT:L, LR:R, LK:K};
 })();
-const letterSweep = (data, label) => {
+/* The same stub in the tiered shape: close, sign and replies as 4 tier lists (P-004 fix round 1, the writer's tone fix). */
+const LETTER_STUB_TIERED = (() => {
+  const T = JSON.parse(JSON.stringify(LETTER_STUB));
+  for(const k of ["A","R","M"]){
+    T.LT[k].close = [0,1,2,3].map(t => [`Take care (t${t}).`, `Write soon (t${t}).`]);
+    T.LT[k].sign = [0,1,2,3].map(t => [`— {${k}} t${t}`]);
+    T.LR[k] = [0,1,2,3].map(t => [1,2,3].map(i => `Reply ${k}${t}.${i}, thanks!`));
+  }
+  return T;
+})();
+/* A letter list is flat (strings) or tiered (exactly 4 tier lists of strings); anything else is malformed. */
+const listShape = (a, flatMin, tierMin) => {
+  const strs = (x, n) => Array.isArray(x) && x.length >= n && x.every(v => typeof v === "string" && v.trim());
+  if(!Array.isArray(a) || !a.length) return null;
+  if(a.some(Array.isArray)) return a.length === 4 && a.every(t => strs(t, tierMin)) ? "tiered" : null;
+  return strs(a, flatMin) ? "flat" : null;
+};
+const letterSweep = (data, label, E) => {
   const bad = [], worlds = ["academy","neon","ninja"].filter(w => js.includes(`{id:"${w}"`));
   const shape = [];
   for(const k of ["A","R","M"]){
     const L = data.LT && data.LT[k], strs = (a, n) => Array.isArray(a) && a.length >= (n || 1) && a.every(x => typeof x === "string" && x.trim());
     if(!L || typeof L !== "object"){ shape.push(`LETTERS.${k} missing`); continue; }
-    for(const f of ["open","ref","close","sign"]) if(!strs(L[f])) shape.push(`LETTERS.${k}.${f} must be a list of strings`);
+    for(const f of ["open","ref"]) if(!strs(L[f])) shape.push(`LETTERS.${k}.${f} must be a list of strings`);
+    for(const f of ["close","sign"]) if(!listShape(L[f], 1, 1)) shape.push(`LETTERS.${k}.${f} must be a list of strings or 4 tier lists of strings`);
     if(!Array.isArray(L.body) || L.body.length !== 4 || !L.body.every(t => strs(t))) shape.push(`LETTERS.${k}.body needs 4 tiers of strings`);
-    if(!strs(data.LR && data.LR[k], 6)) shape.push(`LETTER_REPLIES.${k} needs 6+ strings`);
+    if(!listShape(data.LR && data.LR[k], 6, 3)) shape.push(`LETTER_REPLIES.${k} needs 6+ strings, or 4 tier lists of 3+ strings`);
     if(!Array.isArray(data.LK && data.LK[k]) || data.LK[k].length !== 3 || !strs(data.LK[k])) shape.push(`LETTER_KEEPSAKES.${k} needs 3 strings`);
     if(L && Array.isArray(L.ref) && L.ref.length && !L.ref.every(x => String(x).includes("{EPT}"))) shape.push(`LETTERS.${k}.ref lines should use {EPT}`);
     const all = JSON.stringify([L, data.LR && data.LR[k], data.LK && data.LK[k]]);
@@ -319,7 +337,7 @@ const letterSweep = (data, label) => {
     const day = `2026-${String(1 + d % 12).padStart(2,"0")}-${String(1 + d).padStart(2,"0")}`;
     const s = {series:"Letter Check", hero:{name:"Tess", power:"wind magic"}, world, ep:3, sceneInEp:2, sceneNo:12, stats:{power:5,bond:5,resolve:5}, cast:[], scene:{},
       memory: d % 2 ? ["E1: x", "— Episode 2: The Long Night —", "E2: y"] : ["E1: x"]};
-    const a = ENG.letter(s, role, tier, day), b = ENG.letter(s, role, tier, day); n++;
+    const a = E.letter(s, role, tier, day), b = E.letter(s, role, tier, day); n++;
     const id = `${label} ${world} ${role}${tier} ${day}`;
     if(!a){ bad.push(id + ": no letter"); continue; }
     if(JSON.stringify(a) !== JSON.stringify(b)) bad.push(id + ": not deterministic");
@@ -330,10 +348,11 @@ const letterSweep = (data, label) => {
     if(!Array.isArray(a.replies) || a.replies.length !== 3 || new Set(a.replies).size !== 3 || !a.replies.every(r => r.length <= 80)) bad.push(id + ": replies " + JSON.stringify(a.replies));
     if(tier === 0 ? a.keepsake !== "" : !(typeof a.keepsake === "string" && a.keepsake && a.keepsake.length <= 90)) bad.push(id + ": keepsake " + JSON.stringify(a.keepsake));
     if(/\{[A-Z]+\}/.test(JSON.stringify(a))) bad.push(id + ": unfilled slot");
+    if(label.includes("tiered") && (!a.sign.endsWith(`t${tier}`) || !a.lines[a.lines.length - 1].includes(`(t${tier})`) || !a.replies.every(x => x.includes(`${role}${tier}.`)))) bad.push(id + ": tiered lists not picked from the sender's tier");
     if(bad.length > 5) break;
   }
   // The series' real friend (roleCast) signs instead of the engine's pick.
-  const rc = ENG.letter({series:"Letter Check", hero:{name:"Tess", power:"wind"}, world:"academy", ep:1, sceneNo:5, cast:[], memory:[], roleCast:{A:{name:"Mioka Testa", role:"best friend"}}}, "A", 2, "2026-03-03");
+  const rc = E.letter({series:"Letter Check", hero:{name:"Tess", power:"wind"}, world:"academy", ep:1, sceneNo:5, cast:[], memory:[], roleCast:{A:{name:"Mioka Testa", role:"best friend"}}}, "A", 2, "2026-03-03");
   if(rc && !JSON.stringify(rc).includes("Mioka Testa")) bad.push(label + ": roleCast name not used");
   if(!bad.length) bad.n = n;
   return bad;
@@ -343,14 +362,38 @@ try {
   if(typeof ENG.letter !== "function") throw new Error("Engine.letter is missing");
   const notes = [], bad = [];
   if(LETTER_DATA){
-    const r = letterSweep(LETTER_DATA, "data"); bad.push(...r); if(!r.length) notes.push(`writer data: ${r.n} letters`);
-  } else {
-    if(ENG.letter({series:"X", hero:{name:"T", power:"p"}, world:"academy", memory:[]}, "A", 1, "2026-01-01") !== null) bad.push("without LETTERS the engine must return null");
-    for(const [k, v] of Object.entries({LETTERS:LETTER_STUB.LT, LETTER_REPLIES:LETTER_STUB.LR, LETTER_KEEPSAKES:LETTER_STUB.LK})) globalThis[k] = v;
-    try { const r = letterSweep(LETTER_STUB, "stub"); bad.push(...r); if(!r.length) notes.push(`no writer data yet; engine proven with a test stub (${r.n} letters)`); }
-    finally { delete globalThis.LETTERS; delete globalThis.LETTER_REPLIES; delete globalThis.LETTER_KEEPSAKES; }
+    const r = letterSweep(LETTER_DATA, "data", ENG); bad.push(...r); if(!r.length) notes.push(`writer data: ${r.n} letters`);
+  } else if(ENG.letter({series:"X", hero:{name:"T", power:"p"}, world:"academy", memory:[]}, "A", 1, "2026-01-01") !== null) bad.push("without LETTERS the engine must return null");
+  // Both shapes, whatever the writer's data is: an engine copy whose own letter data is renamed away, so the typeof guards
+  // fall back to a test stub set as a global.
+  const src2 = js.slice(js.indexOf("const Engine = (() => {"), js.indexOf("/* ---------- scene generation")).replace(/const (LETTERS|LETTER_REPLIES|LETTER_KEEPSAKES) = /g, "const __off_$1 = ");
+  const clean2 = (x, n) => String(x ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+  const ENG2 = new Function("hash", "clean", "PALETTE", "SCENES_PER_EP", "BOND_ROLES", src2 + "\nreturn Engine;")(hash, clean2, ["#ffffff"], 5, ["A","R","M"]);
+  const withStub = (st, fn) => { for(const [k, v] of Object.entries({LETTERS:st.LT, LETTER_REPLIES:st.LR, LETTER_KEEPSAKES:st.LK})) globalThis[k] = v;
+    try { return fn(); } finally { delete globalThis.LETTERS; delete globalThis.LETTER_REPLIES; delete globalThis.LETTER_KEEPSAKES; } };
+  for(const [st, label] of [[LETTER_STUB, "flat stub"], [LETTER_STUB_TIERED, "tiered stub"]]){
+    const r = withStub(st, () => letterSweep(st, label, ENG2)); bad.push(...r); if(!r.length) notes.push(`${label}: ${r.n} letters`);
   }
-  ok("R18a daily letter engine (<= 5 lines of <= 160, deterministic)", !bad.length, bad.slice(0,5).join("; ") || notes.join("; "));
+  // "$" patterns in an episode title stay literal, and a hero named "{EPT}" is never expanded (one fill pass, L08 spirit).
+  withStub(LETTER_STUB, () => {
+    const t = "Cash $& and $` and $' and $$ and $1";
+    const a = ENG2.letter({series:"Dollar", hero:{name:"{EPT}", power:"p"}, world:"academy", ep:2, memory:[`— Episode 2: ${t} —`]}, "A", 1, "2026-02-02");
+    const txt = a ? a.lines.join(" | ") : "";
+    if(!txt.includes(`"${t}"`)) bad.push("$ patterns in the episode title were expanded: " + txt.slice(0, 160));
+    if(!a || !a.lines[0].includes("{EPT}") || a.lines[0].includes(t)) bad.push("a hero named {EPT} was expanded: " + (a && a.lines[0]));
+  });
+  // Malformed data: the shape check rejects mixed shapes and empty tiers, and the engine falls back without throwing.
+  const mal = JSON.parse(JSON.stringify(LETTER_STUB_TIERED));
+  mal.LT.A.close = [["Bye."], "Bye.", ["x"], ["y"]]; mal.LT.R.sign = [["— {R}"], [], ["— {R}"], ["— {R}"]]; mal.LR.M = [["a","b","c"], ["d","e","f"], ["g","h","i"]];
+  const mr = letterSweep(mal, "malformed", ENG2);
+  for(const want of ["LETTERS.A.close", "LETTERS.R.sign", "LETTER_REPLIES.M"]) if(!mr.some(x => x.startsWith(want))) bad.push(`shape check did not fail on malformed ${want}`);
+  withStub(mal, () => {
+    try { for(const role of ["A","R","M"]) for(let tier = 0; tier <= 3; tier++){
+      const a = ENG2.letter({series:"Mal", hero:{name:"T", power:"wind"}, world:"academy", ep:3, sceneInEp:2, sceneNo:12, stats:{power:5,bond:5,resolve:5}, cast:[], scene:{}, memory:["— Episode 2: Night —"]}, role, tier, "2026-04-04");
+      if(a && (typeof a.sign !== "string" || !a.lines.every(l => typeof l === "string"))) bad.push(`malformed ${role}${tier}: bad output`);
+    } } catch(e){ bad.push("malformed data threw: " + e.message); }
+  });
+  ok("R18a daily letter engine (<= 5 lines of <= 160, deterministic)", !bad.length, bad.slice(0,5).join("; ") || notes.join("; ") + "; $ and {EPT} literal; malformed data rejected");
 } catch(e){ ok("R18a daily letter engine (<= 5 lines of <= 160, deterministic)", false, e.message); }
 
 /* ---------- runtime checks ---------- */
@@ -933,7 +976,11 @@ async function runtime(){
       // never advance the story; Escape again closes the Menu and focus goes back to #dlg (L10).
       { const p = await page(stub + shift + seed(lsave())), bad = [];
         await resume(p);
-        const line0 = await p.textContent("#line"), b0 = (await readKey(p, SK)).beatIdx;
+        // L15: resume() returns once #line has any text, while the typewriter may still be writing. Wait until the line is
+        // stable, or the typewriter finishing on its own reads as "the story advanced behind the card".
+        let line0 = await p.textContent("#line");
+        for(let i = 0; i < 30; i++){ await p.waitForTimeout(250); const t = await p.textContent("#line"); if(t === line0) break; line0 = t; }
+        const b0 = (await readKey(p, SK)).beatIdx;
         if(!(await openFromMenu(p))) bad.push("card did not open");
         await p.evaluate(() => document.activeElement && document.activeElement.blur());
         for(const k of ["Enter", " ", "Enter", "1", "ArrowRight"]) await p.keyboard.press(k);
@@ -957,6 +1004,68 @@ async function runtime(){
         if(panel2 || f2 !== "dlg") bad.push(`second Escape: panel ${panel2}, focus ${f2}`);
         ok("R18e letter card blocks input; Escape and focus behave", !bad.length && !p.errs.length, (bad.slice(0,5).join("; ") + (p.errs.length ? " errors " + p.errs.join(" | ") : "")) || "Enter/Space/1/tap ignored, Escape -> #letterBtn, Escape -> #dlg");
         await p.close(); }
+
+      // R18g (P-004 QA fix 1): a guarded button never silently does nothing. While a Claude scene loads, the letter opens and
+      // the reply survives the commit (exactly one memory line, the scene advances normally, L05). At an episode end card the
+      // button is disabled with a visible reason (or opens), and it is enabled again once the card is gone.
+      { const p = await page(stub + shift + seed(lsave({engine:"fast"})) + MOCK(3000)), bad = [];
+        await resume(p);
+        await advanceTo(p, ".choice:not(.locked)");
+        const st0 = await readKey(p, SK);
+        await p.locator(".choice:not(.locked)").first().click(); await p.waitForTimeout(300);
+        const loading = await p.evaluate(() => !!document.querySelector(".eyecatch"));
+        const opened = await openFromMenu(p);
+        if(!loading) bad.push("the scene was not loading when the letter was opened (test is not testing the busy case)");
+        if(!opened) bad.push("letter did not open while the scene loads");
+        if(opened) await p.evaluate(() => document.querySelector("#letterCard .lreply").click());
+        const mid = await readKey(p, SK);
+        if(mid.sceneNo !== st0.sceneNo) bad.push("scene committed before the reply (test too slow to cover the busy case)");
+        let st = mid;
+        for(let i = 0; i < 80 && st.sceneNo === st0.sceneNo; i++){ await p.waitForTimeout(100); st = await readKey(p, SK); }
+        await p.keyboard.press("Escape"); await p.waitForTimeout(100); await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+        const mem = st.memory.filter(m => m.startsWith("\u2709") && m.includes("wrote back")).length;
+        if(mem !== 1) bad.push(`${mem} "wrote back" memory lines after the commit`);
+        if(st.sceneNo !== st0.sceneNo + 1) bad.push(`scene did not advance: ${st0.sceneNo} -> ${st.sceneNo}`);
+        if(st.stats.power !== st0.stats.power + 1 || st.stats.bond !== st0.stats.bond) bad.push("stats after commit " + JSON.stringify(st.stats));
+        if(!st.letter || !st.letter.last || !st.letter.last.reply) bad.push("reply not stored after the commit");
+        if(await p.evaluate(() => window.__calls) !== 1) bad.push("reading the letter made a Claude call");
+        await p.close();
+        // Built-in: reach an episode end card, open the Menu over it.
+        const q = await page(stub + shift + seed(lsave()));
+        await resume(q);
+        let at = false;
+        for(let i = 0; i < 300 && !at; i++){
+          if(await q.locator(".endcard").count()) { at = true; break; }
+          if(await q.locator(".titlecard").count()) await q.click(".titlecard").catch(()=>{});
+          else if(await q.locator(".choice:not(.locked)").count()) await q.locator(".choice:not(.locked)").first().click().catch(()=>{});
+          else await q.click("#line", {timeout:500}).catch(()=>{});
+          await q.waitForTimeout(40);
+        }
+        let note = "";
+        if(!at) bad.push("never reached an end card");
+        else {
+          await q.click("#menuBtn"); await q.waitForTimeout(150);
+          const b = await q.evaluate(() => { const e = document.getElementById("letterBtn"); return {vis: !e.hidden, dis: e.disabled, txt: e.textContent, dot: document.getElementById("menuBtn").classList.contains("hasletter")}; });
+          if(!b.vis) bad.push("letter button hidden at the end card (expected a letter today)");
+          else if(b.dis){
+            if(!/Open after this card/.test(b.txt)) bad.push(`disabled without a reason: "${b.txt}"`);
+            if(b.dot) bad.push("Menu dot on while the letter is blocked");
+            note = `end card: disabled, "${b.txt}"`;
+          } else {
+            await q.click("#letterBtn"); await q.waitForTimeout(100);
+            if(!(await q.isVisible("#letterCard"))) bad.push("enabled letter button at the end card did nothing");
+            note = "end card: opens";
+          }
+          // The block ends with the card: the button is enabled again, without reopening the Menu.
+          await q.evaluate(() => document.querySelector(".endcard button").click()); await q.waitForTimeout(150);
+          if(!(await q.locator(".endcard,.titlecard").count())){
+            const after = await q.evaluate(() => { const e = document.getElementById("letterBtn"); return {vis: !e.hidden, dis: e.disabled}; });
+            if(after.vis && after.dis) bad.push("letter button still disabled after the end card closed");
+            else if(after.vis){ await q.click("#letterBtn"); await q.waitForTimeout(100); if(!(await q.isVisible("#letterCard"))) bad.push("letter did not open after the end card"); }
+          }
+        }
+        ok("R18g letter while a scene loads and at an end card: never a dead button", !bad.length && !p.errs.length && !q.errs.length, (bad.slice(0,5).join("; ") + ((p.errs.length || q.errs.length) ? " errors " + [...p.errs, ...q.errs].join(" | ") : "")) || `loading: opened, 1 reply line, scene ${st0.sceneNo} -> ${st.sceneNo}; ${note}`);
+        await q.close(); }
     }
   } catch(e){ ok("R99 runtime harness", false, e.message); }
   await b.close(); srv.close();

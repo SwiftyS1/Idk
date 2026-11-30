@@ -844,7 +844,9 @@ function bondDueFor(s){
 
 /* ---------- daily letter (P-004): one optional letter per local calendar day from the closest of ally, rival and mentor.
    No streaks, no backlog, no day counts, no stat or bond change, no Claude call: the built-in engine writes it in both modes.
-   Only the last-read day is stored; a future or tampered date just reads as "not today" (worst case one extra letter). */
+   Only the last-read day is stored; a future or tampered date just reads as "not today" (worst case one extra letter).
+   Accepted by design (P-004 QA): the limit is per save and per local day, so a new save or a changed device clock can show
+   an extra letter. That is harmless: a letter gives no stat, bond or reward, so there is nothing to farm. */
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const KEEP_IC = ["", "✿", "❖", "✶"];
 function todayKey(){ const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; }
@@ -900,10 +902,14 @@ function letterAvailable(){
 let letterShown = null, letterReplied = false, letterNewKeep = "";
 function updateLetterUI(){
   const avail = state ? letterAvailable() : null, read = letterToday();
-  $("menuBtn").classList.toggle("hasletter", !!avail);
+  const why = letterBlockReason();
+  $("menuBtn").classList.toggle("hasletter", !!avail && !why);
   const btn = $("letterBtn");
   btn.hidden = !avail && !read;
+  // A guarded button never silently does nothing: while blocked it stays visible, disabled, with the reason on it.
+  btn.disabled = !!why && !btn.hidden;
   btn.textContent = avail ? `✉ A letter from ${avail.who.name}` : read ? `✉ Today's letter from ${read.from}` : "";
+  if(btn.disabled){ const w = document.createElement("small"); w.className = "lwhy"; w.textContent = ` · ${why}`; btn.append(w); }
   const ul = $("keepList"); ul.replaceChildren();
   const keeps = state && state.letter ? state.letter.keeps : [];
   keeps.forEach(k => {
@@ -915,7 +921,15 @@ function updateLetterUI(){
   $("keepWrap").hidden = !keeps.length;
   $("letterWrap").hidden = btn.hidden && !keeps.length;
 }
-function letterBlocked(){ return !state || busy || swapping || !$("letterCard").hidden || !!document.querySelector(".titlecard,.endcard"); }
+/* Reading or replying changes no stat, episode or scene field, and commitScene only pushes to memory, so a letter is allowed
+   while a scene loads (busy): the reply's memory line and save() survive the commit, and the projected state (L05) is a
+   copy taken before the letter, used only for stats/ep/sceneInEp. Title and end cards still block it, with a visible reason. */
+function letterBlockReason(){
+  if(!state || swapping) return "Not right now";
+  if(document.querySelector(".titlecard,.endcard")) return "Open after this card";
+  return "";
+}
+function letterBlocked(){ return !!letterBlockReason() || !$("letterCard").hidden; }
 function openLetter(){
   if(letterBlocked()) return;
   let L = letterToday(), newKeep = "";
@@ -977,7 +991,7 @@ function closeLetter(){
   updateLetterUI();
   // The card (z-index 14) covers the toast (12), so a new keepsake is announced once the card is closed.
   if(letterNewKeep){ toast(`Keepsake: ${letterNewKeep}`); letterNewKeep = ""; }
-  if(!$("panel").hidden && !$("letterBtn").hidden) $("letterBtn").focus();
+  if(!$("panel").hidden && !$("letterBtn").hidden && !$("letterBtn").disabled) $("letterBtn").focus();
   else if(!$("panel").hidden) $("closePanel").focus();
   else $("dlg").focus({preventScroll:true});
 }
@@ -2088,25 +2102,39 @@ const Engine = (() => {
     for(let i = mem.length - 1; i >= 0; i--){ const m = /^— Episode \d+: (.+) —$/.exec(String(mem[i])); if(m) return clean(m[1], 60); }
     return "";
   }
+  /* A letter list (close, sign, replies) is either flat [str, ...] or tiered [[t0...],[t1...],[t2...],[t3...]], told apart by
+     Array.isArray(a[0]); tiered picks the sender's tier. Malformed data (mixed shapes, an empty or bad tier) never throws:
+     it falls back to every usable string in the list, or null when there is none. R18a fails on malformed data. */
+  function tierList(a, t){
+    if(!Array.isArray(a) || !a.length) return null;
+    if(Array.isArray(a[0])){ if(a.length === 4 && a.every(strArr)) return a[t]; }
+    else if(strArr(a)) return a;
+    const any = a.flat().filter(x => typeof x === "string" && x.trim());
+    return any.length ? any : null;
+  }
   function letter(s, role, tier, dayKey){
     const L = typeof LETTERS !== "undefined" && LETTERS && typeof LETTERS === "object" ? LETTERS[role] : null;
     if(!L || typeof L !== "object" || !["A","R","M"].includes(role)) return null;
     const t = Math.max(0, Math.min(3, Math.round(Number(tier)) || 0));
     const body = Array.isArray(L.body) ? L.body[t] : null;
-    if(!strArr(L.open) || !strArr(body) || !strArr(L.close) || !strArr(L.sign)) return null;
+    const close = tierList(L.close, t), sign = tierList(L.sign, t);
+    if(!strArr(L.open) || !strArr(body) || !close || !sign) return null;
     const r = rng((seriesSeed(s) ^ hash(String(dayKey) + "|" + role + "|letter")) >>> 0);
-    const x = ctxFor(s, r), ept = lastEpTitle(s);
-    const f = (str, n) => clean(fill(str, x).replace(/\{EPT\}/g, ept), n);
+    const x = Object.assign({}, ctxFor(s, r), {EPT: lastEpTitle(s)});
+    // One pass with a function replacement: a "$&" in an episode title stays literal, and slot text inside a filled value
+    // (a hero named "{EPT}") is never scanned again (L08 spirit).
+    const f = (str, n) => clean(String(str).replace(/\{(EPT|H|A|R|M|X|L|O|F|T|P|C|ATMO)\}/g, (_, k) => x[k] || ""), n);
     const lines = [f(pickR(r, L.open), 160), f(pickR(r, body), 160)];
-    if(ept && strArr(L.ref)) lines.push(f(pickR(r, L.ref), 160));
-    lines.push(f(pickR(r, L.close), 160));
-    const reps = typeof LETTER_REPLIES !== "undefined" && LETTER_REPLIES && strArr(LETTER_REPLIES[role]) ? [...LETTER_REPLIES[role]] : [];
+    if(x.EPT && strArr(L.ref)) lines.push(f(pickR(r, L.ref), 160));
+    lines.push(f(pickR(r, close), 160));
+    const rl = typeof LETTER_REPLIES !== "undefined" && LETTER_REPLIES ? tierList(LETTER_REPLIES[role], t) : null;
+    const reps = rl ? [...rl] : [];
     const replies = [];
     while(reps.length && replies.length < 3){ const v = f(reps.splice(Math.floor(r() * reps.length), 1)[0], 80); if(v && !replies.includes(v)) replies.push(v); }
     const ks = typeof LETTER_KEEPSAKES !== "undefined" && LETTER_KEEPSAKES && Array.isArray(LETTER_KEEPSAKES[role]) ? LETTER_KEEPSAKES[role] : [];
     const keepsake = t >= 1 && typeof ks[t-1] === "string" ? f(ks[t-1], 90) : "";
     const out = lines.filter(Boolean);
-    return out.length ? {lines: out.slice(0, 5), sign: f(pickR(r, L.sign), 40), replies, keepsake} : null;
+    return out.length ? {lines: out.slice(0, 5), sign: f(pickR(r, sign), 40), replies, keepsake} : null;
   }
 
   function speaker(code, x){
@@ -2915,9 +2943,9 @@ function titleCard(num, title){
     const n = document.createElement("div"); n.className="num"; n.textContent = num;
     const h = document.createElement("h2"); h.textContent = title;
     const hint = document.createElement("div"); hint.className="hint"; hint.textContent="Tap to skip";
-    wrap.append(n,h,hint); el.append(wrap); $("app").append(el);
+    wrap.append(n,h,hint); el.append(wrap); $("app").append(el); updateLetterUI();
     if($("panel").hidden) el.focus();
-    let done=false; const close=()=>{ if(done) return; done=true; titleOpen=false; el.remove(); if($("panel").hidden) $("dlg").focus({preventScroll:true}); res(); };
+    let done=false; const close=()=>{ if(done) return; done=true; titleOpen=false; el.remove(); updateLetterUI(); if($("panel").hidden) $("dlg").focus({preventScroll:true}); res(); };
     el.onclick = close;
     el.onkeydown = e=>{ if(!$("panel").hidden) return; if(e.key==="Enter"||e.key===" "||e.key==="Escape"){ e.preventDefault(); e.stopPropagation(); close(); } };
     setTimeout(close, 2200);
@@ -2929,9 +2957,9 @@ function overlayCard(build){
   return new Promise(res=>{
     const el = document.createElement("div"); el.className="endcard"; el.setAttribute("role","dialog"); el.setAttribute("aria-modal","true");
     const inner = document.createElement("div"); inner.className="in";
-    el.append(inner); $("app").append(el);
+    el.append(inner); $("app").append(el); updateLetterUI();
     let done = false;
-    const close = () => { if(done) return; done = true; el.remove(); $("dlg").focus({preventScroll:true}); res(); };
+    const close = () => { if(done) return; done = true; el.remove(); updateLetterUI(); $("dlg").focus({preventScroll:true}); res(); };
     build(inner, close);
     const go = inner.querySelector("button"); if(go) go.focus();
   });
