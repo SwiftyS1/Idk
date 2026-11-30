@@ -107,3 +107,7 @@ Format: **ID. Title** · what happened · root cause · rule · how it's checked
 - Root cause: a new temporary overlay was added without checking where the existing ones already appear.
 - Rule: every temporary overlay gets its own screen spot, with a z-index below the Menu panel (11), unless it's meant to block input. A check measures the rectangles and proves two overlays never overlap.
 - Check: R10.
+
+**L21. Skipping QA's re-test after fixes**
+- What (P-001): after the fix round, the Lead relied on the automated checks plus one screenshot instead of sending QA back in. A one-line layout glitch (no space next to the tier label) was only caught by luck in the Lead's screenshot.
+- Rule: after every fix round, QA re-tests every fix before the proposal ships. No exceptions, even when all checks pass. The owner asked for no mistakes.

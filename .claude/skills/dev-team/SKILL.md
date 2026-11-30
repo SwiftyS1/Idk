@@ -40,7 +40,7 @@ Merge each builder's worktree branch into your session branch. Resolve conflicts
 Spawn `team-qa` on the merged build, naming the new feature to focus on.
 
 ## 6. Fix loop (at most 2 rounds)
-Route each reproduced bug to its owning role (with worktree isolation again), merge, and re-run the checks and a focused QA pass. Add QA's draft checks to `tools/check.js`, and its draft lessons to `agent/LESSONS.md`, in the standard format.
+Route each reproduced bug to its owning role (with worktree isolation again), merge, and re-run the checks. **Then spawn `team-qa` again for a focused re-test of every fix. This is mandatory, never skip it** (lesson L21). If the re-test finds new bugs, do the second round. If bugs remain after round 2, list them honestly in the proposal. Add QA's draft checks to `tools/check.js`, and its draft lessons to `agent/LESSONS.md`, in the standard format.
 
 ## 7. Ship the proposal
 - `node tools/check.js` must pass. Take one phone screenshot of the new feature.

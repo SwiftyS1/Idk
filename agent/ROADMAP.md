@@ -9,6 +9,9 @@ The agent's to-do list. Pick from the top of **Next up** unless the owner asked 
 4. **More story chains.** Aim for 30+, including world-specific chains (a mecha launch, a train's last stop, a cooking final).
 5. **Choice consequences that last.** Flags set by chain choices (spared the rival, kept the item) that later scenes check.
 
+## After that: the master priority list
+The owner asked for everything in the idea bank to be built, carefully and with no mistakes. When "Next up" is empty, work down **Master priority (top 40)** in `agent/IDEAS.md` in order, then Tier A, then Tier B, then Tier C, then Tier D. One idea (or a tight group of small related ones) per proposal. Mark each one done in IDEAS.md when it's approved.
+
 ## Ideas
 - Pet companion that reacts to stat gains (kid playtester).
 - Chapter select from episode snapshots (speedrunner).
