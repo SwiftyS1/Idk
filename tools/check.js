@@ -4,7 +4,6 @@
    Usage: node tools/check.js [path/to/game.html]   (exit code 0 = all passed) */
 const fs = require("fs"), path = require("path");
 const FILE = path.resolve(process.argv[2] || path.join(__dirname, "..", "anime-arc.html"));
-const URL = "file://" + FILE;
 const results = [];
 const ok = (id, pass, note) => { results.push({id, pass: !!pass, note: note || ""}); };
 /* A check that could not run (e.g. it needs another teammate's data): reported as SKIP, never as PASS. */
@@ -145,10 +144,27 @@ try {
   for(const [want, stats, tiers] of cases){
     const e = SEASON.pickEnding(mk(stats, tiers));
     if(e.id !== want) bad.push(`${JSON.stringify(stats)} ${JSON.stringify(tiers)}: got ${e.id}, want ${want}`);
-    if(!Array.isArray(e.reasons) || e.reasons.length < 2 || e.reasons.length > 3 || !e.reasons.every(r => typeof r === "string" && r && r.length <= 60)) bad.push(`${want}: reasons ${JSON.stringify(e.reasons)}`);
+    if(!Array.isArray(e.reasons) || e.reasons.length < 1 || e.reasons.length > 3 || !e.reasons.every(r => typeof r === "string" && r && r.length <= 60)) bad.push(`${want}: reasons ${JSON.stringify(e.reasons)}`);
   }
-  const sb = SEASON.pickEnding(mk({power:5, bond:15, resolve:5}, {A:3}));
-  if(!sb.reasons.includes(`Ally ${names.A}: Soulbound`) || !sb.reasons.includes("Bonds 15")) bad.push("soulbound reasons " + JSON.stringify(sb.reasons));
+  // Reasons explain which rule fired, in plain words built from the real values (QA, P-003 fix round 2).
+  const R = (stats, tiers) => SEASON.pickEnding(mk(stats, tiers)).reasons;
+  const sb = R({power:5, bond:15, resolve:5}, {A:3});
+  if(sb[0] !== `${names.A}: Soulbound, your closest bond` || sb[1] !== "Bonds 15: you let people in") bad.push("soulbound reasons " + JSON.stringify(sb));
+  const lb = R({power:15, bond:6, resolve:3}, {});
+  if(lb.join("|") !== "Power 15: you got strong fast|Bonds 6: you kept everyone at a distance") bad.push("lone_blaze reasons " + JSON.stringify(lb));
+  const qc = R({power:14, bond:9, resolve:16}, {});
+  if(!qc.length || !qc[0].startsWith("Resolve 16: ") || qc.some(r => /power|bond/i.test(r))) bad.push("quiet_calm reasons must be about Resolve only: " + JSON.stringify(qc));
+  const dw = R({power:9, bond:11, resolve:4}, {});
+  if(dw.join("|") !== "No single path stood out this season|Your strongest side: Bonds 11") bad.push("dawn reasons " + JSON.stringify(dw));
+  const rp = R({power:13, bond:3, resolve:3}, {R:2}), ml = R({power:3, bond:3, resolve:12}, {M:2});
+  if(!rp[0].startsWith(names.R + ": Confidant") || rp[1] !== "Power 13: you kept up with them") bad.push("rival_pact reasons " + JSON.stringify(rp));
+  if(!ml[0].startsWith(names.M + ": Confidant") || ml[1] !== "Resolve 12: you stayed steady") bad.push("mentor_legacy reasons " + JSON.stringify(ml));
+  // A long or HTML-looking name is cut at a word boundary (about 18 characters) with an ellipsis.
+  const ugly = Object.assign({}, who, {stats:{power:5, bond:15, resolve:5}, cast:[{name:"<img src=x onerror=window.__p=1>", role:"best friend", bond:10, tier:3, status:"alive"}]});
+  const long = Object.assign({}, who, {stats:{power:5, bond:15, resolve:5}, cast:[{name:"Princess Aurelia Moonwhisper", role:"best friend", bond:10, tier:3, status:"alive"}]});
+  const u0 = SEASON.pickEnding(ugly).reasons[0], l0 = SEASON.pickEnding(long).reasons[0];
+  if(!/^<img src=x\u2026: Soulbound/.test(u0)) bad.push("HTML-looking name not cut: " + u0);
+  if(!l0.startsWith("Princess Aurelia\u2026: Soulbound")) bad.push("long name not cut at a word: " + l0);
   // Random sweep against an independent copy of the rules: exactly the first matching rule is picked, and every ending shows up.
   let seed = 7; const rnd = n => { seed = (seed * 16807) % 2147483647; return seed % n; };
   const seen = new Set();
@@ -233,6 +249,40 @@ else try {
   ok("R15c season finale/opener scenes build", !bad.length, bad.slice(0,6).join("; ") || `${n} finales + ${worlds.length * 10} openers built; ${regular} regular scenes all within 10 beats`);
 } catch(e){ ok("R15c season finale/opener scenes build", false, e.message); }
 
+/* R15d (P-003 fix round 2): a season finale never introduces someone who is already in the cast. QA saw
+   "Daichi: giant upperclassman with a gentle heart." for a known ally: the finale used the engine's own ally (castFor)
+   while the ending was decided on the series' real one (bondCast). The logic now passes s.roleCast to the engine. */
+if(!HAS_SEASON_DATA) skip("R15d finale intro lines only for new faces", "SKIPPED: no SEASON_ENDINGS in this build");
+else try {
+  const worlds = [...js.matchAll(/\{id:"([a-z]+)", name:"[^"]+", blurb:"[^"]*", desc:/g)].map(m=>m[1]), bad = [];
+  let n = 0;
+  const intros = sc => sc.beats.filter(b => b.speaker === "Narrator" && /^[^:]{1,40}: /.test(b.text) && sc.newCharacters.some(c => b.text.startsWith(c.name + ": ")));
+  for(const world of worlds) for(let v = 0; v < 4; v++){
+    const who = {series:"Intro Check " + v, hero:{name:"Tess", power:"wind magic"}, world}, names = ENG.roles(who);
+    const base = extra => Object.assign({}, who, {ep:6, sceneInEp:4, sceneNo:29 + v, stats:{power:5,bond:14,resolve:14}, scene:{location:"X", beats:[]}}, extra);
+    for(const id of ENDING_ORDER){
+      const se = {id, name:"N", tone:"T", reasons:[], season:1};
+      // 1) The engine's own trio is in the cast under another letter case: nobody is introduced again.
+      const cast = ["A","R","M"].map(k => ({name: names[k].toUpperCase(), role:"x"}));
+      const a = ENG.scene(base({cast, seasonEnding:se}), "I act", "bond"); n++;
+      const dupe = intros(a).filter(b => cast.some(c => b.text.toLowerCase().startsWith(c.name.toLowerCase() + ":")));
+      if(dupe.length) bad.push(`${world} ${id}: re-introduced ${dupe[0].text.slice(0, 40)}`);
+      // 2) The story's friend has another name (Claude mode, imported code): the finale stars them, and the engine's ally never appears.
+      const mio = [{name:"Mioka Testa", role:"best friend"}, {name:"Garrow Testa", role:"rival"}, {name:"Sensei Testa", role:"teacher"}];
+      const b2 = ENG.scene(base({cast:mio, roleCast:{A:mio[0], R:mio[1], M:mio[2]}, seasonEnding:se}), "I act", "bond"); n++;
+      const txt = JSON.stringify(b2.beats);
+      for(const k of ["A","R","M"]) if(txt.includes(names[k])) bad.push(`${world} ${id}: engine ${k} ${names[k]} appears instead of the cast's own`);
+      if(intros(b2).some(b => mio.some(c => b.text.startsWith(c.name + ":")))) bad.push(`${world} ${id}: introduced a cast member`);
+      if(b2.beats.length > 10) bad.push(`${world} ${id}: ${b2.beats.length} beats`);
+    }
+  }
+  // The hero is never introduced, even when they share a name with the engine's ally.
+  const who = {series:"Intro Check 0", hero:{name:"Tess", power:"wind"}, world:"academy"}, A = ENG.roles(who).A;
+  const twin = ENG.scene(Object.assign({}, who, {hero:{name:A, power:"wind"}, ep:6, sceneInEp:4, sceneNo:30, stats:{power:5,bond:5,resolve:5}, cast:[], scene:{beats:[]}, seasonEnding:{id:"soulbound", name:"N", tone:"T", reasons:[], season:1}}), "I act", "bond");
+  if(twin.newCharacters.some(c => c.name === A)) bad.push("the hero's own name was introduced as a new face");
+  ok("R15d finale intro lines only for new faces", !bad.length, bad.slice(0,5).join("; ") || `${n} finales across ${worlds.length} worlds: no known face re-introduced`);
+} catch(e){ ok("R15d finale intro lines only for new faces", false, e.message); }
+
 /* ---------- runtime checks ---------- */
 const MOCK = (delay) => `window.__calls=0;window.__prompts=[];window.claude={use:async n=>n==='sample'?Object.assign(async()=>({text:''}),{json:async(p,o)=>{window.__calls++;window.__prompts.push(p);await new Promise((r,j)=>{const t=setTimeout(r,${delay});o&&o.signal&&o.signal.addEventListener('abort',()=>{clearTimeout(t);j({code:'cancelled'})})});const fin=p.includes('FINAL scene');return {episodeTitle:p.includes('FIRST scene')?'Ep':'',location:'Rooftop',time:'dusk',mood:fin?'battle':'calm',beats:[{speaker:'Narrator',text:'Beat one.'},{speaker:'Rin',text:'Beat two!'}],choices:[{text:'A',tag:'power'},{text:'B',tag:'bond'},{text:'C',tag:'resolve'}],special:{text:'Big',tag:'power',min:3},newCharacters:[{name:'Rin',role:'Rival',color:'#ff0000'}],bondChanges:{Rin:2,rin:2,RIN:2},memory:'m',episodeEnd:fin,nextEpisodeTitle:fin?'Next':'',keyChoice:fin?'k':''}}}):null};`;
 
@@ -240,6 +290,12 @@ async function runtime(){
   let chromium;
   try { ({chromium} = require("playwright")); } catch(e){ ok("R00 playwright available", false, "install or use the preinstalled Playwright"); return; }
   const b = await chromium.launch();
+  /* Pages are served over http://127.0.0.1, like the real artifact (https), not file://. Headless Chromium sometimes gave a
+     file:// page EMPTY localStorage right after location.reload() (R13 flaked about half the time: "save Home Story,
+     backup null" was the seed being written again into wiped storage). Over http the same reloads keep their storage. */
+  const srv = require("http").createServer((q, r) => { r.writeHead(200, {"content-type":"text/html; charset=utf-8", "cache-control":"no-store"}); r.end(fs.readFileSync(FILE)); });
+  await new Promise(r => srv.listen(0, "127.0.0.1", r));
+  const URL = `http://127.0.0.1:${srv.address().port}/anime-arc.html`;
   const page = async (init, w=390, h=844) => { const p = await b.newPage({viewport:{width:w,height:h}}); p.errs = []; p.on("pageerror", e => p.errs.push(e.message)); p.on("dialog", d => { p.errs.push("DIALOG " + d.message()); d.dismiss(); }); if(init) await p.addInitScript(init); await p.goto(URL); return p; };
   const ready = async (p) => { for(let i=0;i<60;i++){ if(await p.locator(".titlecard").count()) await p.click(".titlecard").catch(()=>{}); if(await p.isVisible("#dlg") && (await p.textContent("#line")).length) return true; await p.waitForTimeout(100); } return false; };
   const pump = async (p, scenes) => {
@@ -419,7 +475,8 @@ async function runtime(){
       memory:["E1: The story began.", "E2: " + series + " moved on."],
       scene:{location:"Yard", mood:"calm", beats:[{speaker:"Narrator",text:"One."},{speaker:"Tess",text:"Two."}], choices:[{text:"Push",tag:"power"},{text:"Help",tag:"bond"},{text:"Look",tag:"resolve"}]},
       cast:[{name:"Mio", role:"classmate", color:"#ff8fb5", bond:2, tier:0}]}, extra || {});
-    const seed = obj => `if(!localStorage.getItem("__seeded")){ localStorage.setItem("__seeded","1"); localStorage[${JSON.stringify(SK)}] = JSON.stringify(Object.assign(${JSON.stringify(obj)}, {lastPlayed: Date.now()})); }`;
+    const seed = obj => `if(sessionStorage.getItem("__loaded") && !localStorage.getItem("__seeded")) window.__storageWiped = 1; try{ sessionStorage.setItem("__loaded","1"); }catch(e){}
+      if(!localStorage.getItem("__seeded")){ localStorage.setItem("__seeded","1"); localStorage[${JSON.stringify(SK)}] = JSON.stringify(Object.assign(${JSON.stringify(obj)}, {lastPlayed: Date.now()})); }`;
     const readKey = (p, k) => p.evaluate(k => { try{ return JSON.parse(localStorage.getItem(k) || "null"); }catch(e){ return "unreadable"; } }, k);
     const advanceTo = async (p, sel, max) => {
       for(let i = 0; i < (max || 80); i++){
@@ -496,6 +553,7 @@ async function runtime(){
       const stage = async (name, label, scope, want) => {
         if(!(await tripleClick(p, scope, label))) { bad.push(`${name}: no "${label}" button`); return false; }
         await afterReload(p);
+        if(await p.evaluate(() => window.__storageWiped).catch(() => 0)){ bad.push(`${name}: the browser emptied localStorage across the reload (harness fault, not the game)`); return false; }
         const sv = await readKey(p, SK), bk = await readKey(p, BK);
         const got = [sv && sv.series || null, bk && bk.series || null];
         if(got.join() !== want.join()){ bad.push(`${name}: save ${got[0]}, backup ${got[1]} (want ${want.join(", ")})`); return false; }
@@ -550,10 +608,12 @@ async function runtime(){
         await p.locator(".choice:not(.locked)").first().click(); await p.waitForTimeout(400);
         const st = await readKey(p, SK);
         if(!st.scene.seasonEnd || st.scene.endingId !== "soulbound" || !st.scene.episodeEnd) bad.push(`scene seasonEnd ${st.scene.seasonEnd}, endingId ${st.scene.endingId}`);
+        const intro = (st.scene.beats || []).filter(x => x.speaker === "Narrator" && x.text.toLowerCase().startsWith(names.A.toLowerCase() + ":"));
+        if(intro.length) bad.push("finale re-introduced " + names.A + ": " + intro[0].text);
         if(!(await advanceTo(p, ".endcard", 80))) bad.push("no season card");
         await p.waitForTimeout(200);
         const card = await p.evaluate(() => { const c = document.querySelector(".endcard"); return c ? {season: c.classList.contains("season"), big: (c.querySelector(".big")||{}).textContent, name: (c.querySelector(".ending-name")||{}).textContent, tone: (c.querySelector(".ending-tone")||{}).textContent, reasons: [...c.querySelectorAll(".ending-reasons li")].map(l => l.textContent), text: c.textContent} : null; });
-        if(!card || !card.season || card.big !== "Season 1 complete" || !card.name || !card.tone || !card.reasons.includes(`Ally ${names.A}: Soulbound`) || !card.reasons.some(r => /^Bonds 1[45]$/.test(r)) || !card.text.includes("Different choices can lead to a different ending next season."))
+        if(!card || !card.season || card.big !== "Season 1 complete" || !card.name || !card.tone || !card.reasons.includes(`${names.A}: Soulbound, your closest bond`) || !card.reasons.some(r => /^Bonds 1[45]: you let people in$/.test(r)) || !card.text.includes("Different choices can lead to a different ending next season."))
           bad.push("card " + JSON.stringify(card && {season:card.season, big:card.big, name:card.name, reasons:card.reasons}));
         const ends = await readKey(p, EK), meta = await readKey(p, "your-own-arc-meta-v1");
         if(!Array.isArray(ends) || ends.length !== 1 || ends[0].id !== "soulbound" || ends[0].series !== "Finale Test" || ends[0].season !== 1 || ends[0].world !== "academy") bad.push("endings key " + JSON.stringify(ends));
@@ -568,7 +628,8 @@ async function runtime(){
         const st2 = await readKey(p, SK);
         if(st2.ep !== 7 || st2.scene.seasonEnd) bad.push(`after: ep ${st2.ep}, seasonEnd ${st2.scene.seasonEnd}`);
         await p.click("#menuBtn"); await p.waitForTimeout(150);
-        const shelf = await p.evaluate(() => ({count: document.getElementById("endingCount").textContent, slots: document.querySelectorAll("#endingList .ending").length, found: [...document.querySelectorAll("#endingList .ending:not(.locked) b")].map(b => b.textContent), locked: [...document.querySelectorAll("#endingList .ending.locked b")].map(b => b.textContent)}));
+        const shelf = await p.evaluate(() => ({text: (document.querySelector("#endingList .ending:not(.locked) small")||{}).textContent, count: document.getElementById("endingCount").textContent, slots: document.querySelectorAll("#endingList .ending").length, found: [...document.querySelectorAll("#endingList .ending:not(.locked) b")].map(b => b.textContent), locked: [...document.querySelectorAll("#endingList .ending.locked b")].map(b => b.textContent)}));
+        if(!/^\S.* \u00b7 Found in \u201cFinale Test\u201d, Season 1$/.test(shelf.text || "")) bad.push("shelf text " + JSON.stringify(shelf.text));
         if(shelf.count !== "1 of 6 endings found" || shelf.slots !== 6 || shelf.found.length !== 1 || !shelf.locked.every(t => t === "???")) bad.push("shelf " + JSON.stringify(shelf));
         ok("R16a built-in season finale -> soulbound, season card, endings key, SEASON 2 title", !bad.length && !p.errs.length, bad.slice(0,5).join("; ") + (p.errs.length ? " errors " + p.errs.join(" | ") : "") || `card "${card.name}" with ${card.reasons.join(" / ")}; title "${num}"; shelf ${shelf.count}`);
         await p.close(); }
@@ -581,7 +642,7 @@ async function runtime(){
         await p.locator(".choice:not(.locked)").first().click(); await p.waitForTimeout(500);
         const st = await readKey(p, SK), prs = await p.evaluate(() => window.__prompts);
         const fp = prs.find(x => x.includes("SEASON FINALE")) || "";
-        if(!fp.includes("Soulbound") || !fp.includes(`Ally ${names.A}: Soulbound`)) bad.push("finale prompt missing the ending or reasons");
+        if(!fp.includes("Soulbound") || !fp.includes(`${names.A}: Soulbound, your closest bond`)) bad.push("finale prompt missing the ending or reasons");
         if(!st.scene.seasonEnd || st.scene.endingId !== "soulbound" || st.scene.endingReasons.some(r => r.includes("forged"))) bad.push(`scene ${st.scene.endingId} ${JSON.stringify(st.scene.endingReasons)}`);
         await advanceTo(p, ".endcard", 80);
         const nm = await p.locator(".endcard .ending-name").textContent().catch(()=>"");
@@ -603,9 +664,53 @@ async function runtime(){
         const big = await p.locator(".endcard .big").textContent().catch(()=>""), nm = await p.locator(".endcard .ending-name").count(), pw = await p.evaluate(() => window.__pwned);
         ok("R16c forged season mark in a save is ignored", /^Episode 6 complete$/.test(big) && !nm && !pw && !p.errs.length, `card "${big}", ending-name ${nm}, pwned ${pw}${p.errs.length ? ", errors " + p.errs.join(" | ") : ""}`);
         await p.close(); }
+      // A valid ending id on an episode end that is NOT a season finale episode (ep 3): no season card, no badge.
+      { const p = await page(seed(story("Forged Season", {ep:3, sceneInEp:5, scene:{location:"Y", beats:[{speaker:"Narrator",text:"One."}], choices:[{text:"Go",tag:"power"}], episodeEnd:true, nextEpisodeTitle:"Next", seasonEnd:true, endingId:"soulbound", endingReasons:["Forged"]}})));
+        await p.click("#continueBtn"); await p.waitForTimeout(400);
+        await advanceTo(p, ".endcard", 30);
+        const big = await p.locator(".endcard .big").textContent().catch(()=>""), nm = await p.locator(".endcard .ending-name").count();
+        const meta = await readKey(p, "your-own-arc-meta-v1"), st = await readKey(p, SK);
+        const badge = !!(meta && meta.badges && meta.badges.includes("season"));
+        ok("R16d forged season end outside a finale episode: no card, no badge", /^Episode 3 complete$/.test(big) && !nm && !badge && !(st && st.scene && st.scene.seasonEnd) && !p.errs.length,
+          `card "${big}", ending-name ${nm}, badge ${badge}, saved seasonEnd ${st && st.scene && st.scene.seasonEnd}${p.errs.length ? ", errors " + p.errs.join(" | ") : ""}`);
+        await p.close(); }
+      // R16e: the story's friend has another name than the engine's ally (QA's duplicate "Daichi: ..." intro). The finale must star
+      // that friend, and the engine's ally must not walk in as a stranger.
+      { const p = await page(seed(Object.assign(fin("builtin"), {cast:[{name:"Mioka", role:"best friend since forever", color:"#ff8fb5", bond:10, tier:3}]})));
+        await p.click("#continueBtn"); await ready(p);
+        await advanceTo(p, ".choice:not(.locked)");
+        await p.locator(".choice:not(.locked)").first().click(); await p.waitForTimeout(400);
+        const st = await readKey(p, SK), txt = JSON.stringify(st && st.scene && st.scene.beats || []);
+        const okE = st && st.scene.endingId === "soulbound" && txt.includes('"speaker":"Mioka"') && !txt.includes(names.A) && !st.cast.some(c => c.name === names.A);
+        ok("R16e finale stars the story's own ally, no stranger intro", okE && !p.errs.length, `ending ${st && st.scene.endingId}, Mioka speaks ${txt.includes('"speaker":"Mioka"')}, engine ally ${names.A} present ${txt.includes(names.A)}${p.errs.length ? ", errors " + p.errs.join(" | ") : ""}`);
+        await p.close(); }
+      // R17 (L25): the tall season card's header must clear the fixed HUD at phone widths, with a long series title.
+      { const long = "The Extraordinarily Long Chronicle of the Girl Who Rewound";
+        const bad = [];
+        for(const w of [320, 360, 375]){
+          const p = await page(seed(Object.assign(fin("builtin"), {series: long})), w, 640);
+          await p.click("#continueBtn"); await ready(p);
+          await advanceTo(p, ".choice:not(.locked)");
+          await p.locator(".choice:not(.locked)").first().click(); await p.waitForTimeout(400);
+          if(!(await advanceTo(p, ".endcard.season", 80))){ bad.push(`${w}px: no season card`); await p.close(); continue; }
+          // L15: wait for the card's entrance animations to finish (a real state), not a fixed sleep. Looping glows are ignored.
+          await p.waitForFunction(() => document.querySelector(".endcard").getAnimations({subtree:true}).every(a => a.playState !== "running" || (a.effect && a.effect.getTiming().iterations === Infinity)), null, {timeout:5000}).catch(()=>{});
+          // The header is the series line (.sub) plus "Season N complete" (.big). QA asked for .big; .sub sits above it, so both are measured.
+          const m = await p.evaluate(() => {
+            const card = document.querySelector(".endcard"); card.scrollTop = 0;
+            const r = sel => { const e = card.querySelector(sel); return e ? Math.round(e.getBoundingClientRect().top) : 9999; };
+            const hud = document.getElementById("hud"), hb = hud && hud.offsetParent ? Math.round(hud.getBoundingClientRect().bottom) : 0;
+            return {big: r(".big"), sub: r(".sub"), hud: hb};
+          });
+          if(m.big < m.hud) bad.push(`${w}px: "Season 1 complete" top ${m.big} is under the HUD (bottom ${m.hud})`);
+          if(m.sub < m.hud) bad.push(`${w}px: series line top ${m.sub} is under the HUD (bottom ${m.hud})`);
+          await p.close();
+        }
+        ok("R17 season card header clears the HUD (320/360/375)", !bad.length, bad.join("; ") || "3 widths clear");
+      }
     }
   } catch(e){ ok("R99 runtime harness", false, e.message); }
-  await b.close();
+  await b.close(); srv.close();
 }
 
 (async () => {

@@ -129,3 +129,9 @@ Format: **ID. Title** · what happened · root cause · rule · how it's checked
 - Root cause: new content was prepended to an existing scene without counting the total, and intro lines ("Name: role.") are added at build time, so the template length alone hides the real count.
 - Rule: the engine builds every scene through `fitBeats()`, which counts intro lines and trims to 10 in a fixed order (twist, middle of the event/chain part, ep-1 lead-in, reaction line). Openers and the last line of the event/chain part are never trimmed. Any new beat source must be tagged so `fitBeats()` can trim it.
 - Check: R15c (season openers at eps 7, 13, 19 and a sweep of every regular scene type across worlds and seeds stay within 10 beats).
+
+**L25. The season card's header hid under the HUD on phones**
+- What (P-003 QA, fix round 2): the tall season card put its header (the series line and "Season N complete") under the fixed HUD at 320–375 px wide.
+- Root cause: the card is centred with `safe center` and has no top offset for the fixed HUD, so when it is taller than the phone its top starts under the HUD.
+- Rule: any full-screen card taller than a phone needs a top offset that clears the HUD, and width sweeps must include every new card.
+- Check: R17 (reaches the season card at 320, 360 and 375 px with a long series title, scrolls it to the top, and measures `.sub` and `.big` against `#hud`'s bottom).
