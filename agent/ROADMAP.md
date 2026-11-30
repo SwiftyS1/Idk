@@ -18,11 +18,12 @@ The agent's to-do list. Pick from the top of **Next up** unless the owner asked 
 - Accessibility: larger text option, high-contrast mode.
 
 ## Proposed
-- P-001 Bond moments (character-specific scenes at bond 3/6/9).
+(none pending)
 
 ## Small fixes found along the way
 - At 320 px wide the location label overlaps the series title (artist).
 - Check the bond banner position on landscape phones (artist).
 
 ## Done (approved by the owner)
+- P-001 Bond moments: backstory interludes at bond 3/6/9 for the ally, rival and mentor (approved 2026-11-30).
 - Story engine, 12 worlds, story chains, anime line-art characters and character customization, music and sound effects (all built in the original session).

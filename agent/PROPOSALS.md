@@ -19,7 +19,7 @@ Template for each entry (newest first):
 
 ---
 
-## P-001 · Bond moments · PENDING
+## P-001 · Bond moments · APPROVED (2026-11-30, by the owner)
 - Date: 2026-11-29
 - Branch: `proposal/p-001-bond-moments`
 - Builds on: approved version
