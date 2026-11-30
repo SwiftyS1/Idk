@@ -166,3 +166,9 @@ Format: **ID. Title** · what happened · root cause · rule · how it's checked
 - What (P-006 QA): the badge toast replaced the "Your choice mattered" toast about 0.5 s after it appeared, so the feature's only feedback was lost.
 - Rule: toasts queue. A new toast never removes one that is still inside its minimum reading time.
 - Check: R20f.
+
+**L31. A hook added for another role, never consumed**
+- What (P-007 QA): the engineer added a `.first` class for the first clash ever, so a new player would get a stronger hint, but no CSS used it. The first clash looked exactly like every later one.
+- Root cause: the work was split across roles, and nobody checked that the receiving role actually used the hook.
+- Rule: when a role adds a class, data attribute or event for another role, the Lead lists it at merge time and confirms it is consumed. A check compares computed styles or behaviour with and without the hook.
+- Check: R21e.
