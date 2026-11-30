@@ -147,7 +147,6 @@ button{cursor:pointer}
 
 
 [hidden]{display:none!important}
-.lettercard{position:absolute;inset:0;z-index:12;display:grid;place-items:center;overflow-y:auto;padding:16px;background:rgba(10,7,26,.9)} /* engineer placeholder for P-004; the artist owns the letter card's look */
 #flash{position:absolute;inset:0;pointer-events:none;z-index:7;opacity:0}
 #portrait.enter{animation:enter .28s cubic-bezier(.2,1.3,.4,1)}
 @keyframes enter{from{opacity:0;transform:translateX(-50%) translateY(14px) scale(.96)}}
@@ -898,7 +897,7 @@ function letterAvailable(){
   const w = writeLetter(state, who.role, who.tier, todayKey());
   return w ? {who, w} : null;
 }
-let letterShown = null, letterReplied = false;
+let letterShown = null, letterReplied = false, letterNewKeep = "";
 function updateLetterUI(){
   const avail = state ? letterAvailable() : null, read = letterToday();
   $("menuBtn").classList.toggle("hasletter", !!avail);
@@ -910,7 +909,8 @@ function updateLetterUI(){
   keeps.forEach(k => {
     const li = document.createElement("li"); li.title = TIER_NAMES[k.tier] || "";
     const ic = document.createElement("span"); ic.className = "kic"; ic.textContent = KEEP_IC[k.tier] || "✿";
-    li.append(ic, document.createTextNode(" " + k.text)); ul.append(li);
+    const tx = document.createElement("span"); tx.textContent = k.text;
+    li.append(ic, tx); ul.append(li);
   });
   $("keepWrap").hidden = !keeps.length;
   $("letterWrap").hidden = btn.hidden && !keeps.length;
@@ -942,19 +942,20 @@ function openLetter(){
   const rw = $("letterReplies"); rw.replaceChildren();
   (w && Array.isArray(w.replies) ? w.replies : []).slice(0, 3).forEach(t => {
     const b = document.createElement("button"); b.type = "button"; b.className = "lreply"; b.textContent = t;
-    b.onclick = e => { e.stopPropagation(); sendLetterReply(t); };
+    b.setAttribute("aria-pressed", "false");
+    b.onclick = e => { e.stopPropagation(); sendLetterReply(t, b); };
     rw.append(b);
   });
   rw.hidden = !!L.reply || !rw.children.length;
   $("letterSent").hidden = !L.reply;
   card.hidden = false;
-  sfx.play("bond");
+  sfx.play("letter");
   (rw.hidden ? $("letterClose") : rw.querySelector("button")).focus();
   updateLetterUI();
-  if(newKeep) toast(`Keepsake: ${newKeep}`);
+  letterNewKeep = newKeep;
 }
 /* One reply per letter. letterReplied is set before anything else, so a double or triple tap writes one memory line (L22). */
-function sendLetterReply(text){
+function sendLetterReply(text, btn){
   const L = letterShown;
   if(letterReplied || !L || L.reply || !state || swapping || $("letterCard").hidden) return;
   letterReplied = true;
@@ -962,8 +963,10 @@ function sendLetterReply(text){
   L.reply = reply;
   state.memory.push(clean(`✉ ${state.hero.name} wrote back to ${L.from}: “${reply}”`, 300));
   if(state.memory.length > 120) state.memory.splice(0, state.memory.length - 120);
-  $("letterReplies").querySelectorAll("button").forEach(b => { b.disabled = true; });
-  $("letterReplies").hidden = true;
+  // The picked reply stays visible and marked; the others are disabled.
+  $("letterReplies").querySelectorAll("button").forEach(b => { b.disabled = b !== btn; });
+  if(btn){ btn.classList.add("picked"); btn.setAttribute("aria-pressed", "true"); }
+  else $("letterReplies").hidden = true;
   $("letterSent").hidden = false;
   save();
   $("letterClose").focus();
@@ -972,6 +975,8 @@ function closeLetter(){
   if($("letterCard").hidden) return;
   $("letterCard").hidden = true; letterShown = null;
   updateLetterUI();
+  // The card (z-index 14) covers the toast (12), so a new keepsake is announced once the card is closed.
+  if(letterNewKeep){ toast(`Keepsake: ${letterNewKeep}`); letterNewKeep = ""; }
   if(!$("panel").hidden && !$("letterBtn").hidden) $("letterBtn").focus();
   else if(!$("panel").hidden) $("closePanel").focus();
   else $("dlg").focus({preventScroll:true});

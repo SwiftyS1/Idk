@@ -822,6 +822,8 @@ async function runtime(){
         await p.evaluate(() => { const b = [...document.querySelectorAll("#letterCard .lreply")]; b[0].click(); b[0].click(); b[0].click(); b[1] && b[1].click(); });
         await p.waitForTimeout(100);
         const sent = await p.isVisible("#letterCard .lsent");
+        const marks = await p.evaluate(() => [...document.querySelectorAll("#letterCard .lreply")].map(b => (b.classList.contains("picked") && b.getAttribute("aria-pressed") === "true" ? "P" : "") + (b.disabled ? "D" : "")).join(","));
+        if(marks !== "P,D,D") bad.push(`reply buttons after a reply: ${marks} (want picked, disabled, disabled)`);
         await p.click("#letterClose"); await p.waitForTimeout(100);
         const st2 = await readKey(p, SK), t = await today(p);
         const memLines = st2.memory.filter(m => m.startsWith("✉")).length;
@@ -899,6 +901,33 @@ async function runtime(){
         if(counts) bad.push("a day count reached the save: " + counts[0]);
         ok("R18d one letter per day, no backlog, keepsake once per tier", !bad.length && !p.errs.length, (bad.slice(0,5).join("; ") + (p.errs.length ? " errors " + p.errs.join(" | ") : "")) || log.join("; "));
         await p.close(); }
+
+      // R18f (L25, artist's request): at phone widths with a long series title, the letter's paper starts below the HUD and
+      // Close is on screen. The keepsake toast waits until the card is closed (the card's z-index 14 covers toasts).
+      { const long = "The Extraordinarily Long Chronicle of the Girl Who Rewound", bad = [];
+        for(const w of [320, 360, 375]){
+          const p = await page(stub + shift + seed(lsave({series: long})), w, 640);
+          await resume(p);
+          if(!(await openFromMenu(p))){ bad.push(`${w}px: card did not open`); await p.close(); continue; }
+          await p.waitForFunction(() => document.getElementById("letterCard").getAnimations({subtree:true}).every(a => a.playState !== "running" || (a.effect && a.effect.getTiming().iterations === Infinity)), null, {timeout:5000}).catch(()=>{});
+          const m = await p.evaluate(() => {
+            const card = document.getElementById("letterCard"); card.scrollTop = 0;
+            const hud = document.getElementById("hud"), hb = hud && hud.offsetParent ? Math.round(hud.getBoundingClientRect().bottom) : 0;
+            const paper = card.querySelector(".paper").getBoundingClientRect(), c = document.getElementById("letterClose").getBoundingClientRect();
+            return {paper: Math.round(paper.top), hud: hb, cTop: Math.round(c.top), cBot: Math.round(c.bottom), cL: Math.round(c.left), cR: Math.round(c.right), vh: innerHeight, vw: innerWidth, sw: document.documentElement.scrollWidth};
+          });
+          if(m.paper < m.hud) bad.push(`${w}px: paper top ${m.paper} is under the HUD (bottom ${m.hud})`);
+          if(m.cTop < 0 || m.cBot > m.vh || m.cL < 0 || m.cR > m.vw) bad.push(`${w}px: Close off screen ${JSON.stringify(m)}`);
+          if(m.sw > w) bad.push(`${w}px: sideways scroll ${m.sw}`);
+          const toastOpen = await p.locator(".toast").count();
+          await p.click("#letterClose"); await p.waitForTimeout(100);
+          const toastAfter = await p.locator(".toast").textContent().catch(() => "");
+          if(toastOpen || !/^Keepsake: /.test(toastAfter)) bad.push(`${w}px: keepsake toast open ${toastOpen}, after "${toastAfter}"`);
+          if(p.errs.length) bad.push(`${w}px errors ` + p.errs.join(" | "));
+          await p.close();
+        }
+        ok("R18f letter card clears the HUD, Close on screen (320/360/375)", !bad.length, bad.slice(0,5).join("; ") || "3 widths clear; keepsake toast after close");
+      }
 
       // R18e: the card is a blocking modal. Escape closes it and returns focus to #letterBtn; Enter/Space and taps behind it
       // never advance the story; Escape again closes the Menu and focus goes back to #dlg (L10).
