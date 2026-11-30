@@ -329,6 +329,47 @@ button{cursor:pointer}
 .linkbtn{display:inline-flex;align-items:center;justify-self:start;min-height:44px;margin:0;padding:8px 0;background:none;border:0;color:var(--cyan);font-family:var(--f-ui);font-weight:700;font-size:15px;text-decoration:underline;text-decoration-color:rgba(110,231,255,.45);text-underline-offset:4px;text-decoration-thickness:1px}
 .linkbtn:hover{text-decoration-color:var(--cyan)}
 .setup .row+.linkbtn,.setup .row+.savecode{margin-top:10px}
+/* Daily letter (P-004): Menu section, a calm envelope mark on the Menu button, and the letter modal.
+   The mark is an absolutely placed ::after, so it never changes the HUD grid size (L23). No pulse, no number. */
+#menuBtn{position:relative}
+#menuBtn.hasletter::after{content:"";position:absolute;top:-6px;right:-7px;width:17px;height:13px;pointer-events:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.55));background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 17 13'%3E%3Crect x='.75' y='.75' width='15.5' height='11.5' rx='2.2' fill='%23fff3d6' stroke='%231a1230' stroke-width='1.5'/%3E%3Cpath d='M2 2.6l6.5 4.9L15 2.6' fill='none' stroke='%23c2365f' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}
+#letterWrap{display:grid;gap:10px;margin:0 0 16px;min-width:0}
+#letterWrap>*{margin:0;min-width:0}
+#letterBtn{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;text-align:left;padding:12px 16px;border-radius:14px;border:1px solid rgba(255,209,102,.5);background:linear-gradient(135deg,rgba(255,233,168,.17),rgba(255,143,181,.1));color:#fff3d6;font-family:var(--f-ui);font-weight:700;font-size:16px;line-height:1.3;overflow-wrap:anywhere;box-shadow:0 4px 16px rgba(0,0,0,.25);transition:border-color .15s,transform .12s,background-color .15s}
+#letterBtn:hover{border-color:var(--gold);background-color:rgba(255,209,102,.08)}
+#letterBtn:active{transform:scale(.98)}
+#letterWrap .lbl,#letterWrap h4,#letterWrap .keeplbl{font-family:var(--f-ui);font-weight:700;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:4px 0 0}
+#keepList{list-style:none;margin:0;padding:0;display:grid;gap:6px;min-width:0}
+#keepList li{display:flex;align-items:flex-start;gap:10px;min-width:0;padding:8px 12px 8px 8px;border-radius:12px;background:rgba(255,243,214,.05);border:1px solid rgba(255,209,102,.18);font-size:14px;line-height:1.45;color:#ece5ff;overflow-wrap:anywhere}
+#keepList li>span:first-child{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;font-size:14px;line-height:1;background:radial-gradient(circle at 35% 30%,#fff3c4,#ffd98a 60%,#d9a24a);color:#3a1a00;box-shadow:0 0 0 1px rgba(255,243,196,.4)}
+#keepList li>span:last-child{min-width:0;padding-top:3px}
+/* Letter modal: blocks input on purpose (the L20 exception), so z-index 14: above the Menu panel (11), toast (12) and look editor (13).
+   The paper is centred with auto margins inside a scrolling grid: if it is taller than the phone it starts below the HUD (L25) and scrolls,
+   and Close is sticky so it is always reachable. */
+.lettercard{--lettertop:76px;position:absolute;inset:0;z-index:14;display:grid;justify-items:center;overflow-y:auto;overscroll-behavior:contain;padding:var(--lettertop) max(16px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));background:radial-gradient(ellipse 80% 60% at 50% 40%,rgba(70,30,62,.55),rgba(8,6,20,.94) 75%),rgba(8,6,20,.6);backdrop-filter:blur(4px);animation:letterfade .3s ease-out both}
+.lettercard .paper{position:relative;width:min(460px,100%);min-width:0;margin-block:auto;padding:38px 24px 20px;color:#3b2b45;font-family:var(--f-body);font-size:17px;line-height:1.75;overflow-wrap:anywhere;border-radius:4px 4px 10px 10px;background:radial-gradient(ellipse 60% 40% at 85% 12%,rgba(255,214,170,.35),transparent 70%),radial-gradient(ellipse 70% 50% at 10% 95%,rgba(232,196,160,.28),transparent 70%),linear-gradient(90deg,transparent 0 17px,rgba(230,120,150,.28) 17px 18px,transparent 18px),#fbf3e2;box-shadow:0 22px 60px rgba(0,0,0,.55),0 2px 0 #e9dcc2,0 0 0 1px rgba(120,90,60,.18) inset;animation:letterin .5s cubic-bezier(.2,1.1,.4,1) both}
+/* Wax seal on the top edge (pure decoration). */
+.lettercard .paper::before{content:"";position:absolute;top:-22px;left:50%;width:48px;height:48px;margin-left:-24px;pointer-events:none;filter:drop-shadow(0 3px 3px rgba(60,10,30,.4));background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cdefs%3E%3CradialGradient id='w' cx='.38' cy='.32' r='.7'%3E%3Cstop offset='0' stop-color='%23e0557f'/%3E%3Cstop offset='.6' stop-color='%23b52c56'/%3E%3Cstop offset='1' stop-color='%23861a3c'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cg fill='url(%23w)'%3E%3Ccircle cx='24' cy='24' r='19'/%3E%3Ccircle cx='8.5' cy='29' r='5.5'/%3E%3Ccircle cx='39.5' cy='16' r='5'/%3E%3Ccircle cx='31' cy='40.5' r='5'/%3E%3Ccircle cx='14' cy='10' r='4'/%3E%3C/g%3E%3Ccircle cx='24' cy='24' r='13' fill='none' stroke='%23f39ab6' stroke-opacity='.55' stroke-width='1.4'/%3E%3Cpath d='M24 31s-7.5-4.6-7.5-9.4a3.9 3.9 0 0 1 7.5-1.7a3.9 3.9 0 0 1 7.5 1.7c0 4.8-7.5 9.4-7.5 9.4z' fill='%23ffc9d8' fill-opacity='.9'/%3E%3C/svg%3E") center/contain no-repeat}
+.lettercard .lfrom{font-family:var(--f-ui);font-weight:700;font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:#a23a63;text-align:center;line-height:1.4;margin:0 0 12px;padding-bottom:10px;border-bottom:1px dashed rgba(162,58,99,.35)}
+/* Ruled lines sit under each text line: the lines are drawn in the body's own em, so they track the 1.75 line height. */
+.lettercard .lbody{padding-left:6px;background:repeating-linear-gradient(180deg,transparent 0 calc(1.75em - 5px),rgba(110,140,190,.3) calc(1.75em - 5px) calc(1.75em - 4px),transparent calc(1.75em - 4px) 1.75em)}
+.lettercard .lbody p{margin:0;text-indent:1em}
+.lettercard .lsign{text-align:right;margin:6px 0 0;font-family:var(--f-ui);font-weight:700;font-size:18px;color:#a23a63;line-height:1.6;transform:rotate(-2deg);transform-origin:right center}
+.lettercard .lreplies{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px;padding-top:14px;border-top:1px dashed rgba(59,43,69,.25)}
+.lettercard .lreply{flex:1 1 auto;max-width:100%;min-height:44px;padding:9px 16px;border-radius:999px;border:1.5px solid #dba3b8;background:#fffaf2;color:#6b2446;font-family:var(--f-ui);font-weight:700;font-size:15px;line-height:1.3;text-align:center;overflow-wrap:anywhere;box-shadow:0 2px 0 rgba(162,58,99,.15);transition:background-color .15s,border-color .15s,transform .12s}
+.lettercard .lreply:hover:not(:disabled){background:#ffe8f0;border-color:#c2365f}
+.lettercard .lreply:active:not(:disabled){transform:translateY(1px);box-shadow:none}
+.lettercard .lreply:focus-visible{outline:2px solid #a23a63;outline-offset:2px}
+.lettercard .lreply:disabled{cursor:default;opacity:.5;border-style:dashed;box-shadow:none;background:#f4ecdc}
+.lettercard .lreply.picked,.lettercard .lreply[aria-pressed="true"]{opacity:1;border-style:solid;border-color:#a23a63;background:#a23a63;color:#fff6f9}
+.lettercard .lsent{margin:12px 0 0;font-family:var(--f-ui);font-weight:700;font-size:15px;line-height:1.45;color:#2f6b4c;text-align:center}
+.lettercard #letterClose{position:sticky;bottom:0;display:block;margin:18px auto 0;min-height:44px;min-width:140px;padding:10px 28px;border:0;border-radius:999px;background:#3b2b45;color:#fbf3e2;font-family:var(--f-ui);font-weight:700;font-size:15px;box-shadow:0 6px 18px rgba(59,43,69,.35),0 0 0 4px #fbf3e2}
+.lettercard #letterClose:hover{background:#55405f}
+.lettercard #letterClose:focus-visible{outline:2px solid #a23a63;outline-offset:4px}
+@keyframes letterfade{from{opacity:0}}
+@keyframes letterin{from{opacity:0;transform:translateY(22px) rotate(-1.2deg) scale(.97)}}
+@media (max-width:560px){.lettercard{--lettertop:100px}.lettercard .paper{padding:36px 18px 18px;font-size:16.5px}}
+@media (max-width:389.98px){.lettercard{--lettertop:134px;padding-inline:12px}.lettercard .paper{padding-inline:14px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 
@@ -2298,6 +2339,12 @@ const sfx = {
         synth(d, 174.6, t, 1.0, "sine", .42, {attack:.04});
         [349.2,440,523.3,659.3,784].forEach((f,i)=>synth(d, f, t+i*.085, 1.05-i*.085, "sine", .36, {attack:.015}));
         synth(d, 1318.5, t+.42, .5, "triangle", .16, {attack:.01});
+      }
+      else if(kind==="letter"){
+        // A quiet paper slide and a soft two-note chime with a little echo. Ends by about 0.9 s.
+        noiseHit(d, t, .16, .22, "bandpass", 3200, 1400);
+        synth(d, 1046.5, t+.09, .55, "sine", .2, {attack:.012, send:.25});
+        synth(d, 1568, t+.21, .65, "sine", .14, {attack:.012, send:.25});
       }
     }catch(e){}
   }
