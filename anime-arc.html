@@ -2569,6 +2569,38 @@ const Engine = (() => {
     ]
   };
 
+  /* ---------- P-008 credits: song titles and closing taglines (titles only, no lyrics) ---------- */
+  const OP_TITLES = [
+    "Burn Through the Static", "Run Toward the Horizon", "Spark in My Hands", "Kick the Sky Open",
+    "Our Loudest Tomorrow", "Rise Past the Noise", "Chasing the First Light", "Heartbeat Overdrive",
+    "Break the Quiet Wide", "Wild Colors Ahead", "Never Slow Down Now", "Starlit Sprint",
+    "Fire in the Footsteps", "Take the Leap", "Brand New Gravity", "Shout Across the Skyline",
+    "Bright Side of Danger", "Lightning Under My Skin", "Go Beyond the Line", "Hero Hour Begins",
+    "Louder Than the Dark", "Open the Next Gate", "Dash Into the Dawn", "Courage Turns Up"
+  ];
+  const ED_TITLES = [
+    "Paper Lanterns Home", "Slow Light Over Rooftops", "Quiet Road Back", "Soft Rain Goodnight",
+    "Where the Evening Waits", "Small Stars, Big Sky", "Warm Tea and Tomorrow", "Folded Wings at Dusk",
+    "The Long Way Home", "Moonlit Footprints", "Until the Next Chapter", "Lullaby for the Brave",
+    "Gentle Tide of Memory", "Window Seat Daydream", "Lantern by the River", "Held in the Afterglow",
+    "Sleepy Constellations", "Letters on the Breeze", "Ribbon of Twilight", "Still Here With You",
+    "Cloudlight Lullaby", "Songs for Sunday Dusk", "The Last Warm Light", "Rest Easy, Dreamer"
+  ];
+  const ED_TAGLINES = [
+    "See you next season, with {H} and friends.",
+    "The next chapter of the story is waiting for {H}.",
+    "Thanks for watching. Next time, we follow {H} again.",
+    "Brighter days are waiting for {H}.",
+    "Stay tuned for what comes next for {H}.",
+    "More adventures are coming for {H}.",
+    "The journey continues for {H}.",
+    "A new season is rising, and we will be there with {H}.",
+    "Every ending leads {H} to a new beginning.",
+    "Next time, the story grows bigger around {H}.",
+    "Keep your spark alive until we meet {H} again.",
+    "Another season is on its way, and {H} is ready."
+  ];
+
   function rng(seed){ let a = seed >>> 0 || 1; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   const pickR = (r, a) => a[Math.floor(r() * a.length)];
   function seriesSeed(s){ return hash(s.series + "|" + s.hero.name + "|" + s.world); }
