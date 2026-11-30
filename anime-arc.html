@@ -570,6 +570,7 @@ button{cursor:pointer}
     <label class="toggle" style="margin-top:12px"><input type="checkbox" id="prefetchToggle"> <span><b>Instant choices.</b> Writes each choice's next scene while you read, so picks feel instant. Uses up to 3 times more of your Claude usage.</span></label>
     <p class="usage" id="usageLine"></p>
     <label class="toggle" style="margin-top:12px"><input type="checkbox" id="clashToggle"> <span><b>Battle clashes: <span id="clashState">on</span>.</b> A quick timing game in one battle scene per episode. Off goes straight to the choices.</span></label>
+    <label class="toggle" style="margin-top:12px"><input type="checkbox" id="creditsToggle"> <span><b>Opening &amp; ending credits: <span id="creditsState">on</span>.</b> A short opening before each season and an ending roll after each finale. Tap to skip them.</span></label>
     <h3>Sound</h3>
     <div class="audio">
       <label class="toggle"><input type="checkbox" id="musicToggle"> <span><b>Background music.</b> An original score that changes with each scene's mood.</span></label>
@@ -602,6 +603,15 @@ button{cursor:pointer}
       <div class="clash-pips"><span class="pip"></span><span class="pip"></span><span class="pip"></span></div>
       <div class="clash-result" hidden><b class="grade"></b></div>
       <button type="button" id="clashSkip" class="clash-skip">Skip</button>
+    </div>
+  </div>
+  <div id="credits" class="credits" role="dialog" aria-label="Credits" hidden>
+    <div class="cr-in">
+      <div class="cr-song"><small class="cr-kind"></small><b class="cr-title"></b></div>
+      <div class="cr-series"></div>
+      <ul class="cr-roll"></ul>
+      <div class="cr-tag"></div>
+      <button type="button" id="creditsSkip" class="cr-skip">Skip ▸</button>
     </div>
   </div>
 </div>
@@ -891,6 +901,7 @@ function sanitizeSave(s){
     epChain: sanitizeEpChain(s.epChain),
     echoes: sanitizeEchoes(s.echoes),
     clashEp: clampN(s.clashEp,0,999,0),
+    credits: sanitizeCredits(s.credits, clampN(s.ep,1,999,1)),
   };
 }
 /* P-006: lasting choices. Each entry: a real chain title, a whitelisted tag, the episode it was chosen in, a plain-text
@@ -935,6 +946,61 @@ function clashHit(pos, zl, zw){ return pos >= zl && pos <= zl + zw; }
    the save alone: clashEp is the episode that already had one, so a reload, retry or prefetch never adds a second. */
 function clashDueFor(clashEp, ep, sc){ return !!sc && sc.mood === "battle" && !sc.interlude && clampN(clashEp, 0, 999, 0) !== ep; }
 /* ---------- end battle clash rules */
+
+/* ---------- credits rules (P-008). Pure functions: R22a evaluates this block in node. ---------- */
+const CREDITS_DUR = {op:7, ed:12}, CREDITS_CAST_MAX = 6, CREDITS_ROLES = ["A","R","M"];
+const CREDITS_FALLBACK = {op:"Brave New Arc", ed:"Until the Next Season", tag:"{H}'s story continues next season."};
+/* Saved flags: op / ed = the last season whose opening / ending has played (or was skipped or switched off). Old saves have
+   none: op starts at the current season (no OP suddenly mid-story) and ed one below it (a finale save still gets its ED). */
+function sanitizeCredits(c, ep){
+  const season = seasonOf(ep);
+  if(!c || typeof c !== "object" || Array.isArray(c)) return {op: season, ed: season - 1};
+  return {op: clampN(c.op, 0, season, season), ed: clampN(c.ed, 0, season, season - 1)};
+}
+function creditsOf(s){ return s && s.credits && typeof s.credits === "object" ? s.credits : sanitizeCredits(null, s ? s.ep : 1); }
+/* OP: before the first line of episode 1 and of each season opener (7, 13, ...), once per season. */
+function creditsOpDue(s){
+  if(!s || !s.scene || s.scene.interlude) return false;
+  const ep = clampN(s.ep, 1, 999, 1);
+  return (ep === 1 || isSeasonOpenerEp(ep)) && s.sceneInEp === 1 && clampN(s.beatIdx, 0, 99, 0) === 0 && clampN(creditsOf(s).op, 0, 999, 0) < seasonOf(ep);
+}
+/* ED: after the season-complete card of a finale episode, before its choices, once per season. */
+function creditsEdDue(s){
+  if(!s || !s.scene || s.scene.interlude || s.scene.seasonEnd !== true || !s.scene.episodeEnd) return false;
+  const ep = clampN(s.ep, 1, 999, 1);
+  return isSeasonFinaleEp(ep) && clampN(creditsOf(s).ed, 0, 999, 0) < seasonOf(ep);
+}
+/* The writer's lists are untrusted shapes: strings only, trimmed, empties dropped. */
+function creditsList(a, n){ return (Array.isArray(a) ? a : []).filter(x => typeof x === "string").map(x => clean(x, n)).filter(Boolean); }
+/* Deterministic per series (series + hero + world, as the engine's seriesSeed) and season. */
+function creditsIdx(s, kind, season, len){ return hash(`${s && s.series}|${s && s.hero && s.hero.name}|${s && s.world}|${kind}|${season}`) % len; }
+function creditsSong(s, kind, season, list){
+  const l = creditsList(list, 60);
+  return l.length ? l[creditsIdx(s, kind, season, l.length)] : CREDITS_FALLBACK[kind] || CREDITS_FALLBACK.op;
+}
+function creditsTagline(s, season, list){
+  const H = clean(s && s.hero && s.hero.name, 24) || "Our hero";
+  const l = creditsList(list, 140).filter(t => !/\{(?!H\})[A-Za-z]+\}/.test(t));   // only {H} may be filled here
+  const t = l.length ? l[creditsIdx(s, "tag", season, l.length)] : CREDITS_FALLBACK.tag;
+  return clean(t.split("{H}").join(H), 170);
+}
+/* Cut at a word boundary, never mid-word and with no "..." (L29). */
+function creditsCut(t, n){ t = clean(t, 400); if(t.length <= n) return t; const c = t.slice(0, n + 1), i = c.lastIndexOf(" "); return (i > n / 2 ? c.slice(0, i) : t.slice(0, n)).replace(/[\s,;:.\-]+$/, ""); }
+/* The roll: [role, name] pairs. Starring + hero, then up to 6 cast (ally, rival, mentor first), then fixed lines. */
+function creditsRoll(s, bc, worldName){
+  const hero = clean(s && s.hero && s.hero.name, 24) || "You";
+  const out = [["Starring", hero]], seen = new Set([hero.toLowerCase()]), cast = [];
+  const add = c => {
+    if(!c || typeof c !== "object" || cast.length >= CREDITS_CAST_MAX) return;
+    const n = clean(c.name, 30), k = n.toLowerCase();
+    if(!n || seen.has(k)) return;
+    seen.add(k); cast.push([creditsCut(c.role, 40) || "A new face", n]);
+  };
+  for(const k of CREDITS_ROLES) if(bc && typeof bc === "object") add(bc[k]);
+  (s && Array.isArray(s.cast) ? s.cast : []).forEach(add);
+  return out.concat(cast, [["World", clean(worldName, 40) || "Another world"], ["Story", "Written by your choices"]]);
+}
+/* ---------- end credits rules */
 
 /* ---------- Claude ---------- */
 const samplePromise = (window.claude && window.claude.use) ? window.claude.use("sample").catch(()=>null) : Promise.resolve(null);
@@ -1090,7 +1156,7 @@ function updateLetterUI(){
    copy taken before the letter, used only for stats/ep/sceneInEp. Title and end cards still block it, with a visible reason. */
 function letterBlockReason(){
   if(!state || swapping) return "Not right now";
-  if(document.querySelector(".titlecard,.endcard")) return "Open after this card";
+  if(document.querySelector(".titlecard,.endcard") || !$("credits").hidden) return "Open after this card";
   return "";
 }
 function letterBlocked(){ return !!letterBlockReason() || !$("letterCard").hidden; }
@@ -2990,7 +3056,9 @@ const Engine = (() => {
     const perWorld = Object.values(W).map(w => w.locs.length * w.objs.length * 3 * 2);
     return (EVENTS.length + FINALES.length + OPENERS.length * EVENTS.length) * TWISTS.length * perWorld.reduce((a,b)=>a+b, 0);
   };
-  return {scene, eventCard, combos, roles, clashLine, letter, chainTitle: s => { const c = chainFor(s); return c ? c.t : ""; }, isChainTitle: t => !!chainByTitle(t), echoRecord, echoDue, echoEligible, echoFill, echoWorlds, echoLabelMax: ECHO_LABEL_MAX, chainTitles: () => [...CHAINS, ...worldChains()].map(c => c.t), hasEcho: (t, tag) => !!echoEntry(t, tag), hasBondScene, bondTheme, seasonEndingText, hasSeasonEnding: id => !!seasonEndingTpl(id), hasSeasonOpeners: () => seasonOpeners().length > 0, counts:{events:EVENTS.length, finales:FINALES.length, twists:TWISTS.length, openers:OPENERS.length, chains:CHAINS.length, worldChains:worldChains().length, worlds:Object.keys(W).length}};
+  // P-008: the writer's credits lists (typeof-guarded: missing data gives null, and the logic falls back).
+  const creditsData = () => ({op: typeof OP_TITLES !== "undefined" ? OP_TITLES : null, ed: typeof ED_TITLES !== "undefined" ? ED_TITLES : null, tag: typeof ED_TAGLINES !== "undefined" ? ED_TAGLINES : null});
+  return {scene, eventCard, combos, roles, clashLine, letter, creditsData, chainTitle: s => { const c = chainFor(s); return c ? c.t : ""; }, isChainTitle: t => !!chainByTitle(t), echoRecord, echoDue, echoEligible, echoFill, echoWorlds, echoLabelMax: ECHO_LABEL_MAX, chainTitles: () => [...CHAINS, ...worldChains()].map(c => c.t), hasEcho: (t, tag) => !!echoEntry(t, tag), hasBondScene, bondTheme, seasonEndingText, hasSeasonEnding: id => !!seasonEndingTpl(id), hasSeasonOpeners: () => seasonOpeners().length > 0, counts:{events:EVENTS.length, finales:FINALES.length, twists:TWISTS.length, openers:OPENERS.length, chains:CHAINS.length, worldChains:worldChains().length, worlds:Object.keys(W).length}};
 })();
 
 /* ---------- scene generation ---------- */
@@ -3032,6 +3100,7 @@ function useBuiltin(){ return offline || !sampleFn || (state && state.engine==="
 
 async function runScene(action, tag, opts = {}){
   if(busy) return; busy = true;
+  const wasSkip = skipOn;   // P-008: Skip mode skips the opening credits too (it is switched off just below)
   stopAuto(false); stopSkip();
   hideChoices();
   const proj = project(tag, opts.special);
@@ -3082,6 +3151,8 @@ async function runScene(action, tag, opts = {}){
   commitScene(sc, proj, action, tag, opts);
   hideEyecatch(); busy = false;
   if(opts.during) await opts.during;
+  // P-008: the opening credits come after the series card and before the episode title card (collisions: see playCredits).
+  if(creditsOpDue(state)) await playCredits("op", {skip: wasSkip});
   if(sc.episodeTitle && state.sceneInEp===1) await titleCard(isSeasonOpenerEp(state.ep) ? `SEASON ${seasonOf(state.ep)} · EPISODE ${state.ep}` : `EPISODE ${state.ep}`, sc.episodeTitle);
   if(sc.interlude && sc.bondWith) bondBanner(sc.bondWith.name, sc.bondWith.tier);
   if(echoNote && echoNote.kind === "pay") sfx.play("echo");   // the artist's cue, as the echo lines start
@@ -3169,7 +3240,7 @@ function commitScene(sc, proj, action, tag, opts){
 }
 
 function choose(text, tag, special){
-  if(busy || !$("panel").hidden || !$("letterCard").hidden || !$("clash").hidden) return;
+  if(busy || !$("panel").hidden || !$("letterCard").hidden || !$("clash").hidden || !$("credits").hidden) return;
   sfx.play("confirm");
   runScene(text, tag, {special:!!special});
 }
@@ -3205,6 +3276,7 @@ const prefs = (() => {
     sfx: p.sfx!==false, music: p.music!==false, muted: p.muted===true,
     sfxVol: num(p.sfxVol,.7), musicVol: num(p.musicVol,.5),
     clash: p.clash!==false, clashSeen: p.clashSeen===true,   // P-007 battle clash (engineer's hook)
+    credits: p.credits!==false,   // P-008 opening and ending credits
   };
 })();
 function savePrefs(){ try{ localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); }catch(e){} }
@@ -3510,8 +3582,10 @@ function showBeat(){
     // P-007: the clash plays after the last line and before the episode card and the choices; then its outcome line.
     if(clashPending(sc)) return runClash(sc);
     if(sc.clash && CLASH_GRADES.includes(sc.clash.grade) && prefsClash()) showClashLine(sc);
-    if(sc.episodeEnd && !sc.recapShown){ sc.recapShown = true; save(); return episodeComplete().then(showChoices); }
-    return showChoices();
+    // P-008: the ending credits roll after the season card closes and before the choices (and on a reload that missed them).
+    const edThenChoices = () => creditsEdDue(state) ? playCredits("ed").then(() => { if(state && state.scene === sc) showChoices(); }) : showChoices();
+    if(sc.episodeEnd && !sc.recapShown){ sc.recapShown = true; save(); return episodeComplete().then(edThenChoices); }
+    return edThenChoices();
   }
   const b = sc.beats[state.beatIdx];
   showLine(b.speaker, b.text);
@@ -3563,7 +3637,7 @@ function lineDone(){
 }
 
 function canAdvance(){
-  return state && state.scene && !busy && $("panel").hidden && $("letterCard").hidden && !eyeEl && !document.querySelector(".titlecard,.endcard") && $("clash").hidden;
+  return state && state.scene && !busy && $("panel").hidden && $("letterCard").hidden && !eyeEl && !document.querySelector(".titlecard,.endcard") && $("clash").hidden && $("credits").hidden && !creditsRun;
 }
 
 function advance(){
@@ -3823,7 +3897,7 @@ let clashRun = null;
 const prefsClash = () => prefs.clash !== false;
 function clashPending(sc){ return !!(sc && sc.clash && !sc.clash.grade && !sc.interlude && prefsClash()); }
 // The overlay shares z-index 9 with the title card, end card and bond banner, so it never opens while one is showing.
-const clashBlocked = () => !!document.querySelector(".titlecard,.endcard,.eyecatch,.bondbanner") || !$("panel").hidden || !$("letterCard").hidden;
+const clashBlocked = () => !!document.querySelector(".titlecard,.endcard,.eyecatch,.bondbanner") || !$("panel").hidden || !$("letterCard").hidden || !$("credits").hidden;
 function clashSfx(k){ try{ sfx.play(k); }catch(e){} }
 /* The outcome line in the dialogue box (shown with textContent by showLine); the backlog logs it as "⚔ Clash: <grade>". */
 function showClashLine(sc){
@@ -3943,6 +4017,89 @@ function openClash(sc){
 $("clash").addEventListener("click", e => e.stopPropagation());
 /* Test hook (R21): only when a test page set window.__arcTest before load. Reads the open clash's round, zone and marker. */
 try{ if(window.__arcTest && typeof window.__arcTest === "object") window.__arcTest.clash = () => clashRun && clashRun.info ? clashRun.info() : null; }catch(e){}
+
+/* ---------- opening and ending credits (P-008) ----------
+   Collisions (L28): what else can claim the screen when the credits would open, and who wins.
+   - Series card ("A NEW SERIES"): runScene awaits it first. Episode title card: the OP wins the order and runs before it,
+     so a new story goes series card -> OP -> "EPISODE 1" card -> first line, and ep 7 goes OP -> "SEASON 2 · EPISODE 7".
+   - Season card (.endcard): it wins. The ED opens only after it is dismissed (episodeComplete resolves on close), then the
+     choices; the ep 7 OP comes after the pick. Battle clash: it wins. It runs after the last line and before the season
+     card; the OP runs before the first line. clashBlocked also waits while the credits are up.
+   - Bond banner: an episode's first scene is never a bond moment (bondDueFor), so the OP never meets one; the ED follows
+     an episode end, after which a bond moment can't come either.
+   - Loading card / letter card / Menu panel: they win. The credits wait to open until none is showing. While the credits
+     are up the letter button says "Open after this card" (L26). Toasts don't block and may show above them.
+   - Skip mode skips them (counted as played). Auto mode lets them play. Menu toggle off: none (counted as played), and
+     turning it off while one rolls ends it. Keys and taps never reach the story behind them (canAdvance, keydown). */
+let creditsRun = null, creditsSkipFn = null;
+const prefsCredits = () => prefs.credits !== false;
+const hasCue = n => { try{ return typeof CUES === "object" && !!CUES && !!CUES[n]; }catch(e){ return false; } };   // the artist's "op" / "ed" cues
+function creditsData(){ try{ const d = Engine.creditsData(); return d && typeof d === "object" ? d : {}; }catch(e){ return {}; } }
+/* Stored only once a sequence has played, been skipped or been switched off (L05), so a reload replays an unfinished one. */
+function creditsMark(kind){
+  if(!state || swapping) return;
+  const c = state.credits = sanitizeCredits(state.credits, state.ep);
+  c[kind] = seasonOf(state.ep);
+  save();
+}
+function playCredits(kind, opts = {}){
+  if(creditsRun) return creditsRun;
+  if(!state) return Promise.resolve();
+  if(!prefsCredits() || opts.skip || skipOn){ creditsMark(kind); return Promise.resolve(); }
+  const s0 = state;
+  const run = new Promise(res => {
+    const finish = () => { if(creditsRun === run) creditsRun = null; res(); };
+    const tryOpen = () => {
+      if(state !== s0 || swapping){ finish(); return; }
+      if(!$("panel").hidden || !$("letterCard").hidden || document.querySelector(".titlecard,.endcard,.eyecatch")){ setTimeout(tryOpen, 100); return; }
+      if(!prefsCredits() || skipOn){ creditsMark(kind); finish(); return; }
+      openCredits(kind, finish);
+    };
+    setTimeout(tryOpen, 0);
+  });
+  creditsRun = run;
+  return run;
+}
+function openCredits(kind, finish){
+  const el = $("credits"), s = state, season = seasonOf(s.ep), data = creditsData(), w = WORLDS.find(x => x.id === s.world);
+  el.classList.remove("op", "ed", "rolling"); el.classList.add(kind);
+  el.querySelector(".cr-kind").textContent = kind === "op" ? "OPENING THEME" : "ENDING THEME";
+  el.querySelector(".cr-title").textContent = creditsSong(s, kind, season, kind === "op" ? data.op : data.ed);
+  el.querySelector(".cr-series").textContent = s.series;
+  const ul = el.querySelector(".cr-roll"); ul.replaceChildren();
+  creditsRoll(s, bondCast(s), w ? w.name : "").forEach(([r, n]) => {
+    const li = document.createElement("li"), a = document.createElement("span"), b = document.createElement("span");
+    a.className = "cr-role"; a.textContent = r; b.className = "cr-name"; b.textContent = n;
+    li.append(a, b); ul.append(li);
+  });
+  const tag = el.querySelector(".cr-tag");
+  tag.textContent = kind === "ed" ? creditsTagline(s, season, data.tag) : ""; tag.hidden = kind !== "ed";
+  const dur = CREDITS_DUR[kind];
+  el.style.setProperty("--cr-dur", dur + "s");
+  if(hasCue(kind)) music.start(kind);
+  el.hidden = false; updateLetterUI();
+  if(!el.hasAttribute("tabindex")) el.tabIndex = -1;
+  if($("panel").hidden && $("letterCard").hidden) el.focus({preventScroll:true});
+  let done = false, timer = 0;
+  let raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => { if(!done) el.classList.add("rolling"); }); });
+  const end = skipped => {
+    if(done) return;
+    done = true; clearTimeout(timer); cancelAnimationFrame(raf); creditsSkipFn = null;
+    creditsMark(kind);
+    const close = () => {
+      el.hidden = true; el.classList.remove("rolling"); updateLetterUI();
+      if(hasCue(kind) && state && state.scene) music.start(state.scene.mood);   // back to the scene's mood
+      if($("panel").hidden && $("letterCard").hidden) $("dlg").focus({preventScroll:true});
+      finish();
+    };
+    // A skip keeps the (now inert) overlay up for 200 ms, so the second tap of a double tap can't skip the next card (L22).
+    if(skipped) setTimeout(close, 200); else close();
+  };
+  timer = setTimeout(() => end(false), dur * 1000);
+  creditsSkipFn = () => end(true);
+}
+/* One tap anywhere on the credits (or the Skip button) skips to the end; taps never reach the story. */
+$("credits").addEventListener("click", e => { e.stopPropagation(); if(creditsSkipFn) creditsSkipFn(); });
 
 /* Toasts queue (L30): one on screen at a time, and a new one never replaces one still inside its minimum reading time
    (TOAST_MIN). Waiting toasts show in order as each one's minimum time ends; the last one stays for TOAST_LIFE. At most
@@ -4316,7 +4473,7 @@ $("startBtn").onclick = () => {
     bible:{summary:"", facts:[], threads:[]}, recent:[], picks:{power:0,bond:0,resolve:0,custom:0},
     ep:1, sceneInEp:0, beatIdx:0, scene:null, sceneNo:0, sinceBond:99, scenesWritten:0,
     engine: prev.engine || (sampleFn ? "fast" : "builtin"), textSpeed: prev.textSpeed || "normal", prefetch: prev.prefetch!==false,
-    lastPlayed:0, edited:false, letter:sanitizeLetter(null), epChain:null, echoes:[], clashEp:0,
+    lastPlayed:0, edited:false, letter:sanitizeLetter(null), epChain:null, echoes:[], clashEp:0, credits:{op:0, ed:0},
   };
   if(!meta.worlds.includes(sel.world)){ meta.worlds.push(sel.world); saveMeta(); }
   $("setup").hidden = true;
@@ -4339,6 +4496,7 @@ async function resumeSaved(){
   scene.set(state.scene);
   try{
     if(Date.now() - state.lastPlayed > 10*60*1000) await previouslyOn();
+    if(creditsOpDue(state)) await playCredits("op");   // P-008: a reload during an unfinished OP plays it again
     if(state.beatIdx >= state.scene.beats.length) state.scene.recapShown = true;
     renderScene(false);
     startPrefetch();
@@ -4606,6 +4764,7 @@ function openPanel(showLog){
   $("engFast").disabled = $("engRich").disabled = !sampleFn;
   $("prefetchToggle").checked = !!state.prefetch;
   $("clashToggle").checked = prefsClash(); $("clashState").textContent = prefsClash() ? "on" : "off";
+  $("creditsToggle").checked = prefsCredits(); $("creditsState").textContent = prefsCredits() ? "on" : "off";
   $("usageLine").textContent = useBuiltin() ? "The built-in story engine is writing, so no Claude usage is being spent." :
     `Scenes Claude wrote this session: ${sessionScenes} played${sessionAhead?`, plus ${sessionAhead} written ahead for instant choices`:""}. All time in this story: ${state.scenesWritten}.`;
   resetArmed(false);
@@ -4628,6 +4787,7 @@ $("engRich").onclick = () => { state.engine="rich"; save(); openPanel(false); };
 $("engBuilt").onclick = () => { state.engine="builtin"; clearPrefetch(); save(); openPanel(false); };
 $("prefetchToggle").onchange = e => { state.prefetch = e.target.checked; save(); if(!state.prefetch) clearPrefetch(); else if($("choiceArea").dataset.mode==="choices" || state.scene) startPrefetch(); };
 $("clashToggle").onchange = e => { prefs.clash = e.target.checked; savePrefs(); $("clashState").textContent = prefs.clash ? "on" : "off"; if(!prefs.clash && clashRun) clashRun.cancel(); if(state && !prefs.clash) startPrefetch(); };
+$("creditsToggle").onchange = e => { prefs.credits = e.target.checked; savePrefs(); $("creditsState").textContent = prefs.credits ? "on" : "off"; if(!prefs.credits && creditsSkipFn) creditsSkipFn(); };
 function resetArmed(on){
   const a = $("resetArea"); a.replaceChildren();
   if(!on){ const b=document.createElement("button"); b.id="resetBtn"; b.className="danger"; b.type="button"; b.textContent="Start a new story"; b.onclick=()=>resetArmed(true); a.append(b); return; }
@@ -4682,6 +4842,13 @@ document.addEventListener("keydown", e=>{
   }
   if(e.key==="Escape" && !$("panel").hidden){ e.preventDefault(); closePanel(); return; }
   if(!$("setup").hidden || !$("panel").hidden || !state) return;
+  // P-008: the credits block the story. Space/Enter/Escape skip them (once), Tab stays on Skip, nothing reaches the story.
+  if(!$("credits").hidden){
+    if(e.key==="Escape" || e.key===" " || e.key==="Enter"){ e.preventDefault(); if(!e.repeat && creditsSkipFn) creditsSkipFn(); return; }
+    if(e.key==="Tab"){ e.preventDefault(); $("creditsSkip").focus(); return; }
+    if(!/^(Shift|Control|Alt|Meta)$/.test(e.key)) e.preventDefault();
+    return;
+  }
   // P-007: the clash is a blocking modal. Space/Enter tap it, Escape skips it, Tab stays on Skip, nothing reaches the story.
   if(!$("clash").hidden){
     if(e.key==="Escape"){ e.preventDefault(); if(clashRun) clashRun.skip(); return; }
