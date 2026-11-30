@@ -19,6 +19,25 @@ Template for each entry (newest first):
 
 ---
 
+## P-002 · Save codes + phone top-bar fix · PENDING
+- Date: 2026-11-30
+- Branch: `proposal/p-002-save-codes`
+- Builds on: P-001 (approved)
+- Preview: https://claude.ai/artifact/8ovPWUvoQXz2CPEK5qtDEQ (private; separate save from the live game)
+- What changed:
+  - **Save codes.** In Menu → Save code you can copy your whole story as a text code (starts with `YOA1.`). Paste it on another device or browser to carry on. "Have a save code?" on the setup screen loads one.
+  - **Backups.** Loading a code keeps a backup of the story it replaced, with a "Bring back" option.
+  - **Edited codes are flagged.** Hand-edited or damaged codes get an "Edited save" label. Broken codes get a clear message, not a crash.
+  - **Codes are treated as untrusted.** Code contents are cleaned like any save (L06, L08).
+  - **Phone top-bar fix.** On phones from 320 to 389 px wide the top bar now uses a fixed 3-row layout, so the location label no longer overlaps the series title (the 320 px issue QA found in P-001).
+- Why: roadmap item 1 (hacker playtester), plus the known 320 px issue from P-001.
+- Team: built by the scheduled dev-team run (all roles, 2 QA rounds).
+- Checks: that run reported 34/34 on its own branch. After the rescue, `node tools/check.js` on this branch gives **27/27** (the 7 extra checks it wrote weren't recoverable).
+- QA (from the run's report): double-click guards on Replace, Bring back and Erase all passed, so no story can be lost by repeated taps. The phone top bar was swept from 320 to 430 px with no overlap or sideways scroll.
+- Rescue note: the run couldn't push to GitHub, so this branch's game file was restored from its published preview. Its extra checks and two lessons (L22 double-click guards, L23 phone top bar) were lost with its container; the Lead will re-add them.
+- Known issue: the yellow toast pop-up (e.g. "Badge unlocked") briefly overlaps the top bar or location label for 3.5 s at most widths. It's older behaviour that the new layout makes more visible. Next fix: move the toast below the location label.
+- Not tested: real phones, touch taps (mouse clicks only), a browser where saving fails.
+
 ## P-001 · Bond moments · APPROVED (2026-11-30, by the owner)
 - Date: 2026-11-29
 - Branch: `proposal/p-001-bond-moments`
