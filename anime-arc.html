@@ -1734,6 +1734,46 @@ const Engine = (() => {
     return `${e.t} (${e.mood}): ${cap1(fill(e.m, x))} Place: ${x.L}. Item in play: ${x.O}. Possible twist: ${cap1(fill(tw, x))}`;
   }
 
+  /* Turn tagged lines into beats, adding "Name: role." intro lines for new faces. normalizeScene keeps only MAX_BEATS,
+     so trim here instead of letting the end of the scene (the line that sets up the choices) be cut silently.
+     Order: the twist, then the middle of the body (keeping its first and last lines), then the ep-1 lead-in, then the
+     reaction line. Openers ("head") and the body's last line are never trimmed. */
+  const MAX_BEATS = 10;
+  function fitBeats(raw, x, seen0){
+    const build = list => {
+      const beats = [], newChars = [], seen = new Set(seen0);
+      for(const {l} of list){
+        const code = l[0], text = fill(l.slice(2), x), sp = speaker(code, x);
+        const role = roleOf(sp, x);
+        if(role && !seen.has(sp.toLowerCase())){
+          seen.add(sp.toLowerCase());
+          newChars.push({name: role[0], role: role[1]});
+          beats.push({speaker:"Narrator", text: `${role[0]}: ${role[1]}.`});
+        }
+        beats.push({speaker: sp, text: cap1(text)});
+      }
+      return {beats, newChars};
+    };
+    const list = raw.slice();
+    let out = build(list);
+    const find = k => list.findIndex(e => e.k === k);
+    const bodyMiddle = () => { const b = list.map((e, i) => e.k === "body" ? i : -1).filter(i => i >= 0); return b.length > 2 ? b[b.length - 2] : -1; };
+    while(out.beats.length > MAX_BEATS){
+      let i = find("twist");
+      if(i < 0) i = bodyMiddle();
+      if(i < 0) i = find("lead");
+      if(i < 0) i = find("react");
+      if(i < 0){
+        // Last resort (no current template gets here): keep the opening and the final beat.
+        out.beats = out.beats.slice(0, MAX_BEATS - 1).concat(out.beats.slice(-1));
+        break;
+      }
+      list.splice(i, 1);
+      out = build(list);
+    }
+    return out;
+  }
+
   /* A whole scene, ready for normalizeScene. */
   function scene(s, action, tag){
     const r = rng(seriesSeed(s) * 31 + (s.sceneNo || 0) * 7919 + 17);
@@ -1756,34 +1796,27 @@ const Engine = (() => {
       Object.assign(x, chainCtx(s), {ATMO: x.ATMO});
       x.C = asI(action);
       const part = chain.parts[Math.min(k, chain.parts.length) - 1];
-      tpl = {mood: part.mood, b: (first ? (opener ? opener.b : ["N|{ATMO}"]) : []).concat(part.b), c: part.c, m: part.m, chain: true};
+      tpl = {mood: part.mood, head: first ? (opener ? opener.b : ["N|{ATMO}"]) : [], b: part.b, c: part.c, m: part.m, chain: true};
     }
     else if(last) tpl = pickR(r, FINALES);
     else if(first && s.ep > 1) tpl = Object.assign({}, opener || pickR(r, OPENERS), {follow: pickR(r, EVENTS)});
     else tpl = pickR(r, EVENTS);
-    const raw = [];
+    // Lines are tagged by kind so an over-long scene can be trimmed safely (see fitBeats above).
+    const raw = [], add = (k, ...ls) => ls.forEach(l => raw.push({k, l}));
     // React to what the player just did, with a stat check. Not in a bond moment: an action beat clashes with its quiet opening.
     if(s.scene && action && !bd){
       if(tag){
         const need = 2 + Math.floor(r() * 6), ok = s.stats[tag] >= need || r() < .35;
-        raw.push("N|" + pickR(r, REACT[tag][ok ? "ok" : "fail"]));
-      } else raw.push("N|" + `${x.H} decides: ${clean(action,120).replace(/[.!]+$/,"")}.`);
+        add("react", "N|" + pickR(r, REACT[tag][ok ? "ok" : "fail"]));
+      } else add("react", "N|" + `${x.H} decides: ${clean(action,120).replace(/[.!]+$/,"")}.`);
     }
-    if(!bd && first && s.ep === 1 && !s.cast.length) raw.push("N|" + (pickR(r, x.w.atmo.day)), `T|Just another ordinary day. That's what I keep telling myself.`);
-    raw.push(...tpl.b);
-    if(tpl.follow) raw.push(...tpl.follow.b.slice(0, 2));
-    if(!bd && !last && (!tpl.chain || r() < .35)) raw.push("N|" + pickR(r, TWISTS));
-    const beats = [], newChars = [], seen = new Set(s.cast.map(c => c.name.toLowerCase()));
-    for(const line of raw){
-      const code = line[0], text = fill(line.slice(2), x), sp = speaker(code, x);
-      const role = roleOf(sp, x);
-      if(role && !seen.has(sp.toLowerCase())){
-        seen.add(sp.toLowerCase());
-        newChars.push({name: role[0], role: role[1]});
-        beats.push({speaker:"Narrator", text: `${role[0]}: ${role[1]}.`});
-      }
-      beats.push({speaker: sp, text: cap1(text)});
-    }
+    if(!bd && first && s.ep === 1 && !s.cast.length) add("lead", "N|" + (pickR(r, x.w.atmo.day)), `T|Just another ordinary day. That's what I keep telling myself.`);
+    // "head" = an opener (season or regular), never cut. "body" = the event, chain part or finale; its last line sets up the choices.
+    if(tpl.head) add("head", ...tpl.head);
+    if(tpl.follow){ add("head", ...tpl.b); add("body", ...tpl.follow.b.slice(0, 2)); }
+    else add("body", ...tpl.b);
+    if(!bd && !last && (!tpl.chain || r() < .35)) add("twist", "N|" + pickR(r, TWISTS));
+    const {beats, newChars} = fitBeats(raw, x, new Set(s.cast.map(c => c.name.toLowerCase())));
     const body = tpl.follow || tpl;
     const choices = last && !bd
       ? [{text:"See what happens next", tag:"resolve"}]

@@ -123,3 +123,9 @@ Format: **ID. Title** · what happened · root cause · rule · how it's checked
 - Root cause: a wrapping flex row whose height depends on the text, tested at one width only, while `#loc` sits at a fixed `top`.
 - Rule: lay the HUD out as a grid with a fixed set of rows per breakpoint, and put `#loc` below the last row of that breakpoint. Sweep many widths (320, 340, 360, 375, 390, 430 and desktop) with a long title, never just one.
 - Check: R14 (measures `#loc` against every HUD item, and sideways scroll, at 7 widths).
+
+**L24. Built scenes longer than normalizeScene keeps**
+- What (P-003 fix round 1): a season opener leading a chain episode's first scene stacked the reaction line, the opener, the whole chain part, intro lines for new faces and a twist, reaching 11 to 12 beats. `normalizeScene` keeps 10, so the end of the scene (often the line that sets up the choices) was cut silently.
+- Root cause: new content was prepended to an existing scene without counting the total, and intro lines ("Name: role.") are added at build time, so the template length alone hides the real count.
+- Rule: the engine builds every scene through `fitBeats()`, which counts intro lines and trims to 10 in a fixed order (twist, middle of the event/chain part, ep-1 lead-in, reaction line). Openers and the last line of the event/chain part are never trimmed. Any new beat source must be tagged so `fitBeats()` can trim it.
+- Check: R15c (season openers at eps 7, 13, 19 and a sweep of every regular scene type across worlds and seeds stay within 10 beats).

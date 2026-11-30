@@ -207,8 +207,30 @@ else try {
     if(/\{[A-Z]+\}/.test(JSON.stringify([op.beats, op.choices, op.memory]))) bad.push(`${world}: season opener unfilled slot`);
     if(op.beats.length > 10) bad.push(`${world}: season opener ${op.beats.length} beats (normalizeScene keeps 10)`);
     if(op.choices.map(c => c.tag).sort().join() !== "bond,power,resolve") bad.push(`${world}: season opener choice tags`);
+    // Season openers at later season starts too (ep 13, 19), with and without a player action.
+    for(const ep of [13, 19]) for(const act of ["I act", ""]){
+      const o2 = ENG.scene(Object.assign(base(ep), {seasonOpen:2}), act, act ? "power" : undefined);
+      if(o2.beats.length > 10) bad.push(`${world}: season opener ep ${ep} ${o2.beats.length} beats`);
+    }
   }
-  ok("R15c season finale/opener scenes build", !bad.length, bad.slice(0,6).join("; ") || `${n} finales + ${worlds.length * 6} openers built`);
+  // Every regular built scene (events, openers, chain parts, finales, bond moments) stays within normalizeScene's 10 beats,
+  // so no line (above all the one that sets up the choices) is cut silently.
+  let regular = 0;
+  for(const world of worlds){
+    const names = ENG.roles({series:"Beat Sweep", hero:{name:"Tess"}, world});
+    for(let seed = 0; seed < 8; seed++) for(let ep = 1; ep <= 12; ep++) for(let k = 0; k < 5; k++) for(const fresh of [true, false]){
+      const s = {series:"Beat Sweep " + seed, hero:{name:"Tess", power:"wind magic"}, world, ep, sceneInEp:k, sceneNo:seed * 60 + ep * 5 + k,
+        stats:{power:5,bond:5,resolve:5}, cast: fresh ? [] : [{name:"Someone"}], scene: fresh && ep === 1 && k === 0 ? null : {location:"X", beats:[]}};
+      const sc = ENG.scene(s, s.scene ? "I act" : "", s.scene ? ["power","bond","resolve"][k % 3] : undefined); regular++;
+      if(sc.beats.length > 10){ bad.push(`${world} seed ${seed} ep ${ep} scene ${k+1}: ${sc.beats.length} beats`); break; }
+      if(HAS_BOND_DATA && k > 0 && k < 4 && ep % 3 === 0){
+        const role = ["A","R","M"][seed % 3], tier = 1 + (ep / 3 - 1) % 3;
+        const bm = ENG.scene(Object.assign({}, s, {bondDue:{role, name:names[role], tier}}), "I act", "bond"); regular++;
+        if(bm.beats.length > 10) bad.push(`${world} bond ${role}${tier}: ${bm.beats.length} beats`);
+      }
+    }
+  }
+  ok("R15c season finale/opener scenes build", !bad.length, bad.slice(0,6).join("; ") || `${n} finales + ${worlds.length * 10} openers built; ${regular} regular scenes all within 10 beats`);
 } catch(e){ ok("R15c season finale/opener scenes build", false, e.message); }
 
 /* ---------- runtime checks ---------- */
