@@ -19,6 +19,45 @@ Template for each entry (newest first):
 
 ---
 
+## P-003 · Season finales + endings shelf · PENDING
+- Date: 2026-11-30
+- Branch: `proposal/p-003-season-endings`
+- Builds on: P-002 (pending), so approving P-003 also approves P-002 Save codes.
+- Preview: https://claude.ai/artifact/CErkKhrys3QAvzFGUqSkjm (private; separate save from the live game)
+- What changed:
+  - **Seasons.** Every 6 episodes is a season. Episode 6, 12, … ends with a season finale and one of 6 endings, decided by the game (never the AI) from your stats and bonds:
+    - Stronger Together (bond 14+ and ally Soulbound)
+    - Rivals No More (rival Confidant+ and Power 12+)
+    - The Torch (mentor Confidant+ and Resolve 12+)
+    - Lone Star (Power 14+ and Bond 8 or less)
+    - Still Waters (Resolve 14+)
+    - A New Dawn (otherwise)
+    No ending is a "bad" ending.
+  - **Season complete card.** A gold-framed card shows the ending name, its tone, and plain-words reasons ("Bonds 14: you let people in"), with a new finale music cue.
+  - **Endings shelf** (Menu → Endings). Found endings are kept across every story; locked ones show "???" with a hint. Counts "n of 6".
+  - **New seasons** open with "SEASON 2 · EPISODE 7" and a new-season scene, with the same cast. A new "Season Finale" badge.
+  - Both built-in mode (6 handwritten endings, 5 season openers) and Claude mode (the finale prompt carries the ending) are supported.
+  - **Housekeeping:**
+    - the yellow toast has its own spot and no longer covers the top bar;
+    - end cards leave room for the top bar on small phones, with a sticky continue button;
+    - P-002's lost checks are rebuilt (save-code round trip, double-click guards, phone top-bar sweep);
+    - built scenes can no longer exceed the 10 lines the game shows.
+- Why: master priority #1 (season finales + endings shelf). Research: VN endings, Undertale, NieR, and the criticism of Mass Effect 3's ending (`agent/RESEARCH.md`).
+- Team: researcher, writer (6 endings, 5 openers), engineer (logic, shelf, 13 new checks), artist (season card, shelf, finale cue, toast and card layout), QA (4-persona playtest, plus a re-test of every fix). Fix rounds: 2.
+- Checks: `node tools/check.js` gives **40/40** (checks now run over a local http server).
+- QA:
+  - The first pass found 6 issues, all fixed and re-tested (PASS):
+    - the card header was hidden under the top bar on phones of 375 px and less;
+    - the shelf sentence ran together;
+    - the ending reasons were bare numbers;
+    - a forged save could show a season card;
+    - a finale could introduce a character who was already in the cast;
+    - the save-code test was flaky (a test harness problem, not the game).
+  - The regression pass played a full season (ep 1–7) with 0 errors; bond moments and save codes still work.
+- Lessons added: L22 (double-click guards), L23 (phone top bar), L24 (scenes longer than the 10-line limit), L25 (tall cards under the top bar), and L15 sharpened (http, not file://).
+- Not tested: real Claude calls (mocked only), how the finale music sounds, real phones, Safari (the sticky button's band always shows there), season 2's finale played through.
+- Decision noted: the toast stays above the Menu on purpose, so "Look saved" is readable on phones; it ignores taps (a deliberate exception to L20).
+
 ## P-002 · Save codes + phone top-bar fix · PENDING
 - Date: 2026-11-30
 - Branch: `proposal/p-002-save-codes`
