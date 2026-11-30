@@ -3,7 +3,7 @@
 The agent's to-do list. Pick from the top of **Next up** unless the owner asked for something specific. When an item ships as a proposal, move it to **Proposed** with its proposal ID. Add new ideas from research or playtests to **Ideas**, with where they came from.
 
 ## Next up
-5. **Choice consequences that last.** Flags set by chain choices (spared the rival, kept the item) that later scenes check.
+(Empty: work down the master priority list next.)
 
 ## After that: the master priority list
 The owner asked for everything in the idea bank to be built, carefully and with no mistakes. When "Next up" is empty, work down **Master priority (top 40)** in `agent/IDEAS.md` in order, then Tier A, then Tier B, then Tier C, then Tier D. One idea (or a tight group of small related ones) per proposal. Mark each one done in IDEAS.md when it's approved.
@@ -21,6 +21,7 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 - P-003 Season finales + endings shelf (builds on P-002).
 - P-004 Daily letter (builds on P-003).
 - P-005 More story chains: 36 total, one per world (builds on P-004).
+- P-006 Lasting choices: storyline climax choices come back 1-3 episodes later (builds on P-005).
 
 ## Small fixes found along the way
 - Check the bond banner position on landscape phones (artist).

@@ -19,6 +19,53 @@ Template for each entry (newest first):
 
 ---
 
+## P-006 · Lasting choices · PENDING
+- Date: 2026-11-30
+- Branch: `proposal/p-006-lasting-choices`
+- Builds on: P-005 (pending). Approving P-006 also approves P-005, P-004, P-003 and P-002.
+- Preview: https://claude.ai/artifact/9r964LpftpFwm46NPQqEJk (private; its save is separate from the live game)
+- What changed:
+  - **Your big choices come back.** Each storyline has a climax choice (part 4 of 5). The game remembers it and shows a teal "↺ This choice will be remembered." note.
+  - **1–3 episodes later, a callback opens a scene.** It is 2 lines, where another character shows a consequence: a debt owed, a changed attitude, a door opened. The text box gets a soft "memory" glow, a "rewind" chime plays, and a note says "↺ Your choice in "The Tournament" mattered." The story log adds what you did.
+  - **Choices that mattered (Menu).** It lists only the choices that have actually come back, newest first, so it never promises something that hasn't happened.
+  - **108 handwritten callbacks.** That is one for each of the 3 kinds of climax choice in all 36 storylines.
+  - **Claude mode.** Claude is told your 3 most recent lasting choices and when a callback is due.
+  - **Pop-ups wait their turn.** A badge pop-up no longer replaces a "your choice mattered" note. Each note stays at least 2.5 s.
+  - Callbacks never land on a bond moment, a season opener, a finale episode or a storyline's first part. A scene never goes over 10 lines.
+- Why: roadmap Next up ("Choice consequences that last") and idea bank #2. It also covers the "Your choice mattered" toast and the consequence log from the idea bank. Research: Telltale ("X will remember that", and the criticism that its callbacks were cosmetic), Mass Effect, Undertale and 80 Days (`agent/RESEARCH.md`). The research led to two choices: callbacks show a consequence, not just a reminder; and the log lists only callbacks that really happened.
+- Team:
+  - researcher;
+  - writer A: 54 callbacks, then a rewrite;
+  - writer B: 54 callbacks, then a rewrite;
+  - engineer: recording, payoff timing, Menu, Claude prompt, toast queue, 6 new checks;
+  - artist: memory look, toast style, Menu list, echo chime;
+  - QA: a 4-persona playtest, then 2 re-tests.
+- Lead fixes:
+  - rewrote writer B's labels as "You …" sentences;
+  - removed "{F}'s" possessives (L27);
+  - fixed 7 lines with unclear pronouns or missing quote marks.
+- Fix rounds: 2.
+- Checks: `node tools/check.js` gives **56/56**. New checks:
+  - L09: callback data covers all 36 storylines.
+  - R20a: over 26,000 simulated scenes, every climax choice is recorded once and plays once, 1–3 episodes later, and never in a blocked scene.
+  - R20b: in the real game, recorded once on a triple-click, paid off with the look, note, log and Menu; reloads never record or play twice.
+  - R20c: tampered or old saves are safe.
+  - R20d: Claude prompt.
+  - R20e: no Menu line is ever cut off, in any world, with the longest names (longest 77/90).
+  - R20f: pop-ups queue.
+- QA:
+  - The first pass found these, all fixed and re-tested (PASS):
+    - Menu lines cut off with "…" in worlds with long names;
+    - a badge pop-up replacing the "mattered" note after 0.5 s;
+    - about a quarter of callbacks that just repeated the memory instead of showing a consequence;
+    - repeated words;
+    - lines that referred to someone never named.
+  - The round-2 line fixes were re-tested in every world (PASS).
+  - Hacker tests passed: forged saves, HTML in labels, 100 entries, reload exploits.
+- Lessons added: L29 (test capped text with the longest names in every world), L30 (pop-ups must not replace each other).
+- Accepted on purpose: a toast can briefly sit over the open Menu (the earlier decision, so notes like "Look saved" stay readable).
+- Not tested: real Claude-written callbacks (mocked only), how the chime sounds, real phones.
+
 ## P-005 · More story chains · PENDING
 - Date: 2026-11-30
 - Branch: `proposal/p-005-more-chains`
