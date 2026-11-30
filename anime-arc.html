@@ -391,6 +391,69 @@ button{cursor:pointer}
 #echoList li{min-width:0;overflow-wrap:anywhere;border-left:2px solid var(--echo);padding:6px 10px;border-radius:0 10px 10px 0;background:rgba(159,232,220,.08)}
 .echoback{display:inline-block;vertical-align:1px;margin:0 0 0 6px;padding:1px 8px;border-radius:999px;border:1px solid rgba(159,232,220,.55);background:rgba(95,201,189,.16);color:var(--echo);font-family:var(--f-ui);font-weight:700;font-size:10px;line-height:1.6;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
 .echoback::before{content:"\21BA\00a0"}
+/* Clash! (P-007): the battle timing mini-game. It blocks input on purpose (the L20 exception) but stays at z-index 9, above the dialogue box (6),
+   the flash (7) and the eyecatch (8), and under the HUD (10) so the Menu button stays visible and tappable, and under the Menu panel (11), toast (12),
+   look editor (13) and letter card (14). It shares 9 with the title card, end card and bond banner, which never show during a battle's choice step.
+   The content starts below the HUD (L25: --clashtop = the HUD's bottom per breakpoint + about 10px) and scrolls if a phone is too short.
+   Grades: set data-grade="S|A|B|C" on .clash-result (or class grade-s/-a/-b/-c on .grade). Reduced motion: no shake, slam or sparkle, colours only. */
+.clash{--clashtop:64px;position:absolute;inset:0;z-index:9;display:grid;justify-items:center;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;touch-action:manipulation;-webkit-user-select:none;user-select:none;
+  padding:var(--clashtop) max(16px,env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
+  background:repeating-linear-gradient(-62deg,transparent 0 46px,rgba(255,255,255,.045) 46px 48px,transparent 48px 90px,rgba(255,79,139,.07) 90px 91px),
+    radial-gradient(ellipse 70% 55% at 50% 48%,rgba(60,14,48,.6),rgba(6,4,16,.96) 78%),rgba(6,4,16,.93);
+  background-size:300px 300px,auto,auto;backdrop-filter:blur(3px);animation:clashfade .25s ease-out both,clashlines 1.1s linear infinite}
+@keyframes clashfade{from{opacity:0}}
+@keyframes clashlines{to{background-position:-300px 0,0 0,0 0}}
+.clash-in{position:relative;width:min(560px,100%);min-width:0;margin-block:auto;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.clash-title{position:relative;font-family:var(--f-display);font-size:clamp(42px,12vw,84px);line-height:1;letter-spacing:.02em;color:#fff;text-shadow:4px 4px 0 #2a0b22,0 0 26px rgba(255,79,139,.55);transform:skewX(-8deg);animation:clashslam .45s cubic-bezier(.2,1.4,.4,1) both;padding:0 .12em}
+/* The hot-pink slash cuts across behind the word. */
+.clash-title::before{content:"";position:absolute;left:-6%;right:-6%;top:52%;height:.2em;z-index:-1;background:linear-gradient(90deg,transparent,var(--hot) 14%,#ff9dbf 50%,var(--hot) 86%,transparent);transform:rotate(-9deg);box-shadow:0 0 18px rgba(255,79,139,.7);animation:clashslash .35s .1s ease-out both}
+@keyframes clashslam{0%{transform:skewX(-8deg) scale(1.9);opacity:0}60%{transform:skewX(-8deg) scale(.94);opacity:1}100%{transform:skewX(-8deg) scale(1)}}
+@keyframes clashslash{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+.clash-round{font-family:var(--f-ui);font-weight:700;font-size:13px;letter-spacing:.22em;text-transform:uppercase;color:var(--gold)}
+.clash-bar{position:relative;width:100%;height:56px;margin:12px 0;border-radius:999px;border:2px solid rgba(255,255,255,.28);cursor:pointer;
+  background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),rgba(255,255,255,.08) calc(10% - 1px) 10%),linear-gradient(180deg,#241d48,#120e2a);
+  box-shadow:inset 0 2px 8px rgba(0,0,0,.6),0 6px 22px rgba(0,0,0,.45);transition:border-color .15s,box-shadow .15s}
+.clash-zone{position:absolute;top:5px;bottom:5px;border-radius:12px;pointer-events:none;
+  background:linear-gradient(180deg,#fffbe8,#ffe39a 45%,var(--gold));box-shadow:0 0 14px rgba(255,209,102,.85),0 0 32px rgba(255,209,102,.45);animation:clashzone 1s ease-in-out infinite alternate}
+@keyframes clashzone{from{box-shadow:0 0 10px rgba(255,209,102,.6),0 0 22px rgba(255,209,102,.3)}to{box-shadow:0 0 18px rgba(255,230,150,1),0 0 40px rgba(255,209,102,.6)}}
+/* The needle: margin-left centres it on its inline left, so JS can set left (and use transform freely). */
+.clash-marker{position:absolute;top:-12px;bottom:-12px;width:6px;margin-left:-3px;border-radius:3px;pointer-events:none;background:#fff;box-shadow:0 0 0 1px #1a1230,0 0 10px #fff,0 0 22px var(--cyan)}
+.clash-marker::before{content:"";position:absolute;top:-8px;left:50%;margin-left:-8px;border:8px solid transparent;border-top:9px solid #fff;border-bottom:0;filter:drop-shadow(0 0 4px var(--cyan))}
+.clash-bar::after{content:"";position:absolute;inset:-28px -10px;border-radius:999px;pointer-events:none;opacity:0;background:radial-gradient(ellipse 50% 60% at var(--burst,50%) 50%,rgba(255,243,196,.95),rgba(255,209,102,.5) 35%,transparent 70%)}
+.clash-bar.flash-hit{border-color:var(--gold);box-shadow:inset 0 2px 8px rgba(0,0,0,.4),0 0 0 4px rgba(255,209,102,.45),0 0 40px rgba(255,209,102,.7)}
+.clash-bar.flash-hit::after{animation:clashburst .3s ease-out both}
+@keyframes clashburst{0%{opacity:1;transform:scale(.6)}100%{opacity:0;transform:scale(1.25)}}
+.clash-bar.flash-miss{transition:none;border-color:#ff5a6e;background:linear-gradient(180deg,rgba(255,90,110,.28),rgba(120,20,40,.35)),linear-gradient(180deg,#241d48,#120e2a);box-shadow:inset 0 2px 8px rgba(0,0,0,.6),0 0 0 4px rgba(255,90,110,.35);animation:clashshake .25s linear both}
+@keyframes clashshake{0%,100%{translate:0}20%{translate:-8px}40%{translate:7px}60%{translate:-5px}80%{translate:3px}}
+.clash-hint{font-family:var(--f-ui);font-size:14px;line-height:1.4;color:var(--muted);max-width:34ch;text-wrap:balance}
+.clash-pips{display:flex;gap:14px;justify-content:center;margin-top:2px}
+.clash-pips .pip{position:relative;width:20px;height:20px;border-radius:50%;border:2px solid rgba(255,255,255,.28);background:rgba(255,255,255,.07);transition:background .15s,border-color .15s,box-shadow .15s}
+.clash-pips .pip.hit{border-color:var(--gold);background:radial-gradient(circle at 35% 30%,#fff6d0,var(--gold) 55%,#d99a2b);box-shadow:0 0 12px rgba(255,209,102,.75)}
+.clash-pips .pip.miss{border-color:#ff5a6e;background:transparent}
+.clash-pips .pip.miss::before,.clash-pips .pip.miss::after{content:"";position:absolute;left:50%;top:50%;width:12px;height:2px;margin:-1px 0 0 -6px;border-radius:1px;background:#ff5a6e;transform:rotate(45deg)}
+.clash-pips .pip.miss::after{transform:rotate(-45deg)}
+/* The grade stamp lands over the middle of the card (no layout shift), on a soft dark pool so the letter reads over the bar. */
+/* While the stamp shows, the round, bar, hint and pips fade back so the letter reads cleanly. */
+.clash-in:has(>.clash-result:not([hidden]))>:is(.clash-round,.clash-bar,.clash-hint,.clash-pips){opacity:.22;transition:opacity .2s}
+.clash-result{position:absolute;inset:0;z-index:2;display:grid;place-items:center;pointer-events:none;background:radial-gradient(ellipse 50% 45% at 50% 50%,rgba(6,4,16,.85),rgba(6,4,16,0) 75%)}
+.clash-result .grade{--gc:var(--gold);position:relative;display:grid;place-items:center;width:132px;height:132px;border-radius:24px;border:6px solid var(--gc);color:var(--gc);
+  font-family:var(--f-display);font-size:92px;line-height:1;font-weight:400;background:rgba(14,10,32,.88);
+  box-shadow:inset 0 0 0 3px rgba(14,10,32,.9),inset 0 0 0 5px var(--gc),0 0 34px color-mix(in srgb,var(--gc) 55%,transparent);text-shadow:0 0 18px color-mix(in srgb,var(--gc) 60%,transparent);
+  transform:rotate(-10deg);animation:clashstamp .42s cubic-bezier(.2,1.5,.4,1) both}
+@keyframes clashstamp{0%{transform:rotate(-24deg) scale(2.4);opacity:0}70%{transform:rotate(-8deg) scale(.92);opacity:1}100%{transform:rotate(-10deg) scale(1)}}
+.clash-result[data-grade="S"] .grade,.clash-result .grade.grade-s{--gc:var(--gold);background:radial-gradient(circle at 50% 40%,rgba(255,209,102,.22),rgba(14,10,32,.9) 70%)}
+.clash-result[data-grade="A"] .grade,.clash-result .grade.grade-a{--gc:#ff6fa0}
+.clash-result[data-grade="B"] .grade,.clash-result .grade.grade-b{--gc:var(--cyan)}
+.clash-result[data-grade="C"] .grade,.clash-result .grade.grade-c{--gc:#c9c4dc;box-shadow:inset 0 0 0 3px rgba(14,10,32,.9),inset 0 0 0 5px var(--gc),0 0 18px rgba(201,196,220,.3)}
+/* S only: two little sparkles twinkle at the stamp's corners. */
+.clash-result[data-grade="S"] .grade::before,.clash-result[data-grade="S"] .grade::after,.clash-result .grade.grade-s::before,.clash-result .grade.grade-s::after{content:"\2726";position:absolute;font-family:var(--f-ui);line-height:1;color:#fffbe8;text-shadow:0 0 6px #fff,0 0 14px var(--gold),0 0 24px var(--gold);animation:clashtwinkle 1.2s ease-in-out .4s infinite alternate}
+.clash-result[data-grade="S"] .grade::before,.clash-result .grade.grade-s::before{top:-26px;right:-24px;font-size:40px}
+.clash-result[data-grade="S"] .grade::after,.clash-result .grade.grade-s::after{bottom:-18px;left:-20px;font-size:28px;animation-delay:.8s}
+@keyframes clashtwinkle{from{opacity:.55;transform:scale(.75) rotate(0)}to{opacity:1;transform:scale(1.1) rotate(20deg)}}
+.clash-skip{align-self:flex-end;min-height:44px;min-width:72px;margin-top:6px;padding:8px 16px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);font-family:var(--f-ui);font-weight:700;font-size:12px;letter-spacing:.14em;text-transform:uppercase}
+.clash-skip:hover{border-color:var(--hot);color:var(--fg)}
+@media (max-width:560px){.clash{--clashtop:94px}.clash-bar{height:52px}}
+@media (max-width:389.98px){.clash{--clashtop:122px;padding-inline:12px}.clash-in{gap:8px}.clash-result .grade{width:112px;height:112px;font-size:78px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 
@@ -3187,6 +3250,24 @@ const sfx = {
         synth(d, 1568, t, .34, "sine", .1, {attack:.28, send:.3});
         synth(d, 1174.7, t+.12, .34, "sine", .09, {attack:.28, send:.3});
         synth(d, 880, t+.24, .42, "sine", .08, {attack:.34, send:.3});
+      }
+      else if(kind==="clash_hit"){
+        // Clash! hit: a sharp metallic ting. Inharmonic partials (like struck steel) over a tiny bright click. Ends by about 0.4 s.
+        noiseHit(d, t, .04, .5, "highpass", 5200);
+        synth(d, 1864, t, .38, "triangle", .42);
+        synth(d, 2631, t, .3, "sine", .22, {detune:8});
+        synth(d, 4410, t, .16, "sine", .1);
+      }
+      else if(kind==="clash_miss"){
+        // Clash! miss: a dull, soft thud (low and muffled, nothing harsh). Ends by about 0.3 s.
+        synth(d, 120, t, .26, "sine", .9, {slideTo:58});
+        noiseHit(d, t, .14, .45, "lowpass", 420, 160);
+      }
+      else if(kind==="clash_win"){
+        // Clash! result: a short rising flourish (a quick major run up to a ringing top note). Ends by about 0.55 s.
+        [523.3,659.3,784,1046.5].forEach((f,i)=>synth(d, f, t+i*.055, .16, "triangle", .5));
+        synth(d, 1568, t+.22, .32, "sine", .38, {attack:.01, send:.2});
+        synth(d, 2093, t+.26, .26, "sine", .12, {attack:.01});
       }
     }catch(e){}
   }
