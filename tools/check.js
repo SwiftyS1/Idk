@@ -28,7 +28,7 @@ const ENDING_ORDER = ["soulbound","rival_pact","mentor_legacy","lone_blaze","qui
 try {
   const ej = js.slice(js.indexOf("/* ---------- built-in story engine"), js.indexOf("/* ---------- scene generation"));
   const clean = (x, n) => String(x ?? "").slice(0, n), PALETTE = ["#ffffff"], SCENES_PER_EP = 5;
-  const D = eval("(()=>{" + ej.replace("const Engine = (() => {", "").split("  function rng(seed)")[0] + ";return {W,EVENTS,FINALES,OPENERS,TWISTS,CHAINS,BS:typeof BOND_SCENES!=='undefined'?BOND_SCENES:null,BT:typeof BOND_THEMES!=='undefined'?BOND_THEMES:null,SE:typeof SEASON_ENDINGS!=='undefined'?SEASON_ENDINGS:null,SO:typeof SEASON_OPENERS!=='undefined'?SEASON_OPENERS:null,LT:typeof LETTERS!=='undefined'?LETTERS:undefined,LR:typeof LETTER_REPLIES!=='undefined'?LETTER_REPLIES:undefined,LK:typeof LETTER_KEEPSAKES!=='undefined'?LETTER_KEEPSAKES:undefined,WC:typeof WORLD_CHAINS!=='undefined'?WORLD_CHAINS:undefined};})()");
+  const D = eval("(()=>{" + ej.replace("const Engine = (() => {", "").split("  function rng(seed)")[0] + ";return {W,EVENTS,FINALES,OPENERS,TWISTS,CHAINS,BS:typeof BOND_SCENES!=='undefined'?BOND_SCENES:null,BT:typeof BOND_THEMES!=='undefined'?BOND_THEMES:null,SE:typeof SEASON_ENDINGS!=='undefined'?SEASON_ENDINGS:null,SO:typeof SEASON_OPENERS!=='undefined'?SEASON_OPENERS:null,LT:typeof LETTERS!=='undefined'?LETTERS:undefined,LR:typeof LETTER_REPLIES!=='undefined'?LETTER_REPLIES:undefined,LK:typeof LETTER_KEEPSAKES!=='undefined'?LETTER_KEEPSAKES:undefined,WC:typeof WORLD_CHAINS!=='undefined'?WORLD_CHAINS:undefined,CE:typeof CHAIN_ECHOES!=='undefined'?CHAIN_ECHOES:undefined,CE2:typeof CHAIN_ECHOES_2!=='undefined'?CHAIN_ECHOES_2:undefined};})()");
   const bad = [];
   const beatOk = l => /^[NHTARMXQ]\|/.test(l);
   D.EVENTS.forEach(e => { if(e.c.map(c=>c[1]).sort().join() !== "bond,power,resolve") bad.push("event tags: " + e.t); if(!e.b.every(beatOk)) bad.push("event beat: " + e.t); if(!e.m) bad.push("event memory: " + e.t); });
@@ -60,6 +60,41 @@ try {
   }
   const titles = [...(D.CHAINS||[]), ...(Array.isArray(D.WC) ? D.WC : [])].map(c => c && c.t);
   titles.forEach((t, i) => { if(titles.indexOf(t) !== i) bad.push("duplicate chain title: " + t); });
+  let echoNote = "no CHAIN_ECHOES yet";
+  // P-006 lasting choices: CHAIN_ECHOES + CHAIN_ECHOES_2 (optional until the writers' data merges, never malformed once present).
+  // Keys are real chain titles, each with power/bond/resolve: a label <= 90 (slots H A R M X F O) and exactly 2 beats of
+  // <= 160 characters, speaker codes N H T A R M and slots {H} {A} {R} {M} only. Together they cover every chain.
+  if(D.CE !== undefined || D.CE2 !== undefined){
+    const covered = new Map();
+    for(const [name, src] of [["CHAIN_ECHOES", D.CE], ["CHAIN_ECHOES_2", D.CE2]]){
+      if(src === undefined) continue;
+      if(!src || typeof src !== "object" || Array.isArray(src)){ bad.push(name + " is not an object"); continue; }
+      for(const [t, v] of Object.entries(src)){
+        if(!titles.includes(t)) bad.push(`${name}: "${t}" is not a chain title`);
+        if(covered.has(t)) bad.push(`"${t}" is in both ${covered.get(t)} and ${name}`);
+        covered.set(t, name);
+        if(!v || typeof v !== "object"){ bad.push(`${name} "${t}" is not an object`); continue; }
+        Object.keys(v).filter(k => !["power","bond","resolve"].includes(k)).forEach(k => bad.push(`${name} "${t}": unknown tag ${k}`));
+        for(const tag of ["power","bond","resolve"]){
+          const e = v[tag], id = `${name} "${t}" ${tag}`;
+          if(!e || typeof e !== "object"){ bad.push(id + " missing"); continue; }
+          if(typeof e.label !== "string" || !e.label.trim() || e.label.length > 90) bad.push(`${id} label must be 1-90 characters`);
+          else if(/\{(?!(?:H|A|R|M|X|F|O)\})[^{}]*\}/.test(e.label)) bad.push(`${id} label uses a slot other than H A R M X F O`);
+          if(!Array.isArray(e.b) || e.b.length !== 2){ bad.push(`${id} needs exactly 2 beats`); continue; }
+          e.b.forEach((l, i) => {
+            if(typeof l !== "string" || !/^[NHTARM]\|\S/.test(l)) bad.push(`${id} beat ${i+1}: needs a code N H T A R or M`);
+            else if(l.length - 2 > 160) bad.push(`${id} beat ${i+1}: over 160 characters`);
+            else if(/\{(?!(?:H|A|R|M)\})[^{}]*\}/.test(l)) bad.push(`${id} beat ${i+1}: slot other than {H} {A} {R} {M}`);
+          });
+        }
+      }
+    }
+    if(D.CE !== undefined && D.CE2 !== undefined){
+      const miss = titles.filter(t => !covered.has(t));
+      if(miss.length) bad.push(`${miss.length} chains have no echoes: ${miss.slice(0, 4).join(", ")}`);
+      echoNote = `echoes for ${covered.size}/${titles.length} chains`;
+    } else echoNote = `echoes for ${covered.size} chains (${D.CE === undefined ? "CHAIN_ECHOES" : "CHAIN_ECHOES_2"} not merged yet, coverage not checked)`;
+  }
   for(const [k,w] of Object.entries(D.W)) for(const f of ["locs","objs","factions","threats","allies","rivals","mentors","extras"]) if(!w[f] || !w[f].length) bad.push(`world ${k} missing ${f}`);
   const worldIds = [...js.matchAll(/\{id:"([a-z]+)", name:"[^"]+", blurb:"[^"]*", desc:/g)].map(m=>m[1]);
   worldIds.forEach(id => { if(!D.W[id]) bad.push("world in picker but not in engine: " + id); });
@@ -102,7 +137,7 @@ try {
     seasonNote = `${se.length} season endings, ${so.length} season openers`;
   }
   if(D.LT !== undefined || D.LR !== undefined || D.LK !== undefined) LETTER_DATA = {LT:D.LT, LR:D.LR, LK:D.LK};
-  ok("L09 story content well-formed", !bad.length, bad.slice(0,8).join("; ") || `${D.EVENTS.length} events, ${(D.CHAINS||[]).length} chains, ${wcNote}, ${Object.keys(D.W).length} worlds, ${bondNote}, ${seasonNote}`);
+  ok("L09 story content well-formed", !bad.length, bad.slice(0,8).join("; ") || `${D.EVENTS.length} events, ${(D.CHAINS||[]).length} chains, ${wcNote}, ${Object.keys(D.W).length} worlds, ${bondNote}, ${seasonNote}, ${echoNote}`);
 } catch(e){ ok("L09 story content well-formed", false, e.message); }
 
 /* L10: run the real engine in node. Bond growth is deterministic, and every bond-moment scene builds cleanly in every world. */
@@ -536,6 +571,97 @@ try {
   ok("R19c sentence starts and speaker labels capitalised", !bad.length, bad.slice(0,5).join("; ") || `${n} chain scenes and ${letters} letters, ${lines} lines checked`);
 } catch(e){ ok("R19c sentence starts and speaker labels capitalised", false, e.message); }
 
+/* P-006: lasting choices. Until the writers' CHAIN_ECHOES / CHAIN_ECHOES_2 merge, a stub stands in (node checks and the
+   browser checks' /echo-stub.html page). The stub fills only what is missing, so a half-merged build is still covered. */
+const ECHO_REAL = [/\bconst CHAIN_ECHOES\s*=/.test(js), /\bconst CHAIN_ECHOES_2\s*=/.test(js)];
+const withEchoStub = code => {
+  if(ECHO_REAL[0] && ECHO_REAL[1]) return code;
+  let inj = `  const __echoTitles = [...CHAINS, ...(typeof WORLD_CHAINS !== "undefined" && Array.isArray(WORLD_CHAINS) ? WORLD_CHAINS : [])].map(c => c.t);
+  const __echoOne = w => ({label: "When {F} came for the {O}, {H} chose " + w + ".", b: ["N|Days later, {H} still remembers choosing " + w + " at the climax.", "A|I keep thinking about what you did back then, {H}."]});
+  const __echoStub = () => ({power: __echoOne("power"), bond: __echoOne("the bond"), resolve: __echoOne("resolve")});\n`;
+  if(!ECHO_REAL[0]) inj += `  const CHAIN_ECHOES = Object.fromEntries(__echoTitles.filter(t => ${ECHO_REAL[1] ? "!CHAIN_ECHOES_2[t]" : "true"}).map(t => [t, __echoStub()]));\n`;
+  if(!ECHO_REAL[1]) inj += `  const CHAIN_ECHOES_2 = Object.fromEntries(__echoTitles.filter(t => !CHAIN_ECHOES[t]).map(t => [t, __echoStub()]));\n`;
+  return code.replace("  function rng(seed)", inj + "  function rng(seed)");
+};
+const ECHO_STUB_NOTE = ECHO_REAL[0] && ECHO_REAL[1] ? "" : "STUB CHAIN_ECHOES (writers' data not merged yet); ";
+
+/* R20a (P-006): a node simulation of the logic's rules (project + commitScene, mirrored) over the real engine:
+   12 worlds x 20 series x 18 eps, random tags, random bond moments. Every choice ending part 4 of a chain records exactly
+   one echo (nothing else does); each echo plays exactly once, 1-3 eps later (later only when no eligible scene came first),
+   never in an ineligible scene; every scene <= 10 beats, no unfilled slot, no lowercase sentence start; deterministic. */
+try {
+  if(!ENG) throw new Error("the engine did not load (see L10)");
+  const src = js.slice(js.indexOf("const Engine = (() => {"), js.indexOf("/* ---------- scene generation"));
+  const cleanF = (x, n) => String(x ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+  const E = new Function("hash", "clean", "PALETTE", "SCENES_PER_EP", "BOND_ROLES", withEchoStub(src) + "\nreturn Engine;")(hash, cleanF, ["#ffffff"], 5, ["A","R","M"]);
+  const worlds = [...js.matchAll(/\{id:"([a-z]+)", name:"[^"]+", blurb:"[^"]*", desc:/g)].map(m=>m[1]), bad = [];
+  const SENT = /(^|[.!?]["”']? +)[a-z]/, ALLOW = /\b(?:[a-z]\.){2,} [a-z]|\b(?:vs|e\.g|i\.e)\. [a-z]/;
+  const TG = ["power","bond","resolve"], hist = {}, tot = {recs:0, plays:0, late:0, scenes:0, skippedDue:0};
+  const lcg = seed => { let a = seed >>> 0 || 1; return () => (a = (Math.imul(a, 1664525) + 1013904223) >>> 0) / 4294967296; };
+  const sim = (world, sd, count) => {
+    const r = lcg(hash(world) * 7 + sd * 131 + 1), log = [];
+    const st = {series:"Echo Sim " + sd, hero:{name:["Tess","Kai","Ren"][sd % 3], power:"wind magic"}, world, ep:1, sceneInEp:0, sceneNo:0,
+      stats:{power:5,bond:5,resolve:5}, cast:[], scene:null, echoes:[], epChain:null};
+    const names = E.roles(st), where = `${world} #${sd}`;
+    for(let g = 0; g < 400 && st.ep <= 18; g++){
+      const tag = st.scene ? TG[Math.floor(r() * 3)] : null, action = st.scene ? "I act" : "starts an ordinary day";
+      // project()
+      const s = JSON.parse(JSON.stringify(st));
+      if(s.scene && s.scene.episodeEnd){ s.ep++; s.sceneInEp = 0; }
+      if(!s.scene) s.sceneInEp = 0;
+      s.bondDue = null; s.seasonOpen = 0; s.seasonEnding = null;
+      if(s.scene && !s.scene.interlude && !s.scene.episodeEnd && r() < .12){ const role = ["A","R","M"][Math.floor(r() * 3)], tier = 1 + Math.floor(r() * 3); if(E.hasBondScene(role, tier)) s.bondDue = {role, name:names[role], tier}; }
+      if(!s.bondDue && s.scene && s.ep % 6 === 0 && s.sceneInEp + 1 >= 5) s.seasonEnding = {id:"dawn", name:"Dawn", tone:"", reasons:[], season:Math.ceil(s.ep / 6)};
+      if(!s.bondDue && s.scene && s.ep > 1 && s.ep % 6 === 1 && s.sceneInEp === 0) s.seasonOpen = Math.ceil(s.ep / 6);
+      const rec = tag ? E.echoRecord(st, tag) : null;
+      s.echoDue = E.echoDue(s);
+      if(JSON.stringify(rec) !== JSON.stringify(tag ? E.echoRecord(st, tag) : null) || JSON.stringify(s.echoDue) !== JSON.stringify(E.echoDue(s))) bad.push(`${where}: echo decision not deterministic`);
+      // Independent expectations.
+      const part4 = !!(st.scene && !st.scene.interlude && !st.scene.episodeEnd && st.sceneInEp === 4 && E.chainTitle(st));
+      if(tag && part4 && !rec) bad.push(`${where} ep ${st.ep}: part-4 choice recorded nothing`);
+      if(rec && !part4) bad.push(`${where} ep ${st.ep} scene ${st.sceneInEp}: recorded outside a part-4 choice`);
+      if(rec && (rec.t !== E.chainTitle(st) || rec.tag !== tag || rec.ep !== st.ep || !rec.label || rec.label.length > 90 || /\{[A-Z]+\}/.test(rec.label) || SENT.test(rec.label))) bad.push(`${where}: bad record ${JSON.stringify(rec)}`);
+      const elig = !!(s.scene && !s.bondDue && s.ep > 1 && s.ep % 6 !== 0 && !(s.sceneInEp === 0 && (s.ep % 6 === 1 || E.chainTitle(s))));
+      const pending = st.echoes.find(e => !e.used && e.ep < s.ep);
+      if(!elig && s.echoDue) bad.push(`${where} ep ${s.ep} scene ${s.sceneInEp + 1}: echo due in an ineligible scene`);
+      if(elig && pending && (!s.echoDue || s.echoDue.t !== pending.t || s.echoDue.ep !== pending.ep)) bad.push(`${where} ep ${s.ep}: oldest pending echo not due`);
+      if(elig && pending && s.ep - pending.ep > 3) tot.late++;
+      const sc = E.scene(s, action, tag); tot.scenes++;
+      const txt = JSON.stringify([sc.beats, sc.choices, sc.memory]);
+      if(sc.beats.length > 10) bad.push(`${where} ep ${s.ep}: ${sc.beats.length} beats`);
+      if(/\{[A-Z]+\}/.test(txt)) bad.push(`${where} ep ${s.ep}: unfilled slot`);
+      sc.beats.forEach(b => { if(SENT.test(b.text) && !ALLOW.test(b.text)) bad.push(`${where} ep ${s.ep}: lowercase start "${b.text.slice(0, 60)}"`); });
+      if(s.echoDue ? !(sc.echoN >= 2) : sc.echoN) bad.push(`${where} ep ${s.ep}: echoN ${sc.echoN} with due ${!!s.echoDue}`);
+      if(ECHO_STUB_NOTE && s.echoDue && !/climax/.test(sc.beats[0].text)) bad.push(`${where}: echo lines not first`);
+      // commitScene()
+      const bd = s.bondDue;
+      st.ep = s.ep; st.sceneInEp = s.sceneInEp;
+      if(!bd && !(st.epChain && st.epChain.ep === st.ep)) st.epChain = {ep:st.ep, t:E.chainTitle(s)};
+      if(rec && !st.echoes.some(e => e.t === rec.t && e.ep === rec.ep)){ st.echoes.push(Object.assign({}, rec, {used:false})); tot.recs++; if(st.echoes.length > 12) st.echoes.splice(0, st.echoes.length - 12); }
+      if(s.echoDue && !bd){
+        const e = st.echoes.find(e => !e.used && e.t === s.echoDue.t && e.ep === s.echoDue.ep);
+        if(!e) bad.push(`${where}: due echo not in the list`);
+        else { e.used = true; e.plays = (e.plays || 0) + 1; tot.plays++; const d = st.ep - e.ep; hist[d] = (hist[d] || 0) + 1; if(d < 1) bad.push(`${where}: echo played in its own episode`); }
+      }
+      st.scene = {episodeEnd: !!sc.episodeEnd && !bd, interlude: !!bd};
+      if(!bd) st.sceneInEp++;
+      st.sceneNo++;
+      log.push(JSON.stringify([sc.beats, sc.echoN, rec, s.echoDue]));
+    }
+    st.echoes.forEach(e => { if(e.ep <= st.ep - 4 && !e.used) bad.push(`${where}: echo from ep ${e.ep} never played (now ep ${st.ep})`); if((e.plays || 0) > 1) bad.push(`${where}: echo played ${e.plays} times`); });
+    return log.join("\n");
+  };
+  let det = 0;
+  for(const world of worlds) for(let sd = 0; sd < 20; sd++){
+    const a = sim(world, sd);
+    if(sd < 2){ det++; if(a !== sim(world, sd)) bad.push(`${world} #${sd}: two runs differ`); }
+    if(bad.length > 20) break;
+  }
+  if(!tot.recs || !tot.plays) bad.push(`no echoes recorded (${tot.recs}) or played (${tot.plays})`);
+  ok("R20a lasting choices: record, payoff timing, eligibility", !bad.length, bad.slice(0, 6).join("; ") ||
+    `${ECHO_STUB_NOTE}${tot.scenes} scenes over ${worlds.length} worlds x 20 series x 18 eps: ${tot.recs} recorded, ${tot.plays} played; eps later ${Object.entries(hist).map(([d, n]) => `${d}:${n}`).join(" ")}; ${tot.late} plays after 3 eps (no eligible scene sooner); ${det} reruns identical`);
+} catch(e){ ok("R20a lasting choices: record, payoff timing, eligibility", false, e.message); }
+
 /* ---------- runtime checks ---------- */
 const MOCK = (delay) => `window.__calls=0;window.__prompts=[];window.claude={use:async n=>n==='sample'?Object.assign(async()=>({text:''}),{json:async(p,o)=>{window.__calls++;window.__prompts.push(p);await new Promise((r,j)=>{const t=setTimeout(r,${delay});o&&o.signal&&o.signal.addEventListener('abort',()=>{clearTimeout(t);j({code:'cancelled'})})});const fin=p.includes('FINAL scene');return {episodeTitle:p.includes('FIRST scene')?'Ep':'',location:'Rooftop',time:'dusk',mood:fin?'battle':'calm',beats:[{speaker:'Narrator',text:'Beat one.'},{speaker:'Rin',text:'Beat two!'}],choices:[{text:'A',tag:'power'},{text:'B',tag:'bond'},{text:'C',tag:'resolve'}],special:{text:'Big',tag:'power',min:3},newCharacters:[{name:'Rin',role:'Rival',color:'#ff0000'}],bondChanges:{Rin:2,rin:2,RIN:2},memory:'m',episodeEnd:fin,nextEpisodeTitle:fin?'Next':'',keyChoice:fin?'k':''}}}):null};`;
 
@@ -546,10 +672,11 @@ async function runtime(){
   /* Pages are served over http://127.0.0.1, like the real artifact (https), not file://. Headless Chromium sometimes gave a
      file:// page EMPTY localStorage right after location.reload() (R13 flaked about half the time: "save Home Story,
      backup null" was the seed being written again into wiped storage). Over http the same reloads keep their storage. */
-  const srv = require("http").createServer((q, r) => { r.writeHead(200, {"content-type":"text/html; charset=utf-8", "cache-control":"no-store"}); r.end(fs.readFileSync(FILE)); });
+  // /echo-stub.html (P-006): the game with stub echo data filling whatever the writers' CHAIN_ECHOES don't (see withEchoStub).
+  const srv = require("http").createServer((q, r) => { r.writeHead(200, {"content-type":"text/html; charset=utf-8", "cache-control":"no-store"}); r.end(q.url.startsWith("/echo-stub.html") ? withEchoStub(fs.readFileSync(FILE, "utf8")) : fs.readFileSync(FILE)); });
   await new Promise(r => srv.listen(0, "127.0.0.1", r));
-  const URL = `http://127.0.0.1:${srv.address().port}/anime-arc.html`;
-  const page = async (init, w=390, h=844) => { const p = await b.newPage({viewport:{width:w,height:h}}); p.errs = []; p.on("pageerror", e => p.errs.push(e.message)); p.on("dialog", d => { p.errs.push("DIALOG " + d.message()); d.dismiss(); }); if(init) await p.addInitScript(init); await p.goto(URL); return p; };
+  const URL = `http://127.0.0.1:${srv.address().port}/anime-arc.html`, ECHO_URL = `http://127.0.0.1:${srv.address().port}/echo-stub.html`;
+  const page = async (init, w=390, h=844, url) => { const p = await b.newPage({viewport:{width:w,height:h}}); p.errs = []; p.on("pageerror", e => p.errs.push(e.message)); p.on("dialog", d => { p.errs.push("DIALOG " + d.message()); d.dismiss(); }); if(init) await p.addInitScript(init); await p.goto(url || URL); return p; };
   const ready = async (p) => { for(let i=0;i<60;i++){ if(await p.locator(".titlecard").count()) await p.click(".titlecard").catch(()=>{}); if(await p.isVisible("#dlg") && (await p.textContent("#line")).length) return true; await p.waitForTimeout(100); } return false; };
   const pump = async (p, scenes) => {
     for(let n=0; n<scenes; n++){
@@ -1274,6 +1401,162 @@ async function runtime(){
         if(!qs || !qs.epChain || qs.epChain.ep !== E || qs.epChain.t !== fWant || await q.evaluate(() => window.__pwned)) bad.push(`forged epChain: saved ${JSON.stringify(qs && qs.epChain)}, want "${fWant}"`);
         ok("R19b old mid-episode save keeps its chain", !bad.length && !p.errs.length && !q.errs.length, bad.slice(0,5).join("; ") + ((p.errs.length || q.errs.length) ? " errors " + [...p.errs, ...q.errs].join(" | ") : "") || `ep ${E}: legacy "${legacy}" kept to the end (new rule would give "${T(E, 0)}"); ep ${E+1}: "${next}" stored`);
         await p.close(); await q.close(); }
+    }
+    /* R20b-d (P-006): lasting choices in the real game, over http. Pages load /echo-stub.html, which carries stub echo data
+       until the writers' CHAIN_ECHOES merge (the stub only fills what is missing). Toasts are logged by an observer, since a
+       badge toast can replace one 900 ms later. */
+    { const TOASTS = `window.__toasts=[];new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes)if(n.classList&&n.classList.contains("toast"))window.__toasts.push({cls:n.className,text:n.textContent});}).observe(document,{childList:true,subtree:true});`;
+      const epage = init => page(init, 390, 844, ECHO_URL);
+      const waitScene = async (p, n0) => { let st = null; for(let j = 0; j < 60; j++){ st = await readKey(p, SK); if(st && st.sceneNo > n0) break; await p.waitForTimeout(100); } return st; };
+      const who = {series:"Echo Test", hero:{name:"Tess", power:"wind"}, world:"academy"};
+      const T = ep => ENG ? ENG.chainTitle(Object.assign({}, who, {ep, sceneInEp:0})) : "";
+      // A chain episode E whose next episode is a plain one (not a finale, opener or chain): the echo plays in its scene 1.
+      let E = 0;
+      for(let e = 2; e < 60 && !E; e++) if(e % 6 && T(e) && (e + 1) % 6 && (e + 1) % 6 !== 1 && !T(e + 1)) E = e;
+      if(!E) ok("R20b lasting choice recorded and paid off in the game", false, "no suitable episode (engine not loaded?)");
+      else {
+        const bad = [], title = T(E);
+        const p = await epage(TOASTS + seed(story(who.series, {ep:E, sceneInEp:3, sceneNo:E * 5 + 3, sinceBond:0, epChain:{ep:E, t:title}})));
+        await p.click("#continueBtn"); await ready(p);
+        let st = await readKey(p, SK);
+        if(Array.isArray(st.echoes) && st.echoes.length) bad.push("seeded save already has echoes");
+        // Part 4 is written by the first choice.
+        await advanceTo(p, ".choice:not(.locked)");
+        await p.locator(".choice:not(.locked)").first().click();
+        st = await waitScene(p, E * 5 + 3);
+        if(st.sceneInEp !== 4 || (st.echoes || []).length) bad.push(`after part 4: sceneInEp ${st.sceneInEp}, echoes ${JSON.stringify(st.echoes)}`);
+        // Triple-click the part-4 choice (L22): one scene, one echo.
+        await ready(p); await advanceTo(p, ".choice:not(.locked)");
+        const tag = st.scene.choices[0].tag, n4 = st.sceneNo;
+        await p.evaluate(() => { const b = document.querySelector(".choice:not(.locked)"); b.click(); b.click(); b.click(); });
+        st = await waitScene(p, n4);
+        await p.waitForTimeout(600);
+        st = await readKey(p, SK);
+        if(st.sceneNo !== n4 + 1) bad.push(`triple click wrote ${st.sceneNo - n4} scenes`);
+        if(!st.echoes || st.echoes.length !== 1) bad.push("echoes after part 4 choice: " + JSON.stringify(st.echoes));
+        const ec = (st.echoes || [])[0] || {};
+        if(ec.t !== title || ec.tag !== tag || ec.ep !== E || ec.used !== false || !ec.label) bad.push("recorded echo " + JSON.stringify(ec));
+        let toasts = await p.evaluate(() => window.__toasts);
+        if(!toasts.some(t => /\becho\b/.test(t.cls) && t.text === "↺ This choice will be remembered.")) bad.push("no remembered toast: " + JSON.stringify(toasts));
+        // Reload mid-way (part 5 on screen): still one echo, not used.
+        await p.reload(); await p.waitForTimeout(300);
+        if(await p.isVisible("#continueBtn")) await p.click("#continueBtn");
+        await ready(p);
+        st = await readKey(p, SK);
+        if(!st.echoes || st.echoes.length !== 1 || st.echoes[0].used) bad.push("after reload: " + JSON.stringify(st.echoes));
+        // Play on until the echo comes back (scene 1 of ep E+1).
+        let paid = null, sawEcho = false, sawLine = false;
+        for(let i = 0; i < 6 && !paid; i++){
+          await advanceTo(p, ".choice:not(.locked), .endcard");
+          if(await p.locator(".endcard").count()){ await p.locator(".endcard button").first().click().catch(()=>{}); await p.waitForTimeout(150); await advanceTo(p, ".choice:not(.locked)"); }
+          const n0 = (await readKey(p, SK)).sceneNo;
+          await p.locator(".choice:not(.locked)").first().click();
+          st = await waitScene(p, n0); await ready(p);
+          if((st.memory || []).some(m => m.startsWith("↺ "))){
+            paid = st;
+            const v = await p.evaluate(() => ({cls: document.getElementById("dlg").classList.contains("echo"), full: document.getElementById("line").dataset.full}));
+            sawEcho = v.cls; sawLine = v.full === st.scene.beats[0].text;
+          }
+        }
+        if(!paid) bad.push("the echo never came back");
+        else {
+          if(paid.ep !== E + 1) bad.push(`echo came back in ep ${paid.ep}, want ${E + 1}`);
+          if(!paid.echoes[0].used || paid.echoes[0].skip) bad.push("echo not marked used: " + JSON.stringify(paid.echoes));
+          if(!(paid.scene.echoN >= 2)) bad.push("scene echoN " + paid.scene.echoN);
+          if(!sawEcho || !sawLine || paid.beatIdx !== 0) bad.push(`#dlg.echo ${sawEcho} on the first echo line ${sawLine}`);
+          if(paid.memory.filter(m => m === "↺ " + ec.label).length !== 1) bad.push("memory line missing");
+          toasts = await p.evaluate(() => window.__toasts);
+          if(!toasts.some(t => /\becho\b/.test(t.cls) && t.text === `↺ Your choice in “${title}” mattered.`)) bad.push("no mattered toast: " + JSON.stringify(toasts.slice(-3)));
+          // Reload in the middle of the payoff scene: no second play, no second memory line.
+          await p.reload(); await p.waitForTimeout(300);
+          if(await p.isVisible("#continueBtn")) await p.click("#continueBtn");
+          await ready(p);
+          // Past the echo lines the class goes away.
+          for(let i = 0; i < 6; i++){ const s2 = await readKey(p, SK); if(s2.beatIdx >= s2.scene.echoN) break; await p.click("#line").catch(()=>{}); await p.waitForTimeout(80); await p.click("#line").catch(()=>{}); await p.waitForTimeout(80); }
+          if(await p.evaluate(() => document.getElementById("dlg").classList.contains("echo"))) bad.push("#dlg.echo still on after the echo lines");
+          await advanceTo(p, ".choice:not(.locked)");
+          const n1 = (await readKey(p, SK)).sceneNo;
+          await p.locator(".choice:not(.locked)").first().click();
+          st = await waitScene(p, n1); await ready(p);
+          if(st.memory.filter(m => m.startsWith("↺ ")).length !== 1 || st.scene.echoN) bad.push("echo played twice");
+          if(await p.evaluate(() => document.getElementById("dlg").classList.contains("echo"))) bad.push("#dlg.echo on a normal scene");
+          // Menu: the list shows the echo that came back.
+          await p.click("#menuBtn"); await p.waitForTimeout(200);
+          const m = await p.evaluate(() => ({hidden: document.getElementById("echoWrap").hidden, items: [...document.querySelectorAll("#echoList li")].map(li => ({text: li.textContent, back: !!li.querySelector(".echoback")}))}));
+          if(m.hidden || m.items.length !== 1 || !m.items[0].back || !m.items[0].text.startsWith(ec.label)) bad.push("menu list " + JSON.stringify(m));
+          await p.click("#closePanel");
+        }
+        ok("R20b lasting choice recorded and paid off in the game", !bad.length && !p.errs.length, (bad.slice(0, 5).join("; ") + (p.errs.length ? " errors " + p.errs.join(" | ") : "")) ||
+          `${ECHO_STUB_NOTE}"${title}" ep ${E} part 4 (${tag}, triple-clicked): 1 echo, toast; came back in ep ${E + 1} with #dlg.echo, toast, memory line, Menu entry; reloads mid-way: no double record or play`);
+        await p.close();
+      }
+
+      // R20c: a tampered echoes value loads cleanly (<= 12, no injected element, only real titles); an old save gets [].
+      { const bad = [], titles = [];
+        for(let e = 2; e < 80 && titles.length < 8; e++){ const t = T(e); if(t && !titles.includes(t)) titles.push(t); }
+        const junk = [];
+        for(let i = 0; i < 100; i++) junk.push({t: titles[i % titles.length], tag: ["power","bond","resolve"][i % 3], ep: 1 + Math.floor(i / titles.length), label: "Old choice " + i + ".", used: i % 2 === 0});
+        junk.push(null, "str", 5, {t:"<img src=x onerror=window.__pwned=1>", tag:"power", ep:2, label:"fake", used:true}, {t:titles[0], tag:"evil", ep:50, label:"bad tag", used:true},
+          {t:titles[0], tag:"bond", ep:"51", label:"string ep", used:true}, {t:titles[1], tag:"bond", ep:52, label:{x:1}, used:true},
+          {t:titles[2], tag:"bond", ep:53, label:"<img src=x onerror=window.__pwned=1> came back.", used:true});
+        const p = await epage(seed(story("Echo Tamper", {ep:4, sceneInEp:1, sceneNo:21, echoes: junk})));
+        await p.click("#continueBtn"); await ready(p);
+        await p.click("#menuBtn"); await p.waitForTimeout(200);
+        const m = await p.evaluate(() => ({n: document.querySelectorAll("#echoList li").length, img: document.querySelectorAll("#panel img, #echoList *:not(li):not(span)").length, html: [...document.querySelectorAll("#echoList li")].some(li => li.textContent.includes("<img")), pw: window.__pwned}));
+        if(m.n > 12 || m.img || m.pw || !m.html) bad.push("menu " + JSON.stringify(m));
+        await p.click("#closePanel");
+        await advanceTo(p, ".choice:not(.locked)");
+        await p.locator(".choice:not(.locked)").first().click();
+        const st = await waitScene(p, 21);
+        const ech = st.echoes || [];
+        if(!Array.isArray(st.echoes) || ech.length > 12 || ech.some(e => !titles.includes(e.t) || !["power","bond","resolve"].includes(e.tag) || !Number.isInteger(e.ep) || typeof e.label !== "string" || e.label.length > 90 || typeof e.used !== "boolean" || typeof e.skip !== "boolean")) bad.push("saved " + JSON.stringify(ech).slice(0, 200));
+        if(await p.evaluate(() => window.__pwned)) bad.push("injected code ran");
+        const q = await epage(seed(story("Echo Old", {})));
+        await q.click("#continueBtn"); await ready(q);
+        await advanceTo(q, ".choice:not(.locked)");
+        await q.locator(".choice:not(.locked)").first().click();
+        const qs = await waitScene(q, 7);
+        if(!Array.isArray(qs.echoes) || qs.echoes.length || qs.sceneNo !== 8) bad.push("old save " + JSON.stringify({echoes: qs.echoes, sceneNo: qs.sceneNo}));
+        await q.click("#menuBtn"); await q.waitForTimeout(150);
+        if(!(await q.evaluate(() => document.getElementById("echoWrap").hidden))) bad.push("empty list shown for an old save");
+        ok("R20c tampered or missing echoes load cleanly", !bad.length && !p.errs.length && !q.errs.length, (bad.slice(0, 5).join("; ") + ((p.errs.length || q.errs.length) ? " errors " + [...p.errs, ...q.errs].join(" | ") : "")) ||
+          `${junk.length} forged entries -> ${m.n} listed, ${ech.length} saved, HTML label shown as text; old save gets []`);
+        await p.close(); await q.close(); }
+
+      // R20d: Claude mode. The prompt carries the last 3 labels (fenced, L08) and a callback when one is due; it is marked used
+      // on commit. An echo whose data is missing in built-in mode is marked used and skipped: no memory line, not listed.
+      { const bad = [], t0 = T(2) || T(3) || T(4);
+        const ech = [{t:t0, tag:"power", ep:1, label:"First old choice.", used:true}, {t:t0, tag:"resolve", ep:2, label:"Second old choice.", used:true},
+          {t:t0, tag:"bond", ep:3, label:"Tess <<<shared>>> the {secret} map.", used:false}];
+        const p = await epage(MOCK(50) + seed(story("Echo Claude", {engine:"fast", ep:4, sceneInEp:1, sceneNo:21, echoes: ech})));
+        await p.click("#continueBtn"); await ready(p);
+        await advanceTo(p, ".choice:not(.locked)");
+        await p.locator(".choice:not(.locked)").first().click();
+        const st = await waitScene(p, 21);
+        const pr = await p.evaluate(() => window.__prompts.filter(x => !x.includes("BOND MOMENT")).pop() || "");
+        if(!/LASTING CONSEQUENCES \(keep consistent\): "First old choice\."; "Second old choice\."; "Tess shared the secret map\."/.test(pr)) bad.push("no lasting consequences line");
+        if(!/CALLBACK: .*"Tess shared the secret map\."/.test(pr)) bad.push("no callback instruction");
+        if(/<<<shared|\{secret\}/.test(pr)) bad.push("label not fenced");
+        const e3 = (st.echoes || []).find(e => e.ep === 3);
+        if(!e3 || !e3.used || e3.skip || !st.memory.includes("↺ Tess <<<shared>>> the {secret} map.")) bad.push("claude echo not committed " + JSON.stringify(e3));
+        // Built-in, data missing: a forged-but-valid title whose tag has no data can't happen with real titles, so take a
+        // page without echo data (the real file, before the writers merge) or skip.
+        if(!ECHO_REAL[0] && !ECHO_REAL[1]){
+          const q = await page(seed(story("Echo Skip", {ep:4, sceneInEp:1, sceneNo:21, echoes:[{t:t0, tag:"bond", ep:3, label:"No data for this one.", used:false}]})));
+          await q.click("#continueBtn"); await ready(q);
+          await advanceTo(q, ".choice:not(.locked)");
+          await q.locator(".choice:not(.locked)").first().click();
+          const qs = await waitScene(q, 21); await ready(q);
+          const e = (qs.echoes || [])[0];
+          if(!e || !e.used || !e.skip || qs.memory.some(m => m.startsWith("↺ ")) || qs.scene.echoN) bad.push("missing data not skipped " + JSON.stringify(e));
+          await q.click("#menuBtn"); await q.waitForTimeout(150);
+          if(!(await q.evaluate(() => document.getElementById("echoWrap").hidden))) bad.push("skipped echo listed");
+          if(q.errs.length) bad.push("errors " + q.errs.join(" | "));
+          await q.close();
+        }
+        ok("R20d lasting choices in Claude mode + missing-data fallback", !bad.length && !p.errs.length, (bad.slice(0, 5).join("; ") + (p.errs.length ? " errors " + p.errs.join(" | ") : "")) ||
+          `prompt has 3 fenced labels and the callback; marked used on commit${!ECHO_REAL[0] && !ECHO_REAL[1] ? "; built-in with no data: used+skip, not listed" : " (missing-data fallback not exercised: real data present)"}`);
+        await p.close(); }
     }
   } catch(e){ ok("R99 runtime harness", false, e.message); }
   await b.close(); srv.close();
