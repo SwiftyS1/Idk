@@ -172,3 +172,9 @@ Format: **ID. Title** · what happened · root cause · rule · how it's checked
 - Root cause: the work was split across roles, and nobody checked that the receiving role actually used the hook.
 - Rule: when a role adds a class, data attribute or event for another role, the Lead lists it at merge time and confirms it is consumed. A check compares computed styles or behaviour with and without the hook.
 - Check: R21e.
+
+**L32. A new full-screen overlay below the toast layer**
+- What (P-008 QA): the "Badge unlocked" toast and stat pops drew on top of the ending credits' title. Every player's first finale awards a badge, so everyone would see it.
+- Root cause: the toast (z-index 12) and stat pops sit above the new credits overlay (10), and nobody tested the overlay with a save that awards a badge.
+- Rule: every new full-screen overlay either holds toasts and stat pops back until it closes, or gives them a spot that doesn't overlap. Test it with a save that awards a badge.
+- Check: R22f.
