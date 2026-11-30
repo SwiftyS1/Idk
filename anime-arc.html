@@ -137,7 +137,10 @@ button{cursor:pointer}
 .log li.ephead{border-color:var(--gold);color:var(--gold);font-family:var(--f-ui);font-weight:700}
 .danger{background:transparent;border:1px solid #ff4f8b80;color:#ff8fb5;border-radius:10px;padding:9px 12px}
 
-.toast{position:absolute;left:50%;top:64px;transform:translateX(-50%);z-index:12;background:var(--gold);color:#1a1230;font-family:var(--f-ui);font-weight:700;font-size:13px;padding:7px 14px;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.4);max-width:calc(100% - 32px);text-align:center}
+/* Toast (P-003): its own slot under the location tag and above the bond banner's slot (L20). Desktop: tag ends ~83px, banner starts 150px.
+   z-index 12, above the Menu panel on purpose: "Look saved." and storage warnings fire while the Menu is open, and on phones the panel covers the
+   whole screen, so a toast under it would never be read. It is a status pill only: pointer-events:none, so it never blocks a tap on the panel. */
+.toast{position:absolute;left:50%;top:92px;transform:translateX(-50%);z-index:12;pointer-events:none;background:var(--gold);color:#1a1230;font-family:var(--f-ui);font-weight:700;font-size:13px;line-height:1.3;padding:7px 14px;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.4);width:max-content;max-width:min(560px,calc(100% - 32px));text-align:center;text-wrap:balance}
 .err{color:#ffb3c9;font-size:14px;margin-top:8px}
 
 
@@ -197,6 +200,32 @@ button{cursor:pointer}
 .badge .ic{font-family:var(--f-display);font-size:18px;color:var(--gold)}
 .badge.locked{opacity:.5;border-style:dashed}
 .badge.locked .ic{color:var(--muted)}
+/* Season finale card (P-003): the ending name is the hero, with its tone in small caps and 2-3 reasons as check chips.
+   The gold frame needs :has(); without it the card is a normal endcard and the gold ending name still carries it. Rules are kept separate so an
+   unsupported :has() only drops its own rule. */
+.endcard{align-items:safe center}
+.endcard .ending-name{font-family:var(--f-display);font-size:clamp(32px,9.5vw,54px);line-height:1.02;letter-spacing:.01em;text-wrap:balance;overflow-wrap:anywhere;margin:2px 0 0;color:var(--gold);background:linear-gradient(100deg,#ffe9a8 0%,var(--gold) 38%,#ff9db8 72%,var(--hot) 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(3px 3px 0 rgba(58,18,54,.9)) drop-shadow(0 0 18px rgba(255,209,102,.35));animation:endingin .9s .15s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes endingin{from{opacity:0;transform:scale(1.35);letter-spacing:.12em}}
+.endcard .ending-tone{font-family:var(--f-ui);font-weight:700;font-size:12px;letter-spacing:.24em;text-transform:uppercase;font-variant-caps:all-small-caps;color:var(--muted);margin-top:-6px}
+.endcard .ending-tone::before,.endcard .ending-tone::after{content:"";display:inline-block;width:22px;height:1px;vertical-align:middle;margin:0 10px;background:linear-gradient(90deg,transparent,rgba(255,209,102,.6))}
+.endcard .ending-tone::after{background:linear-gradient(90deg,rgba(255,209,102,.6),transparent)}
+.endcard ul.ending-reasons{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 8px;text-align:left;font-family:var(--f-ui);font-size:13px;line-height:1.35}
+.endcard ul.ending-reasons li{display:flex;gap:7px;align-items:baseline;max-width:100%;min-width:0;overflow-wrap:anywhere;border:1px solid rgba(255,209,102,.38);border-radius:999px;padding:5px 13px 5px 10px;background:rgba(255,209,102,.08);color:#f4ead0}
+.endcard ul.ending-reasons li::before{content:"\2713";flex:none;color:var(--gold);font-weight:700}
+.endcard:has(.ending-name){background:radial-gradient(ellipse 70% 55% at 50% 38%,rgba(255,209,102,.13),transparent 70%),rgba(10,7,26,.94)}
+.endcard:has(.ending-name) .in{max-width:500px;padding:26px clamp(16px,5vw,30px) 24px;border-radius:20px;border:2px solid transparent;background:linear-gradient(170deg,#21183f,#140f2c) padding-box,linear-gradient(140deg,#fff3c4,var(--gold) 30%,#b9852a 55%,var(--gold) 75%,#ff9db8) border-box;box-shadow:0 0 0 5px rgba(255,209,102,.08),0 0 44px rgba(255,209,102,.22),0 18px 50px rgba(0,0,0,.5);animation:seasonin .6s ease-out both}
+.endcard:has(.ending-name) .big{font-size:clamp(20px,5.2vw,30px);text-shadow:2px 2px 0 var(--hot)}
+@keyframes seasonin{from{opacity:0;transform:translateY(12px) scale(.97)}}
+/* Endings shelf in the Menu (P-003): 6 slots, 2 per row in the 400px panel and still 2 at 320px. Found = gold-edged card; locked = dashed silhouette. */
+.endings{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
+.ending{position:relative;display:grid;align-content:start;gap:3px;min-width:0;overflow-wrap:anywhere;border-radius:12px;padding:10px 10px 11px;border:1px solid transparent;background:linear-gradient(165deg,#2b2140,#1a1430) padding-box,linear-gradient(135deg,#fff3c4,var(--gold) 45%,#b9852a) border-box;box-shadow:0 0 14px rgba(255,209,102,.14)}
+.ending .ic{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;margin-bottom:3px;font-family:var(--f-display);font-size:15px;line-height:1;color:#3a1a00;background:radial-gradient(circle at 35% 30%,#fff3c4,var(--gold) 60%,#c8902f)}
+.ending b{display:block;font-family:var(--f-ui);font-size:13px;line-height:1.3;color:#ffe9a8}
+.ending small{display:block;color:var(--muted);font-size:11px;line-height:1.35}
+.ending.locked{background:repeating-linear-gradient(135deg,rgba(255,255,255,.035) 0 6px,transparent 6px 12px),rgba(8,6,20,.45);border:1px dashed rgba(182,174,214,.35);box-shadow:inset 0 0 18px rgba(0,0,0,.35)}
+.ending.locked .ic{color:var(--muted);background:rgba(255,255,255,.06);border:1px dashed rgba(182,174,214,.4)}
+.ending.locked b{color:var(--muted);letter-spacing:.18em}
+.ending.locked small{font-style:italic;opacity:.85}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:999px;padding:7px 14px;font-family:var(--f-ui);font-size:14px}
 .chip[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#fff}
@@ -235,8 +264,8 @@ button{cursor:pointer}
 .reveals li{position:relative;padding-left:15px}
 .reveals li::before{content:"\2665";position:absolute;left:0;top:0;color:var(--hot);font-size:10px;line-height:17px}
 /* The banner has its own slot under the HUD, the location tag, the toast and the stat/name pops (the name pop floats ~40px under the HUD, which wraps taller on narrow phones). z-index 9: above the dialogue box, under the Menu panel (11). */
-@media (max-width:560px){.bondbanner{top:172px}}
-@media (max-width:389.98px){.bondbanner{top:204px}}
+@media (max-width:560px){.bondbanner{top:172px}.toast{top:120px;border-radius:16px}}
+@media (max-width:389.98px){.bondbanner{top:204px}.toast{top:158px;font-size:12px;padding:6px 12px}}
 /* Phone HUD (P-002 fix): a grid with a fixed number of rows, so it can never wrap into an extra row at some in-between width and slide under the location tag.
    390-560 px: two rows (EP + stats + Menu, then the series title); the tag sits at 84px, below row 2 (HUD ends at 83px).
    Under 390 px: three rows (EP + Menu, stats, series title); the tag sits at 120px. Row 1 needs ~366px with fallback fonts, so the switch at 390 leaves slack for wider web fonts.
@@ -1899,7 +1928,16 @@ const CUES = {
   romantic: {bpm:70,  root:65, scale:[0,2,4,5,7,9,11], prog:[[0,2,4,6],[5,0,2,4],[1,3,5,0],[4,6,1,3]], style:"bells"},
   mystery:  {bpm:72,  root:57, scale:[0,2,3,6,7,8,11], prog:[[0,2,4],[0,2,4],[1,3,5],[5,0,2]], style:"sparse"},
   sad:      {bpm:62,  root:57, scale:[0,2,3,5,7,8,10], prog:[[0,2,4],[5,0,2],[2,4,6],[6,1,3]], style:"piano"},
+  // Season finale: D major, I-V-vi-IV, mid tempo; uplifting ending-credits feel, distinct from the A pentatonic title anthem.
+  finale:   {bpm:100, root:62, scale:[0,2,4,5,7,9,11], prog:[[0,2,4],[4,6,1],[5,0,2],[3,5,0]], style:"credits"},
 };
+// Finale melody, one list per bar: [16th position, scale degree (0 = D, 7 = D an octave up), length in 16ths].
+const FINALE_MELODY = [
+  [[0,4,6],[6,2,2],[8,4,4],[12,7,4]],
+  [[0,8,6],[6,6,2],[8,4,8]],
+  [[0,5,4],[4,7,4],[8,9,6],[14,8,2]],
+  [[0,7,6],[6,5,2],[8,3,4],[12,4,4]],
+];
 const music = (() => {
   let cueName = null, cue = null, bus = null, timer = null, nextT = 0, step = 0, seed = 1;
   const rnd = () => { seed = (seed*16807) % 2147483647; return (seed-1)/2147483646; };
@@ -1958,6 +1996,18 @@ const music = (() => {
         if(pos===0 || (pos%4===0 && rnd()<.4)){ const f = tone(chord[Math.floor(rnd()*chord.length)]+ (rnd()<.3?1:0), 1); synth(d, f, t, 2.2, "sine", .1, {send:.7}); synth(d, f*3.01, t, .6, "sine", .025, {send:.6}); }
         if(pos===8 && rnd()<.5) synth(d, tone(chord[1],-1), t, s16*8, "triangle", .05, {attack:.9, send:.5});
         break;
+      case "credits": {
+        // Ending credits: warm pad, rising broken chords, a 4-bar melody that enters on the second pass, soft backbeat.
+        if(pos===0) chord.forEach((n,k)=>synth(d, tone(n,0), t+k*.03, s16*16, "sawtooth", .035, {attack:.7, lp:1500, detune:k%2?7:-7, send:.35}));
+        if(pos===0||pos===8) synth(d, tone(chord[0],-2), t, s16*7, "triangle", .28, {lp:520});
+        if(pos===14) synth(d, tone(chord[0]+1,-2), t, s16*2, "triangle", .2, {lp:520});
+        if(pos%2===0){ const a = [[0,-1],[1,-1],[2,-1],[0,0],[1,0],[2,-1],[0,0],[1,-1]][pos/2]; synth(d, tone(chord[a[0]],a[1]), t, s16*3, "triangle", .075, {lp:2400, lpTo:900, send:.3}); }
+        if(pos===0||pos===8) synth(d, 96, t, .16, "sine", .3, {slideTo:44});
+        if(pos===4||pos===12) noiseHit(d, t, .09, .16, "bandpass", 2200);
+        if(pos%4===2) noiseHit(d, t, .03, .1, "highpass", 7500);
+        if(i >= 64){ const m = FINALE_MELODY[bar].find(x=>x[0]===pos); if(m){ const f = tone(m[1], 1); synth(d, f, t, s16*m[2]*1.1, "triangle", .085, {attack:.02, lp:3000, send:.4}); synth(d, f*2, t, s16*m[2], "sine", .02, {attack:.04, send:.5}); } }
+        break;
+      }
       case "piano":
         if(pos===0) synth(d, tone(chord[0],-2), t, s16*16, "triangle", .2, {lp:500});
         if(pos%2===0){ const arp = [0,1,2,1,2,1,0,1]; const n = chord[arp[(pos/2)%8]]; synth(d, tone(n, pos>=8?0:0), t, s16*6, "triangle", .1, {lp:1800, lpTo:500, send:.35}); }
