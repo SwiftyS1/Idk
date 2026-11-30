@@ -875,7 +875,7 @@ function letterSender(s){
   let best = null;
   for(const k of BOND_ROLES){
     const c = bc[k];
-    if(!c || c.status === "dead" || c.status === "missing") continue;
+    if(!c || c.status === "dead" || c.status === "missing" || !(Number(c.bond) >= 0)) continue;   // someone who dislikes you doesn't write
     if(!best || c.bond > best.c.bond) best = {role:k, c};
   }
   return best ? {role:best.role, name:best.c.name, tier:tierFor(best.c.bond)} : null;
