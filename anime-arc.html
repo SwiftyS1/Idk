@@ -147,6 +147,7 @@ button{cursor:pointer}
 
 
 [hidden]{display:none!important}
+.lettercard{position:absolute;inset:0;z-index:12;display:grid;place-items:center;overflow-y:auto;padding:16px;background:rgba(10,7,26,.9)} /* engineer placeholder for P-004; the artist owns the letter card's look */
 #flash{position:absolute;inset:0;pointer-events:none;z-index:7;opacity:0}
 #portrait.enter{animation:enter .28s cubic-bezier(.2,1.3,.4,1)}
 @keyframes enter{from{opacity:0;transform:translateX(-50%) translateY(14px) scale(.96)}}
@@ -411,6 +412,10 @@ button{cursor:pointer}
   </div>
 
   <aside class="panel" id="panel" hidden aria-label="Story menu">
+    <section id="letterWrap" hidden>
+      <button class="btn ghost" id="letterBtn" type="button" hidden></button>
+      <div id="keepWrap" hidden><div class="lbl">Keepsakes</div><ul class="keeps" id="keepList"></ul></div>
+    </section>
     <div class="row" style="justify-content:space-between">
       <h3>Cast</h3>
       <button class="iconbtn" id="closePanel" type="button">Close</button>
@@ -450,6 +455,16 @@ button{cursor:pointer}
     <h3>New series</h3>
     <div id="resetArea"><button class="danger" id="resetBtn" type="button">Start a new story</button></div>
   </aside>
+  <div id="letterCard" class="lettercard" role="dialog" aria-modal="true" aria-label="Letter" hidden>
+    <div class="paper">
+      <p class="lfrom" id="letterFrom"></p>
+      <div class="lbody" id="letterBody"></div>
+      <p class="lsign" id="letterSign"></p>
+      <div class="lreplies" id="letterReplies"></div>
+      <p class="lsent" id="letterSent" hidden>You wrote back.</p>
+      <button class="btn ghost" id="letterClose" type="button">Close</button>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -725,6 +740,7 @@ function sanitizeSave(s){
     prefetch: s.prefetch!==false,
     lastPlayed: clampN(s.lastPlayed,0,9e15,0),
     edited: s.edited === true,
+    letter: sanitizeLetter(s.letter),
   };
 }
 
@@ -785,6 +801,141 @@ function bondDueFor(s){
   }
   return null;
 }
+
+/* ---------- daily letter (P-004): one optional letter per local calendar day from the closest of ally, rival and mentor.
+   No streaks, no backlog, no day counts, no stat or bond change, no Claude call: the built-in engine writes it in both modes.
+   Only the last-read day is stored; a future or tampered date just reads as "not today" (worst case one extra letter). */
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const KEEP_IC = ["", "✿", "❖", "✶"];
+function todayKey(){ const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; }
+const plainStr = (v, n) => typeof v === "string" ? clean(v, n) : "";
+function sanitizeLetter(v){
+  const o = v && typeof v === "object" ? v : {};
+  const day = typeof o.day === "string" && DAY_RE.test(o.day) ? o.day : "";
+  let last = null;
+  const l = o.last;
+  if(l && typeof l === "object" && typeof l.day === "string" && DAY_RE.test(l.day) && BOND_ROLES.includes(l.role)){
+    const lines = (Array.isArray(l.lines) ? l.lines : []).slice(0, 5).map(x => plainStr(x, 160)).filter(Boolean);
+    const from = plainStr(l.from, 30);
+    if(lines.length && from) last = {day:l.day, from, role:l.role, tier:clampN(l.tier,0,3,0), lines, sign:plainStr(l.sign, 40), reply:plainStr(l.reply, 80)};
+  }
+  const keeps = [], seen = new Set();
+  for(const k of (Array.isArray(o.keeps) ? o.keeps : []).slice(0, 60)){
+    if(keeps.length >= 9) break;
+    if(!k || typeof k !== "object" || !BOND_ROLES.includes(k.role) || ![1,2,3].includes(k.tier)) continue;
+    const text = plainStr(k.text, 90), id = k.role + k.tier;
+    if(!text || seen.has(id)) continue;
+    seen.add(id); keeps.push({role:k.role, tier:k.tier, text});
+  }
+  return {day, last, keeps};
+}
+/* The sender: the highest bond among the living, present ally, rival and mentor. Ties go A, then R, then M. */
+function letterSender(s){
+  const bc = bondCast(s);
+  let best = null;
+  for(const k of BOND_ROLES){
+    const c = bc[k];
+    if(!c || c.status === "dead" || c.status === "missing") continue;
+    if(!best || c.bond > best.c.bond) best = {role:k, c};
+  }
+  return best ? {role:best.role, name:best.c.name, tier:tierFor(best.c.bond)} : null;
+}
+/* Engine.letter with the series' real ally/rival/mentor names (like project() does for finales). */
+function writeLetter(s, role, tier, day){
+  const bc = bondCast(s), roleCast = {};
+  for(const k of BOND_ROLES) if(bc[k]) roleCast[k] = {name:bc[k].name, role:bc[k].role};
+  try{ return Engine.letter(Object.assign({}, s, {roleCast}), role, tier, day); }catch(e){ return null; }
+}
+function letterToday(){
+  if(!state || !state.letter) return null;
+  const L = state.letter.last, t = todayKey();
+  return L && state.letter.day === t && L.day === t ? L : null;
+}
+function letterAvailable(){
+  if(!state || !state.letter || !state.scene || state.sceneNo < 3 || state.letter.day === todayKey()) return null;
+  const who = letterSender(state); if(!who) return null;
+  const w = writeLetter(state, who.role, who.tier, todayKey());
+  return w ? {who, w} : null;
+}
+let letterShown = null, letterReplied = false;
+function updateLetterUI(){
+  const avail = state ? letterAvailable() : null, read = letterToday();
+  $("menuBtn").classList.toggle("hasletter", !!avail);
+  const btn = $("letterBtn");
+  btn.hidden = !avail && !read;
+  btn.textContent = avail ? `✉ A letter from ${avail.who.name}` : read ? `✉ Today's letter from ${read.from}` : "";
+  const ul = $("keepList"); ul.replaceChildren();
+  const keeps = state && state.letter ? state.letter.keeps : [];
+  keeps.forEach(k => {
+    const li = document.createElement("li"); li.title = TIER_NAMES[k.tier] || "";
+    const ic = document.createElement("span"); ic.className = "kic"; ic.textContent = KEEP_IC[k.tier] || "✿";
+    li.append(ic, document.createTextNode(" " + k.text)); ul.append(li);
+  });
+  $("keepWrap").hidden = !keeps.length;
+  $("letterWrap").hidden = btn.hidden && !keeps.length;
+}
+function letterBlocked(){ return !state || busy || swapping || !$("letterCard").hidden || !!document.querySelector(".titlecard,.endcard"); }
+function openLetter(){
+  if(letterBlocked()) return;
+  let L = letterToday(), newKeep = "";
+  if(!L){
+    const a = letterAvailable(); if(!a) return;
+    const day = todayKey();
+    L = {day, from:clean(a.who.name,30), role:a.who.role, tier:clampN(a.who.tier,0,3,0), lines:a.w.lines.slice(0,5).map(x=>clean(x,160)).filter(Boolean), sign:clean(a.w.sign,40), reply:""};
+    if(!L.lines.length || !L.from) return;
+    state.letter.day = day; state.letter.last = L;
+    const ks = state.letter.keeps;
+    if(L.tier >= 1 && a.w.keepsake && ks.length < 9 && !ks.some(k => k.role === L.role && k.tier === L.tier)){
+      newKeep = clean(a.w.keepsake, 90);
+      ks.push({role:L.role, tier:L.tier, text:newKeep});
+    }
+    save();
+  }
+  const w = L.reply ? null : writeLetter(state, L.role, L.tier, L.day);
+  letterShown = L; letterReplied = !!L.reply;
+  const card = $("letterCard");
+  $("letterFrom").textContent = `${L.from} · ${TIER_NAMES[L.tier] || TIER_NAMES[0]}`;
+  const body = $("letterBody"); body.replaceChildren();
+  L.lines.forEach(t => { const p = document.createElement("p"); p.textContent = t; body.append(p); });
+  $("letterSign").textContent = L.sign;
+  const rw = $("letterReplies"); rw.replaceChildren();
+  (w && Array.isArray(w.replies) ? w.replies : []).slice(0, 3).forEach(t => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "lreply"; b.textContent = t;
+    b.onclick = e => { e.stopPropagation(); sendLetterReply(t); };
+    rw.append(b);
+  });
+  rw.hidden = !!L.reply || !rw.children.length;
+  $("letterSent").hidden = !L.reply;
+  card.hidden = false;
+  sfx.play("bond");
+  (rw.hidden ? $("letterClose") : rw.querySelector("button")).focus();
+  updateLetterUI();
+  if(newKeep) toast(`Keepsake: ${newKeep}`);
+}
+/* One reply per letter. letterReplied is set before anything else, so a double or triple tap writes one memory line (L22). */
+function sendLetterReply(text){
+  const L = letterShown;
+  if(letterReplied || !L || L.reply || !state || swapping || $("letterCard").hidden) return;
+  letterReplied = true;
+  const reply = clean(text, 80); if(!reply) return;
+  L.reply = reply;
+  state.memory.push(clean(`✉ ${state.hero.name} wrote back to ${L.from}: “${reply}”`, 300));
+  if(state.memory.length > 120) state.memory.splice(0, state.memory.length - 120);
+  $("letterReplies").querySelectorAll("button").forEach(b => { b.disabled = true; });
+  $("letterReplies").hidden = true;
+  $("letterSent").hidden = false;
+  save();
+  $("letterClose").focus();
+}
+function closeLetter(){
+  if($("letterCard").hidden) return;
+  $("letterCard").hidden = true; letterShown = null;
+  updateLetterUI();
+  if(!$("panel").hidden && !$("letterBtn").hidden) $("letterBtn").focus();
+  else if(!$("panel").hidden) $("closePanel").focus();
+  else $("dlg").focus({preventScroll:true});
+}
+/* ---------- end daily letter */
 
 /* ---------- seasons: 6 episodes each. The engine (never Claude) picks the ending when the season finale is written.
    ENDING_INFO is the logic's own copy of names, tones and hints, so Claude mode and the Endings shelf work without the
@@ -1751,6 +1902,36 @@ const Engine = (() => {
   const fill = (str, x) => String(str).replace(/\{(H|A|R|M|X|L|O|F|T|P|C|ATMO)\}/g, (_, k) => x[k] || "");
   const cap1 = t => t ? t[0].toUpperCase() + t.slice(1) : t;
 
+  /* Daily letter (P-004): the writer's LETTERS / LETTER_REPLIES / LETTER_KEEPSAKES may be missing or malformed, so check
+     before use. The logic picks the sender and tier; the engine only writes the letter, the same one for the same series,
+     day and sender (re-reading never changes it). Plain text only: the logic shows it with textContent. */
+  const strArr = a => Array.isArray(a) && a.length > 0 && a.every(x => typeof x === "string" && x.trim());
+  function lastEpTitle(s){
+    const mem = Array.isArray(s.memory) ? s.memory : [];
+    for(let i = mem.length - 1; i >= 0; i--){ const m = /^— Episode \d+: (.+) —$/.exec(String(mem[i])); if(m) return clean(m[1], 60); }
+    return "";
+  }
+  function letter(s, role, tier, dayKey){
+    const L = typeof LETTERS !== "undefined" && LETTERS && typeof LETTERS === "object" ? LETTERS[role] : null;
+    if(!L || typeof L !== "object" || !["A","R","M"].includes(role)) return null;
+    const t = Math.max(0, Math.min(3, Math.round(Number(tier)) || 0));
+    const body = Array.isArray(L.body) ? L.body[t] : null;
+    if(!strArr(L.open) || !strArr(body) || !strArr(L.close) || !strArr(L.sign)) return null;
+    const r = rng((seriesSeed(s) ^ hash(String(dayKey) + "|" + role + "|letter")) >>> 0);
+    const x = ctxFor(s, r), ept = lastEpTitle(s);
+    const f = (str, n) => clean(fill(str, x).replace(/\{EPT\}/g, ept), n);
+    const lines = [f(pickR(r, L.open), 160), f(pickR(r, body), 160)];
+    if(ept && strArr(L.ref)) lines.push(f(pickR(r, L.ref), 160));
+    lines.push(f(pickR(r, L.close), 160));
+    const reps = typeof LETTER_REPLIES !== "undefined" && LETTER_REPLIES && strArr(LETTER_REPLIES[role]) ? [...LETTER_REPLIES[role]] : [];
+    const replies = [];
+    while(reps.length && replies.length < 3){ const v = f(reps.splice(Math.floor(r() * reps.length), 1)[0], 80); if(v && !replies.includes(v)) replies.push(v); }
+    const ks = typeof LETTER_KEEPSAKES !== "undefined" && LETTER_KEEPSAKES && Array.isArray(LETTER_KEEPSAKES[role]) ? LETTER_KEEPSAKES[role] : [];
+    const keepsake = t >= 1 && typeof ks[t-1] === "string" ? f(ks[t-1], 90) : "";
+    const out = lines.filter(Boolean);
+    return out.length ? {lines: out.slice(0, 5), sign: f(pickR(r, L.sign), 40), replies, keepsake} : null;
+  }
+
   function speaker(code, x){
     return {N:"Narrator", H:x.H, T:`${x.H} (thoughts)`, A:x.A, R:x.R, M:x.M, X:x.X, Q:"???"}[code] || "Narrator";
   }
@@ -1906,7 +2087,7 @@ const Engine = (() => {
     const perWorld = Object.values(W).map(w => w.locs.length * w.objs.length * 3 * 2);
     return (EVENTS.length + FINALES.length + OPENERS.length * EVENTS.length) * TWISTS.length * perWorld.reduce((a,b)=>a+b, 0);
   };
-  return {scene, eventCard, combos, roles, hasBondScene, bondTheme, seasonEndingText, hasSeasonEnding: id => !!seasonEndingTpl(id), hasSeasonOpeners: () => seasonOpeners().length > 0, counts:{events:EVENTS.length, finales:FINALES.length, twists:TWISTS.length, openers:OPENERS.length, chains:CHAINS.length, worlds:Object.keys(W).length}};
+  return {scene, eventCard, combos, roles, letter, hasBondScene, bondTheme, seasonEndingText, hasSeasonEnding: id => !!seasonEndingTpl(id), hasSeasonOpeners: () => seasonOpeners().length > 0, counts:{events:EVENTS.length, finales:FINALES.length, twists:TWISTS.length, openers:OPENERS.length, chains:CHAINS.length, worlds:Object.keys(W).length}};
 })();
 
 /* ---------- scene generation ---------- */
@@ -2049,13 +2230,13 @@ function commitScene(sc, proj, action, tag, opts){
   }
   checkBadges();
   save(); saveMeta();
-  renderHud();
+  renderHud(); updateLetterUI();
   if(tag && prevStats[tag] !== state.stats[tag]) statPop(tag, state.stats[tag]-prevStats[tag]);
   bonds.forEach((b,i)=> setTimeout(()=> bondPop(b), 350 + i*300));
 }
 
 function choose(text, tag, special){
-  if(busy || !$("panel").hidden) return;
+  if(busy || !$("panel").hidden || !$("letterCard").hidden) return;
   sfx.play("confirm");
   runScene(text, tag, {special:!!special});
 }
@@ -2410,7 +2591,7 @@ function lineDone(){
 }
 
 function canAdvance(){
-  return state && state.scene && !busy && $("panel").hidden && !eyeEl && !document.querySelector(".titlecard,.endcard");
+  return state && state.scene && !busy && $("panel").hidden && $("letterCard").hidden && !eyeEl && !document.querySelector(".titlecard,.endcard");
 }
 
 function advance(){
@@ -2523,7 +2704,7 @@ function showEyecatch(proj, action, ctl){
   c.append(b);
   if(action && state.scene){ const y = document.createElement("div"); y.className="you"; y.textContent = `You: ${action}`; c.append(y); }
   const tease = document.createElement("div"); tease.className="tease";
-  const lines = [...(TEASE[state.world]||[]), ...state.memory.filter(m=>!m.startsWith("—")).slice(-3).map(m=>"Previously: "+m.replace(/^E\d+: /,"")), ...TIPS].sort(()=>Math.random()-.5);
+  const lines = [...(TEASE[state.world]||[]), ...state.memory.filter(m=>!m.startsWith("—") && !m.startsWith("✉")).slice(-3).map(m=>"Previously: "+m.replace(/^E\d+: /,"")), ...TIPS].sort(()=>Math.random()-.5);
   let li = 0; tease.textContent = lines[li];
   eyeTimers.push(setInterval(()=>{ li=(li+1)%lines.length; tease.textContent = lines[li]; }, 3200));
   const bar = document.createElement("div"); bar.className="waitbar"; bar.append(document.createElement("i"));
@@ -2627,7 +2808,7 @@ function episodeComplete(){
 }
 
 function previouslyOn(){
-  const lines = state.memory.filter(m=>!m.startsWith("—")).slice(-3).map(m=>m.replace(/^E\d+: /,""));
+  const lines = state.memory.filter(m=>!m.startsWith("—") && !m.startsWith("✉")).slice(-3).map(m=>m.replace(/^E\d+: /,""));
   if(!lines.length) return Promise.resolve();
   return overlayCard((inner, close) => {
     const sub = document.createElement("div"); sub.className="sub"; sub.textContent = `${state.series} · Episode ${state.ep}`;
@@ -3004,7 +3185,7 @@ $("startBtn").onclick = () => {
     bible:{summary:"", facts:[], threads:[]}, recent:[], picks:{power:0,bond:0,resolve:0,custom:0},
     ep:1, sceneInEp:0, beatIdx:0, scene:null, sceneNo:0, sinceBond:99, scenesWritten:0,
     engine: prev.engine || (sampleFn ? "fast" : "builtin"), textSpeed: prev.textSpeed || "normal", prefetch: prev.prefetch!==false,
-    lastPlayed:0, edited:false,
+    lastPlayed:0, edited:false, letter:sanitizeLetter(null),
   };
   if(!meta.worlds.includes(sel.world)){ meta.worlds.push(sel.world); saveMeta(); }
   $("setup").hidden = true;
@@ -3023,7 +3204,7 @@ async function resumeSaved(){
   const s = loadSave();
   if(!s){ $("continueBtn").hidden = true; const e=$("setupErr"); e.hidden=false; e.textContent="That save couldn't be read, so start a new story."; return; }
   starting = true; state = s;
-  $("setup").hidden = true; updateQuick(); renderHud();
+  $("setup").hidden = true; updateQuick(); renderHud(); updateLetterUI();
   scene.set(state.scene);
   try{
     if(Date.now() - state.lastPlayed > 10*60*1000) await previouslyOn();
@@ -3289,12 +3470,17 @@ function openPanel(showLog){
     `Scenes Claude wrote this session: ${sessionScenes} played${sessionAhead?`, plus ${sessionAhead} written ahead for instant choices`:""}. All time in this story: ${state.scenesWritten}.`;
   resetArmed(false);
   codeMenu.reset();
+  updateLetterUI();
   $("panel").hidden = false;
   $("panel").scrollTop = 0;
   if(showLog===true && !$("backlogWrap").hidden) $("backlogWrap").scrollIntoView({block:"start"});
   $("closePanel").focus();
 }
-function closePanel(){ $("panel").hidden = true; $("dlg").focus({preventScroll:true}); }
+function closePanel(){ if(!$("letterCard").hidden) closeLetter(); $("panel").hidden = true; updateLetterUI(); $("dlg").focus({preventScroll:true}); }
+$("letterBtn").onclick = e => { e.stopPropagation(); openLetter(); };
+$("letterClose").onclick = e => { e.stopPropagation(); closeLetter(); };
+$("letterCard").addEventListener("click", e => e.stopPropagation());
+document.addEventListener("visibilitychange", () => { if(!document.hidden && state) updateLetterUI(); });
 $("menuBtn").onclick = () => openPanel(false);
 $("closePanel").onclick = closePanel;
 $("engFast").onclick = () => { state.engine="fast"; save(); openPanel(false); };
@@ -3342,6 +3528,17 @@ updateAudioUi(); updateAudioStatus();
 /* ---------- input ---------- */
 $("dlg").onclick = advance;
 document.addEventListener("keydown", e=>{
+  // The letter is a blocking modal: Escape closes it, Tab stays inside, and no key reaches the story behind it.
+  if(!$("letterCard").hidden){
+    if(e.key==="Escape"){ e.preventDefault(); closeLetter(); return; }
+    if(e.key==="Tab"){
+      const f = [...$("letterCard").querySelectorAll("button:not([disabled])")].filter(b => b.offsetParent !== null);
+      if(f.length){ const i = f.indexOf(document.activeElement); const n = e.shiftKey ? (i <= 0 ? f.length-1 : i-1) : (i < 0 || i === f.length-1 ? 0 : i+1); e.preventDefault(); f[n].focus(); }
+      return;
+    }
+    if(!(e.target && e.target.closest && e.target.closest("#letterCard button"))) e.preventDefault();
+    return;
+  }
   if(e.key==="Escape" && !$("panel").hidden){ e.preventDefault(); closePanel(); return; }
   if(!$("setup").hidden || !$("panel").hidden || !state) return;
   if(e.target && e.target.closest && e.target.closest("input,textarea,select,.titlecard,.endcard")) return;

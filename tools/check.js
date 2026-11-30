@@ -23,12 +23,12 @@ ok("L08 no narration/tts code (removed by request)", !/use\("tts"\)|speechSynthe
 
 /* Engine data validation */
 const hash = x => { let h = 0; for(const c of String(x)) h = (h*31 + c.charCodeAt(0))|0; return Math.abs(h); };
-let HAS_BOND_DATA = false, HAS_SEASON_DATA = false;
+let HAS_BOND_DATA = false, HAS_SEASON_DATA = false, LETTER_DATA = null;
 const ENDING_ORDER = ["soulbound","rival_pact","mentor_legacy","lone_blaze","quiet_calm","dawn"];
 try {
   const ej = js.slice(js.indexOf("/* ---------- built-in story engine"), js.indexOf("/* ---------- scene generation"));
   const clean = (x, n) => String(x ?? "").slice(0, n), PALETTE = ["#ffffff"], SCENES_PER_EP = 5;
-  const D = eval("(()=>{" + ej.replace("const Engine = (() => {", "").split("  function rng(seed)")[0] + ";return {W,EVENTS,FINALES,OPENERS,TWISTS,CHAINS,BS:typeof BOND_SCENES!=='undefined'?BOND_SCENES:null,BT:typeof BOND_THEMES!=='undefined'?BOND_THEMES:null,SE:typeof SEASON_ENDINGS!=='undefined'?SEASON_ENDINGS:null,SO:typeof SEASON_OPENERS!=='undefined'?SEASON_OPENERS:null};})()");
+  const D = eval("(()=>{" + ej.replace("const Engine = (() => {", "").split("  function rng(seed)")[0] + ";return {W,EVENTS,FINALES,OPENERS,TWISTS,CHAINS,BS:typeof BOND_SCENES!=='undefined'?BOND_SCENES:null,BT:typeof BOND_THEMES!=='undefined'?BOND_THEMES:null,SE:typeof SEASON_ENDINGS!=='undefined'?SEASON_ENDINGS:null,SO:typeof SEASON_OPENERS!=='undefined'?SEASON_OPENERS:null,LT:typeof LETTERS!=='undefined'?LETTERS:undefined,LR:typeof LETTER_REPLIES!=='undefined'?LETTER_REPLIES:undefined,LK:typeof LETTER_KEEPSAKES!=='undefined'?LETTER_KEEPSAKES:undefined};})()");
   const bad = [];
   const beatOk = l => /^[NHTARMXQ]\|/.test(l);
   D.EVENTS.forEach(e => { if(e.c.map(c=>c[1]).sort().join() !== "bond,power,resolve") bad.push("event tags: " + e.t); if(!e.b.every(beatOk)) bad.push("event beat: " + e.t); if(!e.m) bad.push("event memory: " + e.t); });
@@ -75,6 +75,7 @@ try {
     so.forEach((o, i) => { if(!o || !Array.isArray(o.b) || !o.b.length || !o.b.every(beatOk)) bad.push(`season opener ${i+1} beats`); if(!o || typeof o.mood !== "string") bad.push(`season opener ${i+1} mood`); });
     seasonNote = `${se.length} season endings, ${so.length} season openers`;
   }
+  if(D.LT !== undefined || D.LR !== undefined || D.LK !== undefined) LETTER_DATA = {LT:D.LT, LR:D.LR, LK:D.LK};
   ok("L09 story content well-formed", !bad.length, bad.slice(0,8).join("; ") || `${D.EVENTS.length} events, ${(D.CHAINS||[]).length} chains, ${Object.keys(D.W).length} worlds, ${bondNote}, ${seasonNote}`);
 } catch(e){ ok("L09 story content well-formed", false, e.message); }
 
@@ -282,6 +283,75 @@ else try {
   if(twin.newCharacters.some(c => c.name === A)) bad.push("the hero's own name was introduced as a new face");
   ok("R15d finale intro lines only for new faces", !bad.length, bad.slice(0,5).join("; ") || `${n} finales across ${worlds.length} worlds: no known face re-introduced`);
 } catch(e){ ok("R15d finale intro lines only for new faces", false, e.message); }
+
+/* R18a (P-004): daily letters. Engine.letter with the writer's LETTERS / LETTER_REPLIES / LETTER_KEEPSAKES: <= 5 lines of
+   <= 160 characters, no unfilled slot, the same letter for the same day, 3 different replies, one keepsake per tier 1-3.
+   Malformed data FAILS. Without the writer's data, the engine must return null (no letter), and a test stub (set as a
+   global, which the engine's typeof guards fall back to) proves the function itself. */
+const LETTER_STUB = (() => {
+  const L = {}, R = {}, K = {};
+  for(const k of ["A","R","M"]){
+    L[k] = {open:[`Dear {H},`, `Hi {H}!`], body:[0,1,2,3].map(t => [`Tier ${t} note from {${k}} near {L}.`, `Tier ${t}, I found {O} today.`]), ref:[`I keep thinking about "{EPT}".`], close:[`Take care.`, `Write soon.`], sign:[`— {${k}}`]};
+    R[k] = [1,2,3,4,5,6].map(i => `Reply ${k}${i}, thanks!`);
+    K[k] = [1,2,3].map(t => `A tier ${t} keepsake from {${k}}`);
+  }
+  return {LT:L, LR:R, LK:K};
+})();
+const letterSweep = (data, label) => {
+  const bad = [], worlds = ["academy","neon","ninja"].filter(w => js.includes(`{id:"${w}"`));
+  const shape = [];
+  for(const k of ["A","R","M"]){
+    const L = data.LT && data.LT[k], strs = (a, n) => Array.isArray(a) && a.length >= (n || 1) && a.every(x => typeof x === "string" && x.trim());
+    if(!L || typeof L !== "object"){ shape.push(`LETTERS.${k} missing`); continue; }
+    for(const f of ["open","ref","close","sign"]) if(!strs(L[f])) shape.push(`LETTERS.${k}.${f} must be a list of strings`);
+    if(!Array.isArray(L.body) || L.body.length !== 4 || !L.body.every(t => strs(t))) shape.push(`LETTERS.${k}.body needs 4 tiers of strings`);
+    if(!strs(data.LR && data.LR[k], 6)) shape.push(`LETTER_REPLIES.${k} needs 6+ strings`);
+    if(!Array.isArray(data.LK && data.LK[k]) || data.LK[k].length !== 3 || !strs(data.LK[k])) shape.push(`LETTER_KEEPSAKES.${k} needs 3 strings`);
+    if(L && Array.isArray(L.ref) && L.ref.length && !L.ref.every(x => String(x).includes("{EPT}"))) shape.push(`LETTERS.${k}.ref lines should use {EPT}`);
+    const all = JSON.stringify([L, data.LR && data.LR[k], data.LK && data.LK[k]]);
+    if(/[<>]/.test(all)) shape.push(`LETTERS ${k}: no < or > in letter text`);
+    const slots = [...all.matchAll(/\{([A-Z]+)\}/g)].map(m => m[1]).filter(x => !["H","A","R","M","L","O","EPT"].includes(x));
+    if(slots.length) shape.push(`LETTERS ${k}: unknown slot {${slots[0]}}`);
+  }
+  if(shape.length) return shape;
+  let n = 0;
+  for(const world of worlds) for(const role of ["A","R","M"]) for(let tier = 0; tier <= 3; tier++) for(let d = 0; d < 30; d++){
+    const day = `2026-${String(1 + d % 12).padStart(2,"0")}-${String(1 + d).padStart(2,"0")}`;
+    const s = {series:"Letter Check", hero:{name:"Tess", power:"wind magic"}, world, ep:3, sceneInEp:2, sceneNo:12, stats:{power:5,bond:5,resolve:5}, cast:[], scene:{},
+      memory: d % 2 ? ["E1: x", "— Episode 2: The Long Night —", "E2: y"] : ["E1: x"]};
+    const a = ENG.letter(s, role, tier, day), b = ENG.letter(s, role, tier, day); n++;
+    const id = `${label} ${world} ${role}${tier} ${day}`;
+    if(!a){ bad.push(id + ": no letter"); continue; }
+    if(JSON.stringify(a) !== JSON.stringify(b)) bad.push(id + ": not deterministic");
+    if(!Array.isArray(a.lines) || a.lines.length < 3 || a.lines.length > 5 || !a.lines.every(l => typeof l === "string" && l && l.length <= 160)) bad.push(id + ": lines " + JSON.stringify(a.lines).slice(0, 80));
+    if(d % 2 && a.lines.length !== 4) bad.push(id + ": no reference line although an episode title exists");
+    if(!(d % 2) && a.lines.length !== 3) bad.push(id + ": reference line without an episode title");
+    if(typeof a.sign !== "string" || !a.sign || a.sign.length > 40) bad.push(id + ": sign");
+    if(!Array.isArray(a.replies) || a.replies.length !== 3 || new Set(a.replies).size !== 3 || !a.replies.every(r => r.length <= 80)) bad.push(id + ": replies " + JSON.stringify(a.replies));
+    if(tier === 0 ? a.keepsake !== "" : !(typeof a.keepsake === "string" && a.keepsake && a.keepsake.length <= 90)) bad.push(id + ": keepsake " + JSON.stringify(a.keepsake));
+    if(/\{[A-Z]+\}/.test(JSON.stringify(a))) bad.push(id + ": unfilled slot");
+    if(bad.length > 5) break;
+  }
+  // The series' real friend (roleCast) signs instead of the engine's pick.
+  const rc = ENG.letter({series:"Letter Check", hero:{name:"Tess", power:"wind"}, world:"academy", ep:1, sceneNo:5, cast:[], memory:[], roleCast:{A:{name:"Mioka Testa", role:"best friend"}}}, "A", 2, "2026-03-03");
+  if(rc && !JSON.stringify(rc).includes("Mioka Testa")) bad.push(label + ": roleCast name not used");
+  if(!bad.length) bad.n = n;
+  return bad;
+};
+try {
+  if(!ENG) throw new Error("the engine did not load (see L10)");
+  if(typeof ENG.letter !== "function") throw new Error("Engine.letter is missing");
+  const notes = [], bad = [];
+  if(LETTER_DATA){
+    const r = letterSweep(LETTER_DATA, "data"); bad.push(...r); if(!r.length) notes.push(`writer data: ${r.n} letters`);
+  } else {
+    if(ENG.letter({series:"X", hero:{name:"T", power:"p"}, world:"academy", memory:[]}, "A", 1, "2026-01-01") !== null) bad.push("without LETTERS the engine must return null");
+    for(const [k, v] of Object.entries({LETTERS:LETTER_STUB.LT, LETTER_REPLIES:LETTER_STUB.LR, LETTER_KEEPSAKES:LETTER_STUB.LK})) globalThis[k] = v;
+    try { const r = letterSweep(LETTER_STUB, "stub"); bad.push(...r); if(!r.length) notes.push(`no writer data yet; engine proven with a test stub (${r.n} letters)`); }
+    finally { delete globalThis.LETTERS; delete globalThis.LETTER_REPLIES; delete globalThis.LETTER_KEEPSAKES; }
+  }
+  ok("R18a daily letter engine (<= 5 lines of <= 160, deterministic)", !bad.length, bad.slice(0,5).join("; ") || notes.join("; "));
+} catch(e){ ok("R18a daily letter engine (<= 5 lines of <= 160, deterministic)", false, e.message); }
 
 /* ---------- runtime checks ---------- */
 const MOCK = (delay) => `window.__calls=0;window.__prompts=[];window.claude={use:async n=>n==='sample'?Object.assign(async()=>({text:''}),{json:async(p,o)=>{window.__calls++;window.__prompts.push(p);await new Promise((r,j)=>{const t=setTimeout(r,${delay});o&&o.signal&&o.signal.addEventListener('abort',()=>{clearTimeout(t);j({code:'cancelled'})})});const fin=p.includes('FINAL scene');return {episodeTitle:p.includes('FIRST scene')?'Ep':'',location:'Rooftop',time:'dusk',mood:fin?'battle':'calm',beats:[{speaker:'Narrator',text:'Beat one.'},{speaker:'Rin',text:'Beat two!'}],choices:[{text:'A',tag:'power'},{text:'B',tag:'bond'},{text:'C',tag:'resolve'}],special:{text:'Big',tag:'power',min:3},newCharacters:[{name:'Rin',role:'Rival',color:'#ff0000'}],bondChanges:{Rin:2,rin:2,RIN:2},memory:'m',episodeEnd:fin,nextEpisodeTitle:fin?'Next':'',keyChoice:fin?'k':''}}}):null};`;
