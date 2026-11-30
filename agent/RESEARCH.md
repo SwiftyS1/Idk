@@ -55,3 +55,32 @@ The large earlier research on core loops, fair monetization, UI tricks and mista
 - Bad ends for teens: bittersweet, never a fail state; the story continues, the ending gets a payoff and a "next time" line, and it counts as a collected ending.
 
 **What it means for this game.** Endings from existing data only (stats 0-20, tierFor ally/rival/mentor 0-3). Finale is episode 6 (engine currently ends episodes at SCENES_PER_EP=5 scenes and picks from FINALES; season ending replaces the last-scene template on ep%6==0). Claude mode: engine picks the ending and passes the id plus the reason facts into buildPrompt; Claude only writes it. Shelf lives in its own localStorage key (like META/PREFS), sanitised on load (L06-L08).
+
+
+---
+
+## 2026-11-30: Daily letter without streaks (P-004)
+
+**Question.** How do games do a gentle "come back daily" feature with no streaks, FOMO or penalties (Animal Crossing letters, Neko Atsume, Kind Words, Stardew mail, Pokemon Sleep; Duolingo as the counter-example)? What makes a character letter feel personal?
+
+**Method caveat.** 4 web searches, read as search summaries only (no full pages, no developer talks or postmortems). Stardew mail and Pokemon Sleep streak design were NOT confirmed; the Kind Words and Neko Atsume developer intent comes from interviews and critics. Nothing below is measured data except where noted.
+
+**Findings**
+1. Neko Atsume: producer Ryo Shintani says "healing" and relaxed play were the aim; a critic notes no timers, no juicy reward, and no push notifications; the game does not punish a long absence (critic argues a returning player should not find a mess). Hit-Point stating "no streaks" as a goal was NOT found. Source: [Ludus Novus](https://ludusnovus.net/2015/07/30/the-feline-grace-of-neko-atsume), [Meta interview](https://www.meta.com/blog/neko-atsume-interview/), [SoraNews24](https://soranews24.com/2015/11/13/smartphone-smash-neko-atsume-heads-west-we-talk-to-the-localization-team-behind-it%E3%80%90interview%E3%80%91/).
+2. Kind Words: designer Ziba Scott says he deliberately put no scoring or competition into the original, so players "are just free to talk to people"; recipients can send a sticker (a decorative keepsake) as thanks. Source: [Inverse interview](https://inverse.com/gaming/kind-words-2-ziba-scott-interview), [Syfy Wire](https://www.syfy.com/syfy-wire/kind-words-offers-a-positive-space-to-send-supportive-letters-to-strangers).
+3. Animal Crossing letters: villagers can reply and sometimes attach a small gift. Sources disagree on whether letters change friendship in New Horizons (guides and forum posts, anecdotal). Source: [Nookipedia](https://nookipedia.com/wiki/Letter), [Nintendo Life](https://www.nintendolife.com/news/2018/08/random_heres_how_animal_crossing_characters_read_your_lovingly-crafted_mail). The reply-plus-small-gift pattern is a keepsake, not a stat.
+4. Duolingo as counter-example: an ACM IDC 2026 paper (Kuo, Zhao, Scott; interviews with parent-child pairs) frames retention gamification as "exit dark patterns" that raise the emotional cost of stopping. A UW paper argues teens have less inhibitory control and are more vulnerable to manipulative engagement design. Parent guides (commercial, anecdotal) describe kids doing the easiest lesson just to save a streak. A Mobbin blog (vendor, method not visible) says a lower daily bar kept more 7-day streaks; unverified. No rigorous study of streak anxiety in children was found. Source: [Deceptive Patterns](https://deceptive.design/articles/the-evil-bird-and-the-right-to-disconnect-children-s-vulnerability-to-exit-dark-patterns-in-gamified-educational-apps), [arXiv 2411.12083](https://arxiv.org/html/2411.12083), [ScreenWise](https://screenwiseapp.com/guides/duolingo-streaks-and-anxiety-in-kids), [Mobbin](https://mobbin.com/blog/streaks-are-about-losing-a-study-of-859-streak-designs).
+5. Pokemon Sleep: official site says rewards depend on sleep quality, not when you sleep, and a developer said they did not design around rewarding specific schedules; a review says seasonal events still give reason to keep a streak, so it is not clearly streak-free. Source: [Pokemon corporate](https://corporate.pokemon.co.jp/en/topics/detail/t-9/), [games.gg](https://games.gg/pokemon-sleep/).
+
+**Synthesis (mine, not quoted)**
+- Gentle return = the thing waits for you, nothing expires, nothing counts days, no notification nagging (Neko Atsume). Warm and lightly rewarded by a keepsake, not currency (Kind Words sticker, AC gift).
+- Avoid what the Duolingo critiques point at: counters of consecutive days, loss language ("you missed"), cost of stopping.
+- Personal letters: the personal feel comes from specifics (a recent event, the player's name, the relationship stage), which is Stardew/Persona-style tier gating from the P-001 entry; I have no source measuring this.
+
+**What it means for this game**
+- One letter per calendar day (local date), from the highest-bond cast member (tie: ally). Show as a small unopened-letter card on the title/continue screen and in the Menu; no badge counter, no notification, no timer.
+- Missed days: no backlog. Today's letter replaces any older unread one; never say "you missed". Optionally the letter may say it is glad to hear from you, never count days.
+- Reply: one tap among 2 or 3 warm replies, cosmetic only, no wrong answer; reply text may be saved to the memory log.
+- Reward: none to stats or bonds (avoids grinding and daily-farming). A keepsake (a small collectible line or card in the memory log) at most once per bond tier, not per day. Never a currency.
+- References: closest ally's name and tier (3/6/9 vocabulary), last episode title, one memory-log line, the player's hero name. All via the engine's slots; in Claude mode the engine passes the facts and Claude only writes. Sanitise saved letter state (L06-L08), fence any player-supplied text.
+- Date logic: store only last-read date string; validate on load; clock tampering or timezone change must not break the game (worst case: one extra letter).
