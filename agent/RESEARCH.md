@@ -33,3 +33,25 @@ The large earlier research on core loops, fair monetization, UI tricks and mista
 - Store a per-character `tierSeen` in the save and sanitise it (L06, L07).
 - Claude mode: the engine decides the trigger and passes a directive plus the tier theme into the prompt; do not let Claude decide when a tier is crossed.
 
+
+---
+
+## 2026-11-30: Season endings and an endings shelf (P-003)
+
+**Question.** How do story games handle several endings and collecting them (VN good/normal/bad, Undertale routes, NieR lettered endings, Mass Effect 3 criticism)? How many, how to make them feel earned, show why, whether to hint at locked ones, and how to make "bad" endings safe for teens?
+
+**Method caveat.** 4 web searches, read as search summaries only (no full pages, no developer talks or postmortems). Mostly critics, wikis and forums; marked as such. No numbers below are measured data.
+
+**Findings**
+1. Mass Effect 3 (Wikipedia entry, Kotaku, PC Gamer, Escapist; critics): the most common complaint was that endings did not reflect earlier choices and players felt everyone got the same ending. The Extended Cut added epilogue slides and a fourth option but critics said it did not fix the cause. Developer views are secondhand.
+2. NieR: Automata (Square Enix news, GamesRadar, Sportskeeda; critics): 5 real endings A to E, plus about 21 joke/fail endings. Later endings reframe the story and E needs C and D first. Yoko Taro is quoted saying the publisher asked for more content, so intent claims are interpretation.
+3. Undertale (wiki, TV Tropes, a GDC 2022 poster; fan sources): 3 routes (Neutral, True Pacifist, Genocide) set by what the player did, with graded Neutral variants. Outcome is tied to the theme and the player's own actions.
+4. Visual novels (Digitally Downloaded, Game Developer on Bad End Theater, TV Tropes; commentary, not rules): a bad end differs from a game over by giving narrative closure. Risk: players feel effort was wasted if a bad end has no payoff. One VN has 16 bad of 26 endings, a known imbalance complaint. Gallery slots that hint at the missed choice (or a hover hint on a locked slot) help players find missed content; a game with no gallery makes completion hard to track. Romance/slice-of-life VNs often avoid bad endings to keep a light mood.
+
+**Synthesis (mine, not quoted)**
+- Count: 5 to 6 fits our two-axis data; NieR's real endings are 5, Undertale 3 plus variants. Skip joke/fail endings.
+- Earned: the ending must visibly use what the player did (ME3 lesson). Show the 2 or 3 facts that decided it, in words.
+- Hints: yes. Locked slots show a vague hint about what to do, never the ending's name or text.
+- Bad ends for teens: bittersweet, never a fail state; the story continues, the ending gets a payoff and a "next time" line, and it counts as a collected ending.
+
+**What it means for this game.** Endings from existing data only (stats 0-20, tierFor ally/rival/mentor 0-3). Finale is episode 6 (engine currently ends episodes at SCENES_PER_EP=5 scenes and picks from FINALES; season ending replaces the last-scene template on ep%6==0). Claude mode: engine picks the ending and passes the id plus the reason facts into buildPrompt; Claude only writes it. Shelf lives in its own localStorage key (like META/PREFS), sanitised on load (L06-L08).
