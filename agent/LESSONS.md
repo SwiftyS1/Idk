@@ -111,3 +111,15 @@ Format: **ID. Title** · what happened · root cause · rule · how it's checked
 **L21. Skipping QA's re-test after fixes**
 - What (P-001): after the fix round, the Lead relied on the automated checks plus one screenshot instead of sending QA back in. A one-line layout glitch (no space next to the tier label) was only caught by luck in the Lead's screenshot.
 - Rule: after every fix round, QA re-tests every fix before the proposal ships. No exceptions, even when all checks pass. The owner asked for no mistakes.
+
+**L22. Double clicks on destructive buttons**
+- What (P-002 rescue): the save-code Replace, "Bring back the story I replaced" and "Yes, erase it" buttons each rewrite storage and then reload the page. Without a guard, a second click before the reload can run the swap again from the stale in-memory story and overwrite the backup with the story just loaded, losing a story for good. The guards were added in the rescue; this lesson and R13 were lost with it and are restored in P-003.
+- Root cause: the reload is asynchronous, and nothing marked "a swap is already under way" between the first click and the reload.
+- Rule: every button that rewrites storage and reloads sets a module-level `swapping` flag first and disables itself. Its handler returns early while `swapping` is set, and `save()` refuses to write while it is set. Test destructive buttons with a triple click.
+- Check: R13 (triple-clicks Replace, Bring back and "Yes, erase it"; both stories must survive).
+
+**L23. The phone HUD wrapped into an extra row at in-between widths**
+- What (P-002 rescue): with a long series title, the top bar wrapped into an extra row at some phone widths between the tested ones, so the HUD grew taller than the spot where the location label (`#loc`) sits.
+- Root cause: a wrapping flex row whose height depends on the text, tested at one width only, while `#loc` sits at a fixed `top`.
+- Rule: lay the HUD out as a grid with a fixed set of rows per breakpoint, and put `#loc` below the last row of that breakpoint. Sweep many widths (320, 340, 360, 375, 390, 430 and desktop) with a long title, never just one.
+- Check: R14 (measures `#loc` against every HUD item, and sideways scroll, at 7 widths).

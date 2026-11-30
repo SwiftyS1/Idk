@@ -24,11 +24,12 @@ ok("L08 no narration/tts code (removed by request)", !/use\("tts"\)|speechSynthe
 
 /* Engine data validation */
 const hash = x => { let h = 0; for(const c of String(x)) h = (h*31 + c.charCodeAt(0))|0; return Math.abs(h); };
-let HAS_BOND_DATA = false;
+let HAS_BOND_DATA = false, HAS_SEASON_DATA = false;
+const ENDING_ORDER = ["soulbound","rival_pact","mentor_legacy","lone_blaze","quiet_calm","dawn"];
 try {
   const ej = js.slice(js.indexOf("/* ---------- built-in story engine"), js.indexOf("/* ---------- scene generation"));
   const clean = (x, n) => String(x ?? "").slice(0, n), PALETTE = ["#ffffff"], SCENES_PER_EP = 5;
-  const D = eval("(()=>{" + ej.replace("const Engine = (() => {", "").split("  function rng(seed)")[0] + ";return {W,EVENTS,FINALES,OPENERS,TWISTS,CHAINS,BS:typeof BOND_SCENES!=='undefined'?BOND_SCENES:null,BT:typeof BOND_THEMES!=='undefined'?BOND_THEMES:null};})()");
+  const D = eval("(()=>{" + ej.replace("const Engine = (() => {", "").split("  function rng(seed)")[0] + ";return {W,EVENTS,FINALES,OPENERS,TWISTS,CHAINS,BS:typeof BOND_SCENES!=='undefined'?BOND_SCENES:null,BT:typeof BOND_THEMES!=='undefined'?BOND_THEMES:null,SE:typeof SEASON_ENDINGS!=='undefined'?SEASON_ENDINGS:null,SO:typeof SEASON_OPENERS!=='undefined'?SEASON_OPENERS:null};})()");
   const bad = [];
   const beatOk = l => /^[NHTARMXQ]\|/.test(l);
   D.EVENTS.forEach(e => { if(e.c.map(c=>c[1]).sort().join() !== "bond,power,resolve") bad.push("event tags: " + e.t); if(!e.b.every(beatOk)) bad.push("event beat: " + e.t); if(!e.m) bad.push("event memory: " + e.t); });
@@ -60,7 +61,22 @@ try {
     }
     bondNote = "bond scenes " + ["A","R","M"].map(r => (D.BS[r]||[]).map(v => (v||[]).length).join("/")).join(", ");
   }
-  ok("L09 story content well-formed", !bad.length, bad.slice(0,8).join("; ") || `${D.EVENTS.length} events, ${(D.CHAINS||[]).length} chains, ${Object.keys(D.W).length} worlds, ${bondNote}`);
+  // Season finales (P-003): 6 endings in priority order with the agreed ids, plus season openers.
+  let seasonNote = "no SEASON_ENDINGS yet";
+  if(D.SE || D.SO){
+    HAS_SEASON_DATA = true;
+    const se = Array.isArray(D.SE) ? D.SE : [], so = Array.isArray(D.SO) ? D.SO : [];
+    if(se.map(e => e && e.id).join() !== ENDING_ORDER.join()) bad.push("SEASON_ENDINGS ids must be " + ENDING_ORDER.join(",") + " in that order");
+    se.forEach((e, i) => {
+      const id = "ending " + (e && e.id || i);
+      for(const f of ["name","tone","hint","mood","m"]) if(!e || typeof e[f] !== "string" || !e[f].trim()) bad.push(`${id} missing ${f}`);
+      if(!e || !Array.isArray(e.b) || !e.b.length || !e.b.every(beatOk)) bad.push(id + " beats");
+    });
+    if(!so.length) bad.push("SEASON_OPENERS is empty");
+    so.forEach((o, i) => { if(!o || !Array.isArray(o.b) || !o.b.length || !o.b.every(beatOk)) bad.push(`season opener ${i+1} beats`); if(!o || typeof o.mood !== "string") bad.push(`season opener ${i+1} mood`); });
+    seasonNote = `${se.length} season endings, ${so.length} season openers`;
+  }
+  ok("L09 story content well-formed", !bad.length, bad.slice(0,8).join("; ") || `${D.EVENTS.length} events, ${(D.CHAINS||[]).length} chains, ${Object.keys(D.W).length} worlds, ${bondNote}, ${seasonNote}`);
 } catch(e){ ok("L09 story content well-formed", false, e.message); }
 
 /* L10: run the real engine in node. Bond growth is deterministic, and every bond-moment scene builds cleanly in every world. */
@@ -94,6 +110,106 @@ try {
   }
   ok("L10 bond engine (growth + interlude scenes)", !bad.length, bad.slice(0,6).join("; ") || (HAS_BOND_DATA ? `${worlds.length} worlds x 9 bond moments built` : "growth checked; bond scenes not present yet, so interlude building was not exercised"));
 } catch(e){ ok("L10 bond engine (growth + interlude scenes)", false, e.message); }
+
+/* R15 (P-003): load the real season logic (pickEnding, loadEndings, recordEnding) plus bondCast and the real Engine in node.
+   All 6 endings are reachable, the first matching rule always wins, and a forged endings key is sanitized. */
+let SEASON = null;
+try {
+  if(!ENG) throw new Error("the engine did not load (see L10)");
+  const grab = name => {
+    const i = js.indexOf(`function ${name}(`); if(i < 0) throw new Error("missing function " + name);
+    let d = 0; for(let k = js.indexOf("{", i); k < js.length; k++){ if(js[k] === "{") d++; else if(js[k] === "}" && --d === 0) return js.slice(i, k + 1); }
+    throw new Error("unbalanced " + name);
+  };
+  const line = re => { const m = js.match(re); if(!m) throw new Error("missing " + re); return m[0]; };
+  const a = js.indexOf("/* ---------- seasons"), z = js.indexOf("/* ---------- end seasons */");
+  if(a < 0 || z < 0) throw new Error("seasons block markers missing in the game");
+  const store = {}, ls = {getItem: k => k in store ? store[k] : null, setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; }};
+  const worldIds = [...js.matchAll(/\{id:"([a-z]+)", name:"[^"]+", blurb:"[^"]*", desc:/g)].map(m=>m[1]);
+  const src = [grab("clean"), grab("clampN"), line(/const TIER_NAMES = .*;/), line(/const BOND_ROLES = .*;/), line(/const ROLE_HINT = .*;/), grab("bondCast"), js.slice(a, z)].join("\n");
+  SEASON = new Function("Engine", "WORLDS", "localStorage", src + "\nreturn {pickEnding, loadEndings, recordEnding, endingInfo, seasonOf, ENDING_IDS, ENDINGS_KEY};")(ENG, worldIds.map(id => ({id})), ls);
+  SEASON.store = store;
+  const who = {series:"End Test", hero:{name:"Tess", power:"wind"}, world:"academy"}, names = ENG.roles(who);
+  const mk = (stats, tiers) => Object.assign({}, who, {stats, cast: ["A","R","M"].map(k => ({name:names[k], role:"someone", bond:0, tier:tiers[k] || 0, status:"alive"}))});
+  const bad = [];
+  if(SEASON.ENDING_IDS.join() !== ENDING_ORDER.join()) bad.push("ENDING_IDS " + SEASON.ENDING_IDS.join());
+  // One hand-made state per ending, each sitting next to a rule it must NOT trigger (priority and boundaries).
+  const cases = [
+    ["soulbound",     {power:5,  bond:14, resolve:5},  {A:3}],
+    ["rival_pact",    {power:12, bond:14, resolve:5},  {A:2, R:2}],          // bond 14 but ally only tier 2
+    ["mentor_legacy", {power:11, bond:5,  resolve:12}, {R:2, M:2}],          // rival tier 2 but power 11
+    ["lone_blaze",    {power:14, bond:8,  resolve:14}, {R:1, M:1}],          // also fits quiet_calm; lone_blaze has priority
+    ["quiet_calm",    {power:14, bond:9,  resolve:14}, {}],                  // bond 9 is one too many for lone_blaze
+    ["dawn",          {power:13, bond:13, resolve:13}, {A:3, R:1, M:1}],
+  ];
+  for(const [want, stats, tiers] of cases){
+    const e = SEASON.pickEnding(mk(stats, tiers));
+    if(e.id !== want) bad.push(`${JSON.stringify(stats)} ${JSON.stringify(tiers)}: got ${e.id}, want ${want}`);
+    if(!Array.isArray(e.reasons) || e.reasons.length < 2 || e.reasons.length > 3 || !e.reasons.every(r => typeof r === "string" && r && r.length <= 60)) bad.push(`${want}: reasons ${JSON.stringify(e.reasons)}`);
+  }
+  const sb = SEASON.pickEnding(mk({power:5, bond:15, resolve:5}, {A:3}));
+  if(!sb.reasons.includes(`Ally ${names.A}: Soulbound`) || !sb.reasons.includes("Bonds 15")) bad.push("soulbound reasons " + JSON.stringify(sb.reasons));
+  // Random sweep against an independent copy of the rules: exactly the first matching rule is picked, and every ending shows up.
+  let seed = 7; const rnd = n => { seed = (seed * 16807) % 2147483647; return seed % n; };
+  const seen = new Set();
+  for(let i = 0; i < 4000; i++){
+    const st = {power:rnd(21), bond:rnd(21), resolve:rnd(21)}, t = {A:rnd(4), R:rnd(4), M:rnd(4)};
+    const hits = [st.bond >= 14 && t.A === 3, t.R >= 2 && st.power >= 12, t.M >= 2 && st.resolve >= 12, st.power >= 14 && st.bond <= 8, st.resolve >= 14, true];
+    const want = ENDING_ORDER[hits.indexOf(true)], got = SEASON.pickEnding(mk(st, t)).id;
+    seen.add(got);
+    if(got !== want){ bad.push(`sweep ${JSON.stringify(st)} ${JSON.stringify(t)}: got ${got}, want ${want}`); break; }
+  }
+  if(seen.size !== 6) bad.push("sweep reached only " + [...seen].join(","));
+  // No cast at all (a fresh Claude-mode story) must still pick something.
+  if(SEASON.pickEnding(Object.assign({}, who, {stats:{power:20,bond:20,resolve:20}, cast:[]})).id !== "quiet_calm") bad.push("no-cast state should fall to quiet_calm");
+  const so = [[1,1],[6,1],[7,2],[12,2],[13,3]].filter(([ep, n]) => SEASON.seasonOf(ep) !== n);
+  if(so.length) bad.push("seasonOf wrong for ep " + so.map(x => x[0]).join(","));
+  ok("R15a endings: all 6 reachable, first matching rule wins", !bad.length, bad.slice(0,5).join("; ") || `6 hand cases + 4000 random states; reached ${[...seen].join(", ")}`);
+} catch(e){ ok("R15a endings: all 6 reachable, first matching rule wins", false, e.message); }
+try {
+  if(!SEASON) throw new Error("season logic did not load (see R15a)");
+  const K = SEASON.ENDINGS_KEY, bad = [];
+  const forged = [{id:"<img src=x onerror=alert(1)>", series:"x"}, "junk", null, 7, {id:"__proto__"}, {id:"constructor"},
+    {id:"dawn", series:"<b>" + "a".repeat(500), world:"evil<svg>", season:1e9, at:"soon"}, {id:"soulbound", series:"", world:"neon", season:-4, at:5}];
+  for(let i = 0; i < 300; i++) forged.push({id:"quiet_calm", series:"S" + i, world:"academy", season:1, at:i});
+  SEASON.store[K] = JSON.stringify(forged);
+  const got = SEASON.loadEndings();
+  if(got.length > 200) bad.push("kept " + got.length + " entries");
+  if(!got.every(e => ENDING_ORDER.includes(e.id) && typeof e.series === "string" && e.series.length <= 60 && /^[a-z]+$/.test(e.world) && e.season >= 1 && e.season <= 999 && Number.isFinite(e.at) && Object.keys(e).sort().join() === "at,id,season,series,world")) bad.push("an entry escaped the whitelist: " + JSON.stringify(got.find(e => !ENDING_ORDER.includes(e.id)) || got[0]).slice(0, 120));
+  SEASON.store[K] = "{not json"; if(SEASON.loadEndings().length !== 0) bad.push("broken JSON should load as empty");
+  SEASON.store[K] = JSON.stringify({id:"dawn"}); if(SEASON.loadEndings().length !== 0) bad.push("a non-array should load as empty");
+  // At the cap, a rarely found ending is not pushed off the shelf by repeats.
+  SEASON.store[K] = JSON.stringify([{id:"soulbound", series:"Old", world:"neon", season:1, at:1}].concat(Array.from({length:199}, (_, i) => ({id:"dawn", series:"D" + i, world:"neon", season:1, at:i+2}))));
+  SEASON.recordEnding({id:"dawn", series:"New", world:"neon", season:2, at:999});
+  const after = SEASON.loadEndings();
+  if(after.length !== 200 || !after.some(e => e.id === "soulbound") || after[after.length-1].series !== "New") bad.push(`cap: ${after.length} kept, soulbound ${after.some(e => e.id === "soulbound")}`);
+  delete SEASON.store[K];
+  ok("R15b forged endings key is sanitized", !bad.length, bad.slice(0,4).join("; ") || `${forged.length} forged entries -> ${got.length} clean ones`);
+} catch(e){ ok("R15b forged endings key is sanitized", false, e.message); }
+// R15c: with the writer's data, every ending and season opener builds cleanly in every world (chain and non-chain episodes).
+if(!HAS_SEASON_DATA) skip("R15c season finale/opener scenes build", "SKIPPED: SEASON_ENDINGS / SEASON_OPENERS are not in this build yet (writer's data arrives at merge)");
+else try {
+  const worlds = [...js.matchAll(/\{id:"([a-z]+)", name:"[^"]+", blurb:"[^"]*", desc:/g)].map(m=>m[1]), bad = [];
+  let n = 0;
+  for(const world of worlds) for(let v = 0; v < 6; v++){
+    const base = ep => ({series:"Season Check " + v, hero:{name:"Tess", power:"wind magic"}, world, ep, sceneInEp: ep % 6 ? 0 : 4, sceneNo: v * 3 + ep, stats:{power:5,bond:5,resolve:5}, cast:[], scene:{location:"X", beats:[]}});
+    for(const id of ENDING_ORDER){
+      if(!ENG.hasSeasonEnding(id)){ bad.push("no season ending " + id); continue; }
+      const sc = ENG.scene(Object.assign(base(6), {seasonEnding:{id, name:"Name", tone:"Tone", reasons:[], season:1}}), "I act", "power");
+      const txt = JSON.stringify([sc.beats, sc.choices, sc.memory, sc.keyChoice]);
+      if(!sc.episodeEnd) bad.push(`${world} ${id}: not an episode end`);
+      if(/\{[A-Z]+\}/.test(txt)) bad.push(`${world} ${id}: unfilled slot`);
+      if(sc.beats.length > 10) bad.push(`${world} ${id}: ${sc.beats.length} beats (normalizeScene keeps 10)`);
+      n++;
+    }
+    const op = ENG.scene(Object.assign(base(7), {seasonOpen:2}), "I act", "bond");
+    if(!op.episodeTitle) bad.push(`${world}: season opener has no title`);
+    if(/\{[A-Z]+\}/.test(JSON.stringify([op.beats, op.choices, op.memory]))) bad.push(`${world}: season opener unfilled slot`);
+    if(op.beats.length > 10) bad.push(`${world}: season opener ${op.beats.length} beats (normalizeScene keeps 10)`);
+    if(op.choices.map(c => c.tag).sort().join() !== "bond,power,resolve") bad.push(`${world}: season opener choice tags`);
+  }
+  ok("R15c season finale/opener scenes build", !bad.length, bad.slice(0,6).join("; ") || `${n} finales + ${worlds.length * 6} openers built`);
+} catch(e){ ok("R15c season finale/opener scenes build", false, e.message); }
 
 /* ---------- runtime checks ---------- */
 const MOCK = (delay) => `window.__calls=0;window.__prompts=[];window.claude={use:async n=>n==='sample'?Object.assign(async()=>({text:''}),{json:async(p,o)=>{window.__calls++;window.__prompts.push(p);await new Promise((r,j)=>{const t=setTimeout(r,${delay});o&&o.signal&&o.signal.addEventListener('abort',()=>{clearTimeout(t);j({code:'cancelled'})})});const fin=p.includes('FINAL scene');return {episodeTitle:p.includes('FIRST scene')?'Ep':'',location:'Rooftop',time:'dusk',mood:fin?'battle':'calm',beats:[{speaker:'Narrator',text:'Beat one.'},{speaker:'Rin',text:'Beat two!'}],choices:[{text:'A',tag:'power'},{text:'B',tag:'bond'},{text:'C',tag:'resolve'}],special:{text:'Big',tag:'power',min:3},newCharacters:[{name:'Rin',role:'Rival',color:'#ff0000'}],bondChanges:{Rin:2,rin:2,RIN:2},memory:'m',episodeEnd:fin,nextEpisodeTitle:fin?'Next':'',keyChoice:fin?'k':''}}}):null};`;
@@ -272,6 +388,198 @@ async function runtime(){
         const menuLeft = await p.locator(".bondbanner").count();
         if(menuLeft) bad.push("banner survives opening the Menu");
         ok("R11 bond moment pacing", !bad.length && !p.errs.length, `${s} (gaps ${gaps.join(",") || "-"})${bad.length ? "; " + bad.slice(0,5).join("; ") : ""}${p.errs.length ? "; errors " + p.errs.join(" | ") : ""}`);
+        await p.close(); }
+    }
+
+    /* Shared helpers for R12-R16. seed() stores a save only on the page's first load, so reloads (imports, restores, erases) keep their result. */
+    const SK = "your-own-arc-v1", BK = "your-own-arc-v1-backup", EK = "your-own-arc-endings-v1";
+    const story = (series, extra) => Object.assign({series, hero:{name:"Tess", power:"wind"}, world:"academy", stats:{power:4,bond:4,resolve:4}, ep:2, sceneInEp:2, beatIdx:0, sceneNo:7, sinceBond:5, engine:"builtin", prefetch:false,
+      memory:["E1: The story began.", "E2: " + series + " moved on."],
+      scene:{location:"Yard", mood:"calm", beats:[{speaker:"Narrator",text:"One."},{speaker:"Tess",text:"Two."}], choices:[{text:"Push",tag:"power"},{text:"Help",tag:"bond"},{text:"Look",tag:"resolve"}]},
+      cast:[{name:"Mio", role:"classmate", color:"#ff8fb5", bond:2, tier:0}]}, extra || {});
+    const seed = obj => `if(!localStorage.getItem("__seeded")){ localStorage.setItem("__seeded","1"); localStorage[${JSON.stringify(SK)}] = JSON.stringify(Object.assign(${JSON.stringify(obj)}, {lastPlayed: Date.now()})); }`;
+    const readKey = (p, k) => p.evaluate(k => { try{ return JSON.parse(localStorage.getItem(k) || "null"); }catch(e){ return "unreadable"; } }, k);
+    const advanceTo = async (p, sel, max) => {
+      for(let i = 0; i < (max || 80); i++){
+        if(await p.locator(sel).count()) return true;
+        if(await p.locator(".titlecard").count()) await p.click(".titlecard").catch(()=>{});
+        else await p.click("#line", {timeout:500}).catch(()=>{});
+        await p.waitForTimeout(40);
+      }
+      return !!(await p.locator(sel).count());
+    };
+    // Waits for the reload a button starts (L15: a real state, not a fixed sleep): the marker set by tripleClick is gone on the new page.
+    const afterReload = async p => {
+      for(let i = 0; i < 150; i++){ if(await p.evaluate(() => !window.__beforeReload && document.readyState === "complete").catch(() => false)) break; await p.waitForTimeout(100); }
+      await p.waitForTimeout(300);
+    };
+    /* Clicks a button 4 times in one go. Even on purpose: Replace and Bring back are swaps, so 3 unguarded swaps end where 1 does and would hide a missing guard. */
+    const tripleClick = (p, scope, label) => p.evaluate(([scope, label]) => {
+      window.__beforeReload = true;
+      const b = [...document.querySelectorAll(scope + " button")].find(x => x.textContent.trim().startsWith(label) && !x.hidden && x.offsetParent);
+      if(!b) return false; for(let i = 0; i < 4; i++) b.click(); return true;
+    }, [scope, label]).catch(e => /context was destroyed|navigat/i.test(e.message));   // only a reload tearing down the page counts as "clicked"   // a reload can tear down the page mid-evaluate; that's the click working
+
+    // R12 save-code round trip: export from the Menu, import on a fresh page via "Have a save code?", plus a one-character edit.
+    let CODE = "";
+    { const p1 = await page(seed(story("Code Story", {cast:[{name:"Mio", role:"classmate", color:"#ff8fb5", bond:5, tier:1, reveals:["Mio hums when nervous."]}]})));
+      await p1.click("#continueBtn"); await ready(p1);
+      const orig = await readKey(p1, SK);
+      await p1.click("#menuBtn"); await p1.waitForTimeout(150);
+      await p1.click('#codeMenu button:has-text("Show save code")');
+      for(let i = 0; i < 40 && !CODE; i++){ CODE = await p1.locator("#codeMenu textarea[readonly]").inputValue().catch(()=>""); if(!CODE) await p1.waitForTimeout(50); }
+      const errs1 = p1.errs.slice(); await p1.close();
+      const importCode = async (code) => {
+        const p = await page(null);
+        await p.click("#codeToggle"); await p.fill("#codeSetupIn", code);
+        await p.click('#codeSetup button:has-text("Load from code")'); await p.waitForTimeout(300);
+        const prev = await p.locator("#codeSetup .code-preview").isVisible() ? await p.textContent("#codeSetup .code-preview") : "";
+        const tag = await p.locator("#codeSetup .code-preview .tag-edited").count();
+        const msg = await p.textContent("#codeSetup .code-msg").catch(()=>"");
+        if(prev){ await p.click('#codeSetup button:has-text("Start this story")'); await ready(p); }
+        return {p, prev, tag, msg};
+      };
+      const a = await importCode(CODE), st = await readKey(a.p, SK);
+      const same = st && orig && ["series","world","ep","sceneInEp","sceneNo"].every(k => st[k] === orig[k]) && st.hero.name === orig.hero.name && JSON.stringify(st.stats) === JSON.stringify(orig.stats)
+        && JSON.stringify(st.cast.map(c => [c.name, c.bond, c.tier, c.reveals])) === JSON.stringify(orig.cast.map(c => [c.name, c.bond, c.tier, c.reveals])) && JSON.stringify(st.memory) === JSON.stringify(orig.memory);
+      const okA = CODE.startsWith("YOA1.") && a.prev.includes("Code Story") && !a.tag && same && !a.p.errs.length && !errs1.length;
+      const errsA = a.p.errs.slice(); await a.p.close();
+      // One-character edit: prefer a payload edit that still decodes (found in node), else flip a checksum character.
+      const zlib = require("zlib");
+      const [pre, mode, payload, sum] = CODE.split(".");
+      let edited = "", how = "";
+      for(let i = 8; i < payload.length && !edited; i++) for(const ch of "ABab01_-"){
+        if(ch === payload[i]) continue;
+        const np = payload.slice(0, i) + ch + payload.slice(i + 1);
+        try{
+          let buf = Buffer.from(np.replace(/-/g, "+").replace(/_/g, "/"), "base64");
+          if(mode === "z") buf = zlib.inflateRawSync(buf);
+          const o = JSON.parse(new TextDecoder("utf-8", {fatal:true}).decode(buf));
+          if(o && o.hero && typeof o.hero.name === "string" && o.hero.name.trim() && o.scene && Array.isArray(o.scene.beats) && o.scene.beats.some(b => b && b.text)){ edited = [pre, mode, np, sum].join("."); how = `payload char ${i}`; break; }
+        }catch(e){}
+      }
+      if(!edited){ edited = [pre, mode, payload, sum.slice(0, 7) + (sum[7] === "0" ? "1" : "0")].join("."); how = "checksum char"; }
+      const b = await importCode(edited);
+      let menuTag = 0;
+      if(b.prev){ await b.p.click("#menuBtn"); await b.p.waitForTimeout(150); menuTag = await b.p.locator("#castList .tag-edited").count(); }
+      const okB = b.tag === 1 && menuTag === 1 && !b.p.errs.length;
+      ok("R12 save-code round trip (+ edited code is labelled)", okA && okB, `code ${CODE.length} chars, story matches ${!!same}, preview "${a.prev.slice(0,40)}"; edit at ${how}: preview label ${b.tag}, menu label ${menuTag}, msg "${(b.msg||"").slice(0,50)}"${[...errs1, ...errsA, ...b.p.errs].length ? ", errors " + [...errs1, ...errsA, ...b.p.errs].join(" | ") : ""}`);
+      await b.p.close(); }
+
+    // R13 double-click guards (L22): rapid repeat clicks (4) on Replace, then Bring back, then "Yes, erase it". No story may be lost.
+    if(!CODE) ok("R13 double-click guards keep every story", false, "no save code from R12");
+    else { const p = await page(seed(story("Home Story")));
+      const bad = [];
+      const menu = async () => { if(!(await p.isVisible("#panel"))) await p.click("#menuBtn", {timeout:5000}); await p.waitForTimeout(150); };
+      const stage = async (name, label, scope, want) => {
+        if(!(await tripleClick(p, scope, label))) { bad.push(`${name}: no "${label}" button`); return false; }
+        await afterReload(p);
+        const sv = await readKey(p, SK), bk = await readKey(p, BK);
+        const got = [sv && sv.series || null, bk && bk.series || null];
+        if(got.join() !== want.join()){ bad.push(`${name}: save ${got[0]}, backup ${got[1]} (want ${want.join(", ")})`); return false; }
+        return true;
+      };
+      try {
+        await p.click("#continueBtn"); await ready(p);
+        await menu();
+        await p.fill("#codeMenuIn", CODE); await p.click('#codeMenu button:has-text("Load from code")');
+        await p.waitForSelector('#codeMenu button:has-text("Replace my current story")', {state:"visible", timeout:5000});
+        if(await stage("Replace", "Replace my current story", "#codeMenu", ["Code Story", "Home Story"])){
+          await ready(p); await menu();
+          if(await stage("Bring back", "Bring back the story I replaced", "#codeMenu", ["Home Story", "Code Story"])){
+            await ready(p); await menu();
+            await p.click("#resetBtn", {timeout:5000});
+            if(await stage("erase", "Yes, erase it", "#resetArea", [null, "Code Story"]) && !(await p.isVisible("#setup"))) bad.push("erase: setup screen not shown");
+          }
+        }
+      } catch(e){ bad.push("harness: " + e.message.split("\n")[0]); }
+      ok("R13 double-click guards keep every story", !bad.length && !p.errs.length, bad.join("; ") + (p.errs.length ? " errors " + p.errs.join(" | ") : "") || "Replace, Bring back and erase each acted once");
+      await p.close(); }
+
+    // R14 phone top bar (L23): with a long series title, #loc never overlaps a HUD item and nothing scrolls sideways.
+    { const long = "The Extraordinarily Long Chronicle of the Girl Who Rewound";
+      const p = await page(seed(story(long, {scene:{location:"The Abandoned Observatory Above the Old East Wing", mood:"calm", beats:[{speaker:"Narrator",text:"One."},{speaker:"Tess",text:"Two."}], choices:[{text:"Push",tag:"power"},{text:"Help",tag:"bond"},{text:"Look",tag:"resolve"}]}})));
+      await p.click("#continueBtn"); await ready(p);
+      const bad = [];
+      for(const w of [320, 340, 360, 375, 390, 430, 1280]){
+        await p.setViewportSize({width:w, height: w > 800 ? 800 : 740}); await p.waitForTimeout(150);
+        const m = await p.evaluate(() => {
+          const r = el => { const b = el.getBoundingClientRect(); return {l:b.left, t:b.top, r:b.right, b:b.bottom, name: el.id || el.className}; };
+          const items = [...document.querySelectorAll("#hud > *, #hud .stat")].filter(e => e.offsetParent).map(r);
+          return {loc: r(document.getElementById("loc")), items, sw: document.documentElement.scrollWidth, app: document.getElementById("app").scrollLeft};
+        });
+        const hit = (a, b) => Math.min(a.r, b.r) - Math.max(a.l, b.l) > 0.5 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 0.5;
+        const over = m.items.filter(it => hit(m.loc, it)).map(it => it.name);
+        if(over.length) bad.push(`${w}px: #loc overlaps ${over.join(", ")}`);
+        if(m.sw > w || m.app !== 0) bad.push(`${w}px: sideways scroll (${m.sw})`);
+      }
+      ok("R14 phone top bar sweep (320-430, 1280)", !bad.length && !p.errs.length, bad.slice(0,5).join("; ") || "7 widths clear");
+      await p.close(); }
+
+    // R16 season finale (P-003), built-in: ep 6 scene 5 with high bond and the ally at Soulbound -> the soulbound ending.
+    { const who = {series:"Finale Test", hero:{name:"Tess", power:"wind"}, world:"academy"};
+      const names = ENG ? ENG.roles(who) : {A:"Hana", R:"Kurou", M:"Professor Hoshino"};
+      const fin = (engine) => story("Finale Test", {engine, ep:6, sceneInEp:4, sceneNo:29, stats:{power:5,bond:14,resolve:5}, epStart:{stats:{power:4,bond:12,resolve:4}},
+        cast:[{name:names.A, role:"childhood friend", color:"#ff8fb5", bond:10, tier:3}]});
+      { const p = await page(seed(fin("builtin")));
+        await p.click("#continueBtn"); await ready(p);
+        const bad = [];
+        await advanceTo(p, ".choice:not(.locked)");
+        await p.locator(".choice:not(.locked)").first().click(); await p.waitForTimeout(400);
+        const st = await readKey(p, SK);
+        if(!st.scene.seasonEnd || st.scene.endingId !== "soulbound" || !st.scene.episodeEnd) bad.push(`scene seasonEnd ${st.scene.seasonEnd}, endingId ${st.scene.endingId}`);
+        if(!(await advanceTo(p, ".endcard", 80))) bad.push("no season card");
+        await p.waitForTimeout(200);
+        const card = await p.evaluate(() => { const c = document.querySelector(".endcard"); return c ? {season: c.classList.contains("season"), big: (c.querySelector(".big")||{}).textContent, name: (c.querySelector(".ending-name")||{}).textContent, tone: (c.querySelector(".ending-tone")||{}).textContent, reasons: [...c.querySelectorAll(".ending-reasons li")].map(l => l.textContent), text: c.textContent} : null; });
+        if(!card || !card.season || card.big !== "Season 1 complete" || !card.name || !card.tone || !card.reasons.includes(`Ally ${names.A}: Soulbound`) || !card.reasons.some(r => /^Bonds 1[45]$/.test(r)) || !card.text.includes("Different choices can lead to a different ending next season."))
+          bad.push("card " + JSON.stringify(card && {season:card.season, big:card.big, name:card.name, reasons:card.reasons}));
+        const ends = await readKey(p, EK), meta = await readKey(p, "your-own-arc-meta-v1");
+        if(!Array.isArray(ends) || ends.length !== 1 || ends[0].id !== "soulbound" || ends[0].series !== "Finale Test" || ends[0].season !== 1 || ends[0].world !== "academy") bad.push("endings key " + JSON.stringify(ends));
+        if(!meta || !meta.badges.includes("season")) bad.push("no Season Finale badge");
+        await p.locator(".endcard button").first().click().catch(()=>{}); await p.waitForTimeout(150);
+        await advanceTo(p, ".choice:not(.locked)");
+        await p.locator(".choice:not(.locked)").first().click();
+        let num = "";
+        for(let i = 0; i < 60 && !num; i++){ num = await p.locator(".titlecard .num").textContent().catch(()=>""); if(!num) await p.waitForTimeout(50); }
+        if(!/^SEASON 2 · EPISODE 7$/.test(num)) bad.push(`title card "${num}"`);
+        await ready(p);
+        const st2 = await readKey(p, SK);
+        if(st2.ep !== 7 || st2.scene.seasonEnd) bad.push(`after: ep ${st2.ep}, seasonEnd ${st2.scene.seasonEnd}`);
+        await p.click("#menuBtn"); await p.waitForTimeout(150);
+        const shelf = await p.evaluate(() => ({count: document.getElementById("endingCount").textContent, slots: document.querySelectorAll("#endingList .ending").length, found: [...document.querySelectorAll("#endingList .ending:not(.locked) b")].map(b => b.textContent), locked: [...document.querySelectorAll("#endingList .ending.locked b")].map(b => b.textContent)}));
+        if(shelf.count !== "1 of 6 endings found" || shelf.slots !== 6 || shelf.found.length !== 1 || !shelf.locked.every(t => t === "???")) bad.push("shelf " + JSON.stringify(shelf));
+        ok("R16a built-in season finale -> soulbound, season card, endings key, SEASON 2 title", !bad.length && !p.errs.length, bad.slice(0,5).join("; ") + (p.errs.length ? " errors " + p.errs.join(" | ") : "") || `card "${card.name}" with ${card.reasons.join(" / ")}; title "${num}"; shelf ${shelf.count}`);
+        await p.close(); }
+      // Claude mode: the prompt carries the engine's ending; the AI can't pick or forge one (it always answers seasonEnd/lone_blaze here).
+      { const mock = MOCK(50).replace("memory:'m',", "memory:'m',seasonEnd:true,endingId:'lone_blaze',endingReasons:['<b>forged</b>'],");
+        const p = await page(seed(fin("fast")) + mock);
+        await p.click("#continueBtn"); await ready(p);
+        const bad = [];
+        await advanceTo(p, ".choice:not(.locked)");
+        await p.locator(".choice:not(.locked)").first().click(); await p.waitForTimeout(500);
+        const st = await readKey(p, SK), prs = await p.evaluate(() => window.__prompts);
+        const fp = prs.find(x => x.includes("SEASON FINALE")) || "";
+        if(!fp.includes("Soulbound") || !fp.includes(`Ally ${names.A}: Soulbound`)) bad.push("finale prompt missing the ending or reasons");
+        if(!st.scene.seasonEnd || st.scene.endingId !== "soulbound" || st.scene.endingReasons.some(r => r.includes("forged"))) bad.push(`scene ${st.scene.endingId} ${JSON.stringify(st.scene.endingReasons)}`);
+        await advanceTo(p, ".endcard", 80);
+        const nm = await p.locator(".endcard .ending-name").textContent().catch(()=>"");
+        await p.locator(".endcard button").first().click().catch(()=>{}); await p.waitForTimeout(150);
+        await advanceTo(p, ".choice:not(.locked)");
+        await p.locator(".choice:not(.locked)").first().click(); await p.waitForTimeout(500);
+        await ready(p);
+        const st2 = await readKey(p, SK), prs2 = await p.evaluate(() => window.__prompts), op = prs2[prs2.length - 1] || "";
+        if(!op.includes("NEW SEASON") || !op.includes("Season 2") || op.includes("SEASON FINALE")) bad.push("season 2 opener prompt lacks the NEW SEASON line");
+        if(st2.ep !== 7 || st2.scene.seasonEnd || st2.scene.endingId) bad.push(`opener scene forged as finale: ep ${st2.ep}, seasonEnd ${st2.scene.seasonEnd}, ${st2.scene.endingId}`);
+        const ends = await readKey(p, EK);
+        if(!Array.isArray(ends) || ends.length !== 1) bad.push("endings key " + JSON.stringify(ends));
+        ok("R16b Claude-mode season finale is the engine's choice", !bad.length && !p.errs.length && nm, bad.slice(0,5).join("; ") + (p.errs.length ? " errors " + p.errs.join(" | ") : "") || `card "${nm}", ${prs2.length} prompts`);
+        await p.close(); }
+      // A tampered save can't forge a season card: unknown ending ids and non-ending scenes are dropped.
+      { const p = await page(seed(fin("builtin")) + `localStorage["your-own-arc-v1"] = JSON.stringify(Object.assign(JSON.parse(localStorage["your-own-arc-v1"]), {scene:{location:"Y", beats:[{speaker:"Narrator",text:"One."}], choices:[{text:"Go",tag:"power"}], seasonEnd:true, endingId:"<img src=x onerror=window.__pwned=1>", episodeEnd:true}}));`);
+        await p.click("#continueBtn"); await p.waitForTimeout(500);
+        await advanceTo(p, ".endcard", 20);
+        const big = await p.locator(".endcard .big").textContent().catch(()=>""), nm = await p.locator(".endcard .ending-name").count(), pw = await p.evaluate(() => window.__pwned);
+        ok("R16c forged season mark in a save is ignored", /^Episode 6 complete$/.test(big) && !nm && !pw && !p.errs.length, `card "${big}", ending-name ${nm}, pwned ${pw}${p.errs.length ? ", errors " + p.errs.join(" | ") : ""}`);
         await p.close(); }
     }
   } catch(e){ ok("R99 runtime harness", false, e.message); }
