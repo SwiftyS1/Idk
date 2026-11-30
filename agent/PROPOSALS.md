@@ -19,6 +19,52 @@ Template for each entry (newest first):
 
 ---
 
+## P-004 · Daily letter · PENDING
+- Date: 2026-11-30
+- Branch: `proposal/p-004-daily-letter`
+- Builds on: P-003 (pending), which builds on P-002. Approving P-004 also approves P-003 and P-002.
+- Preview: https://claude.ai/artifact/EqAguk8xEkKm1gWVYnfNH9 (private; separate save from the live game)
+- What changed:
+  - **A daily letter.** Once per day (your device's date), from scene 3 of a story, the friend you're closest to writes you a short letter. It can be your ally, rival or mentor: whoever has the highest bond, as long as that bond isn't negative.
+  - **Where to find it.** A small envelope appears on the Menu button. "✉ A letter from NAME" sits at the top of the Menu and opens a paper letter card with a wax seal and a soft paper-and-chime sound.
+  - **What it says.** Letters grow warmer as the friendship deepens (4 levels per role, each in its own voice), and may mention your latest episode by name. Same letter if you re-read it that day.
+  - **Optional reply.** 3 one-tap replies, matched to how close you are, with no wrong answer. Your reply is noted in the story log.
+  - **Keepsakes.** A small keepsake the first time each friendship level writes to you (up to 9), shown under Keepsakes in the Menu.
+  - **No pressure.** No streaks, no counters, no "you missed" wording, and no pile of missed letters (only today's). No stats or bonds change. No Claude usage, even in Claude mode.
+  - **Readable while you wait.** You can read and reply while Claude writes the next scene. On an end or title card the button is greyed out with "Open after this card".
+- Why: roadmap Next up (Daily letter), master priority #8. Research: Neko Atsume (no timers, no punishment), Kind Words (keepsakes, no scores), Animal Crossing letters, and criticism of streak pressure (`agent/RESEARCH.md`).
+- Team:
+  - researcher: brief;
+  - writer: letters, replies and keepsakes for 3 roles × 4 levels, then a tone rewrite;
+  - engineer: logic, saves, input guards, 7 new checks;
+  - artist: letter card, menu envelope, keepsake list, letter sound, Close and disabled-button fixes;
+  - QA: a 4-persona playtest, then a re-test of every fix.
+  - Fix rounds: 1.
+- Lead fix: no letter from someone whose bond is below 0.
+- Checks: `node tools/check.js` gives **47/47**, passing 3 runs in a row. New checks:
+  - R18a: letter data shape, and a sweep of 1,000+ letters for no unfilled slots and literal `$` and slot text;
+  - R18b: reading changes nothing; one reply only;
+  - R18c: tampered saves;
+  - R18d: one letter per day, no backlog, keepsakes once per level;
+  - R18e: input is blocked behind the card;
+  - R18f: the card clears the top bar at 320–375 px;
+  - R18g: readable while a Claude scene loads; disabled with a reason on end cards.
+- QA:
+  - The first pass found 3 bugs and some tone issues, all fixed and re-tested (PASS):
+    - the letter button did nothing while a scene loaded or on end cards;
+    - `$&` in an episode title garbled the letter;
+    - the Close button covered replies at 320 px;
+    - casual sign-offs ("Always on your side") came from new acquaintances, and replies mentioned things the letter didn't (tea, a seat).
+  - Regressions passed: bond moments, save codes, the season finale card, 2 episodes with a letter between them.
+- Lessons added: L26 (a button that silently does nothing).
+- Accepted on purpose:
+  - the one-letter-a-day limit is per story, so a new story or a changed device clock gives another letter (there's nothing to farm);
+  - a sender name such as "the Librarian" shows as written.
+- Known small nits (not fixed):
+  - in about 4 of 480 mentor tier-0 letters a tea image appears twice;
+  - "taught" and "Whatever" can each appear twice in one letter.
+- Not tested: real phones and Safari, landscape phones, how the letter sound actually sounds, a real midnight rollover with the card open (date changes were simulated), and a screen reader.
+
 ## P-003 · Season finales + endings shelf · PENDING
 - Date: 2026-11-30
 - Branch: `proposal/p-003-season-endings`
