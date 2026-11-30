@@ -136,3 +136,9 @@ Format: **ID. Title** · what happened · root cause · rule · how it's checked
 - Root cause: the card is centred with `safe center` and has no top offset for the fixed HUD, so when it is taller than the phone its top starts under the HUD.
 - Rule: any full-screen card taller than a phone needs a top offset that clears the HUD, and width sweeps must include every new card.
 - Check: R17 (reaches the season card at 320, 360 and 375 px with a long series title, scrolls it to the top, and measures `.sub` and `.big` against `#hud`'s bottom).
+
+**L26. A button that silently does nothing**
+- What (P-004 QA): the Menu's letter button showed while a Claude scene was loading, or on an episode end card, but clicking it did nothing and gave no feedback.
+- Root cause: the open function returned early on a guard (`letterBlocked`), but the button's visibility didn't use the same guard.
+- Rule: any button gated by a guard must show a disabled state with a short reason, or do its job, whenever the guard applies. Prefer allowing harmless actions (reading never changes the story) over blocking them.
+- Check: R18g (opens the letter while a mocked Claude scene loads, and at an end card).
