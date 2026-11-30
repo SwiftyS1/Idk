@@ -1800,33 +1800,36 @@ async function runtime(){
         ok("R21b clash B: miss, hit, timeout; no bonus", !bad.length && !p.errs.length, (bad.slice(0, 5).join("; ") + errs(p)) || "miss + hit + no tap (2 sweeps) = B, power 4 -> 5");
         await p.close(); }
 
-      // R21b (3) reload mid-clash with no grade restarts at round 1; reload while the result shows keeps the stored grade.
+      // R21b (3) reload mid-clash resumes it: played rounds are saved after each one, so only the unfinished round replays (no
+      // free re-roll). A reload while the result shows keeps the stored grade.
       { const bad = [], p = await page(MAN + seed(battle()));
         await p.click("#continueBtn"); await ready(p);
         await toClash(p);
-        await round(p, "hit");
-        // No ready() here: with every line read, the box stays empty behind the clash, and waiting for text would let round 1 time out.
+        await round(p, "hit"); await round(p, "hit");
+        await p.waitForTimeout(50);
+        const sv = await readKey(p, SK);
+        if(!sv.scene.clash || sv.scene.clash.grade !== "" || sv.scene.clash.marks !== "hh") bad.push("progress not saved after each round: " + JSON.stringify(sv.scene.clash));
+        // No ready() here: with every line read, the box stays empty behind the clash, and waiting for text would let a round time out.
         await p.reload(); await p.waitForTimeout(300);
         if(await p.isVisible("#continueBtn")) await p.click("#continueBtn");
-        const st0 = await readKey(p, SK);
-        if(st0.scene.clash.grade !== "") bad.push("grade stored mid-clash: " + st0.scene.clash.grade);
-        if(!(await toClash(p))) bad.push("clash did not restart after the reload");
+        if(!(await toClash(p))) bad.push("clash did not resume after the reload");
         else {
           const c0 = await p.evaluate(() => window.__arcTest.clash());
-          if(!c0 || c0.round !== 0 || c0.hits !== 0 || await pips(p) !== "---") bad.push("restart not at round 1 " + JSON.stringify(c0));
-          await round(p, "miss"); await round(p, "miss"); await round(p, "miss");
+          const rt = await p.evaluate(() => document.querySelector(".clash-round").textContent);
+          if(!c0 || c0.round !== 2 || c0.hits !== 2 || await pips(p) !== "hh-" || rt !== "Round 3 of 3") bad.push("resume not at round 3 with 2 hits: " + JSON.stringify({c0, pips: "", rt}) + " pips " + await pips(p));
+          await round(p, "miss");
           await p.waitForTimeout(100);
           const mid = await readKey(p, SK);
-          if(mid.scene.clash.grade !== "C") bad.push("grade C not stored before the result closes: " + mid.scene.clash.grade);
+          if(mid.scene.clash.grade !== "A" || "marks" in mid.scene.clash) bad.push("grade A (2 saved hits + a miss) not stored before the result closes: " + JSON.stringify(mid.scene.clash));
           await p.reload(); await p.waitForTimeout(300);
           if(await p.isVisible("#continueBtn")) await p.click("#continueBtn");
           await ready(p);
           await choicesUp(p);
           const opened = await p.evaluate(() => window.__opened), st = await readKey(p, SK);
           if(opened) bad.push("clash opened again after the grade was stored");
-          if(st.scene.clash.grade !== "C" || st.memory.filter(m => m.startsWith("⚔ Clash")).length !== 1) bad.push("after reload " + JSON.stringify({g: st.scene.clash, mem: st.memory.filter(m => m.startsWith("⚔"))}));
+          if(st.scene.clash.grade !== "A" || st.memory.filter(m => m.startsWith("⚔ Clash")).length !== 1) bad.push("after reload " + JSON.stringify({g: st.scene.clash, mem: st.memory.filter(m => m.startsWith("⚔"))}));
         }
-        ok("R21b reload mid-clash: restarts only without a stored grade, never re-rolls", !bad.length && !p.errs.length, (bad.slice(0, 5).join("; ") + errs(p)) || "reload in round 2 -> round 1 again; reload during the C result -> no clash, C kept, one memory line");
+        ok("R21b reload mid-clash: resumes at the saved round, never re-rolls", !bad.length && !p.errs.length, (bad.slice(0, 5).join("; ") + errs(p)) || "hit, hit, reload -> Round 3 of 3 with pips hh-; miss -> A stored; reload during the result -> no clash, A kept, one memory line");
         await p.close(); }
 
       // R21b (4) Claude mode with Instant choices: prefetch waits for the grade, its prompts carry it, and the prefetched scene
@@ -1855,8 +1858,18 @@ async function runtime(){
         ok("R21b S bonus with a prefetched Claude scene, grade in the prompt", !bad.length && !p.errs.length, (bad.slice(0, 5).join("; ") + errs(p)) || "no prefetch until graded; 3 prefetch prompts say \"The hero's clash went S.\"; pick used prefetch, power 4 -> 6");
         await p.close(); }
 
-      // R21c: Skip button = B, no bonus; Escape skips; keys and taps behind the clash never reach the story; Menu toggle off
-      // = no clash; Auto and skip modes skip it without opening.
+      // R21c: Skip button = grade "skip" (memory "⚔ Clash: skipped", no outcome line, nothing in a prompt, no bonus); Escape skips;
+      // keys and taps behind the clash never reach the story; Menu toggle off = no clash, and off mid-clash = skipped; Auto and
+      // skip modes skip it without opening. A skipped clash is still this episode's clash.
+      const skipOk = (st, what) => {
+        const b = [];
+        if(!st.scene.clash || st.scene.clash.grade !== "skip") b.push(`${what}: grade ${JSON.stringify(st.scene.clash)}`);
+        const cm = st.memory.filter(m => m.startsWith("⚔"));
+        if(cm.length !== 1 || cm[0] !== "⚔ Clash: skipped") b.push(`${what}: memory ${JSON.stringify(cm)}`);
+        if(st.backlog.some(x => String(x.speaker).startsWith("⚔"))) b.push(`${what}: an outcome line was shown`);
+        if(st.clashEp !== st.ep) b.push(`${what}: clashEp ${st.clashEp} != ep ${st.ep}`);
+        return b;
+      };
       { const bad = [], notes = [];
         { const p = await page(MAN + seed(battle()));
           await p.click("#continueBtn"); await ready(p); await toClash(p);
@@ -1876,16 +1889,17 @@ async function runtime(){
           if(g !== "Skipped") bad.push("skip result text " + g);
           await waitClosed(p); await choicesUp(p);
           const st = await readKey(p, SK);
-          if(st.scene.clash.grade !== "B") bad.push("skip grade " + st.scene.clash.grade);
+          bad.push(...skipOk(st, "Skip"));
+          if(await p.evaluate(() => document.querySelector(".clash-result").hasAttribute("data-grade"))) bad.push("skip result carries a data-grade");
           const st2 = await pickPower(p, st.sceneNo);
           if(st2.stats.power !== 5) bad.push("skip gave power " + st2.stats.power);
           if(p.errs.length) bad.push("errors " + p.errs.join(" | "));
-          await p.close(); notes.push("Skip = B, no bonus; 1/Enter/Space/taps never reach the story"); }
+          await p.close(); notes.push("Skip = skipped, no outcome line, no bonus; 1/Enter/Space/taps never reach the story"); }
         { const p = await page(MAN + seed(battle()));
           await p.click("#continueBtn"); await ready(p); await toClash(p);
           await p.keyboard.press("Escape"); await waitClosed(p); await choicesUp(p);
           const st = await readKey(p, SK);
-          if(st.scene.clash.grade !== "B") bad.push("Escape grade " + st.scene.clash.grade);
+          bad.push(...skipOk(st, "Escape"));
           if(!(await p.evaluate(() => !!(document.activeElement && document.activeElement.closest && document.activeElement.closest("#choiceArea .choice"))))) bad.push("Escape: focus not on a choice");
           if(p.errs.length) bad.push("errors " + p.errs.join(" | "));
           await p.close(); notes.push("Escape skips"); }
@@ -1909,11 +1923,41 @@ async function runtime(){
           await p.click("#" + mode);
           await choicesUp(p);
           const st = await readKey(p, SK), opened = await p.evaluate(() => window.__opened);
-          if(opened || st.scene.clash.grade !== "B") bad.push(`${mode}: opened ${opened}, grade "${st.scene.clash.grade}"`);
+          if(opened) bad.push(`${mode}: opened ${opened}`);
+          bad.push(...skipOk(st, mode));
           if(p.errs.length) bad.push("errors " + p.errs.join(" | "));
           await p.close();
         }
-        notes.push("Auto and Skip modes: B without opening");
+        notes.push("Auto and Skip modes: skipped without opening");
+        // Menu toggle turned off while the clash is open: skipped, closed, and turning it back on never reopens it.
+        { const p = await page(MAN + seed(battle()));
+          await p.click("#continueBtn"); await ready(p); await toClash(p);
+          await p.click("#menuBtn"); await p.waitForTimeout(150);
+          await p.click("#clashToggle"); await p.waitForTimeout(100);
+          await p.click("#clashToggle"); await p.waitForTimeout(100);
+          await p.keyboard.press("Escape"); await p.waitForTimeout(150);
+          if(!(await p.isHidden("#panel"))) await p.click("#menuBtn").catch(() => {});
+          await choicesUp(p);
+          const st = await readKey(p, SK);
+          bad.push(...skipOk(st, "toggle off mid-clash"));
+          if(await isOpen(p)) bad.push("toggle back on reopened the clash");
+          if(p.errs.length) bad.push("errors " + p.errs.join(" | "));
+          await p.close(); notes.push("toggle off mid-clash = skipped, not reopened"); }
+        // Claude mode: after a skip, no prompt mentions the clash (not the grade line, not the memory line). The test series is
+        // titled "Clash Test", so the title is taken out before searching.
+        { const p = await page(MAN + MOCK(50) + seed(battle({engine:"fast", prefetch:true})));
+          await p.click("#continueBtn"); await ready(p); await toClash(p);
+          await p.evaluate(() => document.getElementById("clashSkip").click());
+          await waitClosed(p); await choicesUp(p);
+          let calls = 0;
+          for(let i = 0; i < 40; i++){ calls = await p.evaluate(() => window.__calls); if(calls >= 3) break; await p.waitForTimeout(50); }
+          const st = await readKey(p, SK);
+          await pickPower(p, st.sceneNo);
+          const prs = await p.evaluate(() => window.__prompts);
+          if(calls < 3) bad.push("Claude skip: prefetch calls " + calls);
+          { const hit = prs.map(x => x.split("Clash Test").join("")).map(x => /.{0,60}(clash|⚔).{0,60}/is.exec(x)).find(Boolean); if(hit) bad.push("Claude skip: a prompt mentions the clash: " + JSON.stringify(hit[0])); }
+          if(p.errs.length) bad.push("errors " + p.errs.join(" | "));
+          await p.close(); notes.push(`Claude: ${prs.length} prompts after a skip, none mention the clash`); }
         ok("R21c clash skip paths: Skip, Escape, Menu toggle, Auto/Skip modes, no input leaks", !bad.length, bad.slice(0, 5).join("; ") || notes.join("; "));
       }
 
@@ -1927,20 +1971,42 @@ async function runtime(){
         const st2 = await pickPower(p, 7);
         if(st2.stats.power !== 5) bad.push("forged S on a calm scene gave power " + st2.stats.power);
         if(st2.clashEp !== 0 && st2.clashEp !== st2.ep) bad.push("clashEp " + JSON.stringify(st2.clashEp));
-        const q = await page(MAN + seed(battle({scene:{location:"Arena", mood:"battle", beats:[{speaker:"Narrator",text:"One."}], choices:[{text:"Push",tag:"power"}], clash:{grade:"<img src=x onerror=window.__pwned=1>"}}})));
+        const q = await page(MAN + seed(battle({scene:{location:"Arena", mood:"battle", beats:[{speaker:"Narrator",text:"One."}], choices:[{text:"Push",tag:"power"}], clash:{grade:"<img src=x onerror=window.__pwned=1>", marks:"hhh<b>"}}})));
         await q.click("#continueBtn"); await ready(q);
         if(!(await toClash(q))) bad.push("junk grade: clash did not open as unplayed");
+        else { const c0 = await q.evaluate(() => window.__arcTest.clash()); if(!c0 || c0.round !== 0 || c0.hits !== 0) bad.push("junk marks not dropped " + JSON.stringify(c0)); }
         await q.evaluate(() => document.getElementById("clashSkip").click()); await waitClosed(q); await choicesUp(q);
         const qs = await readKey(q, SK);
-        if(qs.scene.clash.grade !== "B" || await q.evaluate(() => window.__pwned || document.querySelectorAll("#clash img, #line img").length)) bad.push("junk grade " + JSON.stringify(qs.scene.clash));
+        if(qs.scene.clash.grade !== "skip" || await q.evaluate(() => window.__pwned || document.querySelectorAll("#clash img, #line img").length)) bad.push("junk grade " + JSON.stringify(qs.scene.clash));
         const r = await page(MAN + seed(battle({scene:{location:"Arena", mood:"battle", interlude:true, beats:[{speaker:"Narrator",text:"One."}], choices:[{text:"Push",tag:"power"}], clash:["S"]}})));
         await r.click("#continueBtn"); await ready(r);
         await r.evaluate(() => document.getElementById("dlg").click()); await choicesUp(r);
         const rs = await readKey(r, SK);
         if(rs.scene.clash !== null && rs.scene.clash !== undefined) bad.push("array clash on an interlude kept " + JSON.stringify(rs.scene.clash));
         if(await r.evaluate(() => window.__opened)) bad.push("clash opened in a bond moment");
-        ok("R21d tampered clash fields are sanitized", !bad.length && !p.errs.length && !q.errs.length && !r.errs.length, (bad.slice(0, 5).join("; ") + errs(p, q, r)) || "forged S on calm scene dropped (power +1 only), junk grade -> unplayed, array on interlude dropped, clashEp reset, no injection");
+        ok("R21d tampered clash fields are sanitized", !bad.length && !p.errs.length && !q.errs.length && !r.errs.length, (bad.slice(0, 5).join("; ") + errs(p, q, r)) || "forged S on calm scene dropped (power +1 only), junk grade and marks -> unplayed at round 1, array on interlude dropped, clashEp reset, no injection");
         await p.close(); await q.close(); await r.close(); }
+
+      // R21e: the .first class (set by the logic on a player's first clash ever) really changes the hint's computed style, so
+      // the hook is consumed by the artist's CSS (a class with no rule would pass R21b and do nothing).
+      { const bad = [], p = await page(MAN + seed(battle()));
+        await p.click("#continueBtn"); await ready(p);
+        if(!(await toClash(p))) bad.push("clash never opened");
+        else {
+          const v = await p.evaluate(() => {
+            const el = document.getElementById("clash"), h = el.querySelector(".clash-hint");
+            const read = () => { const c = getComputedStyle(h); return {fs: c.fontSize, col: c.color}; };
+            const had = el.classList.contains("first"); el.classList.add("first"); const on = read(); el.classList.remove("first"); const off = read(); el.classList.toggle("first", had);
+            return {had, on, off};
+          });
+          if(!v.had) bad.push("first clash: no .first class");
+          if(v.on.fs === v.off.fs) bad.push("font-size unchanged by .first: " + v.on.fs);
+          if(v.on.col === v.off.col) bad.push("colour unchanged by .first: " + v.on.col);
+          if(!bad.length) bad.note = `font-size ${v.off.fs} -> ${v.on.fs}, colour ${v.off.col} -> ${v.on.col}`;
+        }
+        ok("R21e .first hint is styled", !bad.length && !p.errs.length, (bad.slice(0, 5).join("; ") + errs(p)) || bad.note);
+        await p.close();
+      }
     }
   } catch(e){ ok("R99 runtime harness", false, e.message); }
   await b.close(); srv.close();

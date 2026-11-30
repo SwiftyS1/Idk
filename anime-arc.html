@@ -855,9 +855,12 @@ function sanitizeSave(s){
   scene.seasonEnd = !!eid && scene.episodeEnd && !scene.interlude && isSeasonFinaleEp(clampN(s.ep,1,999,1));
   scene.endingId = scene.seasonEnd ? eid : "";
   scene.endingReasons = scene.seasonEnd ? strList(s.scene.endingReasons,3,60) : [];
-  // P-007: a clash only on a battle scene that is not an interlude; the grade is whitelisted ("" = not played yet).
+  // P-007: a clash only on a battle scene that is not an interlude; the grade is whitelisted ("" = not played yet, "skip" =
+  // skipped). An unfinished clash keeps its played rounds as marks ("h" hit, "m" miss, at most 3), so a reload resumes it.
   const cl = s.scene && s.scene.clash;
-  scene.clash = cl && typeof cl === "object" && !Array.isArray(cl) && scene.mood === "battle" && !scene.interlude ? {grade: CLASH_GRADES.includes(cl.grade) ? cl.grade : ""} : null;
+  const cg = cl && (CLASH_GRADES.includes(cl.grade) || cl.grade === CLASH_SKIP) ? cl.grade : "";
+  scene.clash = cl && typeof cl === "object" && !Array.isArray(cl) && scene.mood === "battle" && !scene.interlude
+    ? (cg ? {grade: cg} : {grade: "", marks: typeof cl.marks === "string" && /^[hm]{0,3}$/.test(cl.marks) ? cl.marks : ""}) : null;
   const st = s.stats && typeof s.stats==="object" ? s.stats : {};
   const stats = {power:clampN(st.power,0,20,1), bond:clampN(st.bond,0,20,1), resolve:clampN(st.resolve,0,20,1)};
   const es = s.epStart && typeof s.epStart==="object" && s.epStart.stats ? s.epStart.stats : stats;
@@ -916,7 +919,8 @@ function sanitizeEpChain(c){
 }
 
 /* ---------- battle clash rules (P-007). Pure functions: R21a evaluates this block in node. ---------- */
-const CLASH_ROUNDS = 3, CLASH_SWEEP = 1600, CLASH_SWEEP_RM = 2400, CLASH_GRADES = ["S","A","B","C"];
+const CLASH_ROUNDS = 3, CLASH_SWEEP = 1600, CLASH_SWEEP_RM = 2400, CLASH_GRADES = ["S","A","B","C"], CLASH_SKIP = "skip";
+const CLASH_SKIP_MEM = "⚔ Clash: skipped";   // a skipped clash: this memory line only, never in a prompt, no outcome line, no bonus
 /* Zone width in % of the bar: 24 plus 1 per point of the hero's highest stat, at most 40; reduced motion adds 6 (max 46). */
 function clashZoneWidth(stats, rm){
   const st = stats && typeof stats === "object" ? stats : {};
@@ -1237,7 +1241,7 @@ function buildPrompt(s, action){
   const cast = castSorted.length ? castSorted.slice(0,10).map(c=>`- ${c.name} [${c.status}]: ${c.role} (bond ${c.bond}${c.bond>=7?", very close":c.bond<=-3?", hostile":""})`).join("\n") + (castSorted.length>10 ? `\n- also: ${castSorted.slice(10).map(c=>c.name).join(", ")}` : "")
     : "- (nobody yet: introduce 1-2 memorable core characters, e.g. a loyal friend and a rival or mentor)";
   const bible = s.bible.summary ? `STORY BIBLE (canon, never contradict):\n${s.bible.summary}\nFacts:\n${s.bible.facts.map(f=>"- "+f).join("\n")||"- (none)"}\nOpen threads to pay off later:\n${s.bible.threads.map(t=>"- "+t).join("\n")||"- (none)"}\n\n` : "";
-  const mem = s.memory.slice(s.bible.summary ? -10 : -24).join("\n") || "(the series is just starting)";
+  const mem = s.memory.filter(m => m !== CLASH_SKIP_MEM).slice(s.bible.summary ? -10 : -24).join("\n") || "(the series is just starting)";
   const recent = s.recent.length ? `AVOID REPEATING: recent locations (${[...new Set(s.recent.map(r=>r.loc))].join(", ")}), recent moods (${s.recent.slice(-3).map(r=>r.mood).join(", ")}), and these recent choice wordings: ${s.recent.slice(-3).flatMap(r=>r.choices).map(c=>`"${c}"`).join("; ")}. Vary pacing and settings.\n` : "";
   const total = s.picks.power + s.picks.bond + s.picks.resolve;
   const style = total >= 3 ? `PLAYER STYLE SO FAR: picked Power ${s.picks.power}x, Bond ${s.picks.bond}x, Resolve ${s.picks.resolve}x, own moves ${s.picks.custom}x. Let the story notice and react to this style.\n` : "";
@@ -3505,7 +3509,7 @@ function showBeat(){
   if(state.beatIdx >= sc.beats.length){
     // P-007: the clash plays after the last line and before the episode card and the choices; then its outcome line.
     if(clashPending(sc)) return runClash(sc);
-    if(sc.clash && sc.clash.grade && prefsClash()) showClashLine(sc);
+    if(sc.clash && CLASH_GRADES.includes(sc.clash.grade) && prefsClash()) showClashLine(sc);
     if(sc.episodeEnd && !sc.recapShown){ sc.recapShown = true; save(); return episodeComplete().then(showChoices); }
     return showChoices();
   }
@@ -3813,7 +3817,8 @@ function bondBanner(name, tier){
    - echo toast: not blocking; the clash waits (up to 3 s) until an echo toast has had its minimum reading time (L30).
    - Menu panel / letter card: they win. The Menu button stays tappable above the clash; opening the Menu (or a letter
      from it) PAUSES the clash: the marker's clock stops and taps are ignored until both are closed. It is not a skip.
-   - Auto and skip modes: the clash is skipped (grade B) without opening. Menu toggle off: no clash and no grade. */
+   - Auto and skip modes: the clash is skipped without opening. Menu toggle off: no clash and no grade; turned off while a
+     clash is open, it counts as skipped. A skip is grade "skip": no outcome line, nothing in the prompt, no bonus. */
 let clashRun = null;
 const prefsClash = () => prefs.clash !== false;
 function clashPending(sc){ return !!(sc && sc.clash && !sc.clash.grade && !sc.interlude && prefsClash()); }
@@ -3827,9 +3832,9 @@ function showClashLine(sc){
 }
 /* The grade is stored on the scene and saved at once, so a reload or Stop can't roll it again. */
 function setClashGrade(sc, grade){
-  if(!sc.clash || sc.clash.grade || !CLASH_GRADES.includes(grade)) return;
-  sc.clash.grade = grade;
-  state.memory.push(`⚔ Clash: ${grade}`);
+  if(!sc.clash || sc.clash.grade || !(CLASH_GRADES.includes(grade) || grade === CLASH_SKIP)) return;
+  sc.clash.grade = grade; delete sc.clash.marks;
+  state.memory.push(grade === CLASH_SKIP ? CLASH_SKIP_MEM : `⚔ Clash: ${grade}`);
   if(state.memory.length > 120) state.memory.splice(0, state.memory.length - 120);
   save();
   startPrefetch();   // held back while the clash was pending (startPrefetch), so the next prompt carries the grade
@@ -3843,14 +3848,14 @@ function afterClash(sc){
 }
 function runClash(sc){
   if(clashRun) return;
-  if(autoOn || skipOn){ setClashGrade(sc, "B"); return afterClash(sc); }
+  if(autoOn || skipOn){ setClashGrade(sc, CLASH_SKIP); return afterClash(sc); }
   clashRun = {tap(){}, skip(){}, cancel(){}};   // placeholder while waiting, so a second showBeat can't start another
   const t0 = Date.now();
   const tryOpen = () => {
     if(!state || state.scene !== sc || !clashPending(sc)){ clashRun = null; if(state && state.scene === sc) afterClash(sc); return; }
     const toastBusy = toastCur && toastCur.el.isConnected && /\becho\b/.test(toastCur.el.className) && Date.now() - toastCur.at < TOAST_MIN && Date.now() - t0 < 3000;
     if(clashBlocked() || toastBusy){ setTimeout(tryOpen, 100); return; }
-    if(autoOn || skipOn){ clashRun = null; setClashGrade(sc, "B"); return afterClash(sc); }
+    if(autoOn || skipOn){ clashRun = null; setClashGrade(sc, CLASH_SKIP); return afterClash(sc); }
     openClash(sc);
   };
   tryOpen();
@@ -3860,11 +3865,13 @@ function openClash(sc){
   const marker = el.querySelector(".clash-marker"), pips = [...el.querySelectorAll(".pip")], res = el.querySelector(".clash-result");
   const roundEl = el.querySelector(".clash-round"), gradeEl = res.querySelector(".grade");
   const rm = reduceMotion(), sweep = rm ? CLASH_SWEEP_RM : CLASH_SWEEP, zw = clashZoneWidth(state.stats, rm);
-  let round = 0, hits = 0, start = 0, last = 0, zl = 0, locked = true, done = false, raf = 0;
+  // A reload mid-clash resumes it: the rounds already played (saved as marks after each one) stay, only the unfinished one replays.
+  const marks = typeof sc.clash.marks === "string" && /^[hm]{0,3}$/.test(sc.clash.marks) ? sc.clash.marks : "";
+  let round = marks.length, hits = marks.split("h").length - 1, start = 0, last = 0, zl = 0, locked = true, done = false, raf = 0;
   const timers = [];
   const later = (fn, ms) => timers.push(setTimeout(fn, ms));
   const paused = () => !$("panel").hidden || !$("letterCard").hidden || document.hidden;
-  pips.forEach(p => p.classList.remove("hit", "miss"));
+  pips.forEach((p, i) => { p.classList.remove("hit", "miss"); if(marks[i]) p.classList.add(marks[i] === "h" ? "hit" : "miss"); });
   bar.classList.remove("flash-hit", "flash-miss");
   res.hidden = true; res.classList.remove("skipped"); res.removeAttribute("data-grade"); gradeEl.textContent = "";
   el.classList.toggle("first", !prefs.clashSeen);   // the first clash ever shows the hint more prominently
@@ -3896,7 +3903,7 @@ function openClash(sc){
     later(() => bar.classList.remove("flash-hit", "flash-miss"), 250);
     clashSfx(hit ? "clash_hit" : "clash_miss");
     round++;
-    if(round < CLASH_ROUNDS) later(startRound, 650);
+    if(round < CLASH_ROUNDS){ sc.clash.marks = (sc.clash.marks || "") + (hit ? "h" : "m"); save(); later(startRound, 650); }   // saved now: a reload can't re-roll a played round
     else finish(clashGrade(hits), false);
   };
   const finish = (grade, skipped) => {
@@ -3907,7 +3914,7 @@ function openClash(sc){
     if(grade === "S" && !skipped) clashSfx("clash_win");
     gradeEl.textContent = skipped ? "Skipped" : grade;
     res.classList.toggle("skipped", skipped);
-    res.dataset.grade = grade;   // the artist styles .clash-result[data-grade="S|A|B|C"]
+    if(skipped) res.removeAttribute("data-grade"); else res.dataset.grade = grade;   // the artist styles .clash-result[data-grade="S|A|B|C"]
     res.hidden = false;
     later(close, skipped ? 500 : 900);
   };
@@ -3919,8 +3926,8 @@ function openClash(sc){
   };
   clashRun = {
     tap(){ if(locked || done || paused()) return; judge(clashHit(clashPos(performance.now() - start, sweep), zl, zw)); },
-    skip(){ if(!done) finish("B", true); },
-    cancel(){ if(!done){ done = true; close(); } },   // Menu toggle turned off mid-clash: no grade
+    skip(){ if(!done) finish(CLASH_SKIP, true); },
+    cancel(){ if(!done){ done = true; setClashGrade(sc, CLASH_SKIP); close(); } },   // Menu toggle turned off mid-clash: counts as skipped
     info(){ return {round, hits, locked, done, zl, zw, pos: locked ? -1 : clashPos(performance.now() - start, sweep)}; },   // read-only, for R21
   };
   inn.onclick = e => { e.stopPropagation(); if(e.target && e.target.closest && e.target.closest("#clashSkip")) return; if(clashRun) clashRun.tap(); };
@@ -3928,6 +3935,7 @@ function openClash(sc){
   el.hidden = false;
   if(!el.hasAttribute("tabindex")) el.tabIndex = -1;
   if($("panel").hidden) el.focus({preventScroll:true});
+  if(round >= CLASH_ROUNDS){ finish(clashGrade(hits), false); return; }   // every round saved but no grade (a tampered save)
   startRound();
   raf = requestAnimationFrame(frame);
 }
