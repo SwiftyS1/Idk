@@ -1124,13 +1124,27 @@ async function runtime(){
         if(!(await openFromMenu(p))) bad.push("card did not open");
         await p.evaluate(() => document.activeElement && document.activeElement.blur());
         for(const k of ["Enter", " ", "Enter", "1", "ArrowRight"]) await p.keyboard.press(k);
-        const box = await p.locator("#dlg").boundingBox();
-        await p.mouse.click(box.x + box.width/2, box.y + box.height/2); await p.waitForTimeout(150);
+        // L15: the tap must land on the card's backdrop or paper over #dlg, never on one of the card's own buttons. The fixed
+        // centre of #dlg sometimes hit #letterClose (the card's entrance animation moves it through that point), and a tap
+        // on Close rightly closes the card, so R18e failed about 1 run in 4 when looped. Wait for the card to settle, then
+        // pick a point inside #dlg whose top element is in the card but not a button.
+        await p.waitForFunction(() => document.getElementById("letterCard").getAnimations({subtree:true}).every(a => a.playState !== "running" || (a.effect && a.effect.getTiming().iterations === Infinity)), null, {timeout:5000}).catch(()=>{});
+        const tap = await p.evaluate(() => {
+          const r = document.getElementById("dlg").getBoundingClientRect();
+          for(const fy of [.5, .25, .75, .1, .9]) for(const fx of [.5, .2, .8, .05, .95]){
+            const x = r.left + r.width * fx, y = r.top + r.height * fy, el = document.elementFromPoint(x, y);
+            if(el && el.closest("#letterCard") && !el.closest("button")) return {x, y};
+          }
+          return null;
+        });
+        if(!tap) bad.push("no point over #dlg is covered by the card (outside its buttons)");
+        else { await p.mouse.click(tap.x, tap.y); await p.waitForTimeout(150); }
         const stillOpen = await p.isVisible("#letterCard"), replied = !!(await readKey(p, SK)).letter.last.reply;
         await p.keyboard.press("Escape"); await p.waitForTimeout(100);
         const closed = !(await p.isVisible("#letterCard")), panelOpen = await p.isVisible("#panel"), f1 = await p.evaluate(() => document.activeElement && document.activeElement.id);
         // Tab stays inside the card.
-        await p.click("#letterBtn"); await p.waitForTimeout(100);
+        // A failed click is reported here instead of timing out and aborting the rest of the runtime checks (R99).
+        await p.click("#letterBtn", {timeout:5000}).catch(() => bad.push("#letterBtn not clickable after the first Escape")); await p.waitForTimeout(100);
         let escaped = false;
         for(let i = 0; i < 6; i++){ await p.keyboard.press("Tab"); if(!(await p.evaluate(() => !!document.activeElement.closest("#letterCard")))) escaped = true; }
         await p.keyboard.press("Escape"); await p.keyboard.press("Escape"); await p.waitForTimeout(100);
