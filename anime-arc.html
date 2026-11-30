@@ -1913,10 +1913,16 @@ const Engine = (() => {
             `Every time someone mentions "{EPT}", I get a grin I cannot hide.`,
             `After "{EPT}", I needed a minute. You probably did too. Proud of you anyway.`,
             `"{EPT}" is going straight onto my list of favourite memories.` ],
-      close:[ `Eat something good, okay?`, `No need to write back, but I would love it if you did.`,
-              `Be kind to yourself today.`, `Save me a spot next to you whenever you can.`,
-              `Keep an eye out for {O}. You never know.` ],
-      sign:[ `— {A}`, `Your friend, {A}`, `Always on your side, {A}` ]
+      close:[
+        [ `Hope your week goes well.`, `No pressure to reply, but I would not mind it.`, `Keep an eye out for {O}. You never know.`, `Take care of yourself, okay?` ],
+        [ `Eat something good, okay?`, `Write back if you feel like it. I will read every word.`, `Be kind to yourself.`, `Keep an eye out for {O}. You never know.` ],
+        [ `Be kind to yourself, okay? You are allowed to be.`, `Write back whenever you can. I will be here.`, `Keep an eye out for {O}. I have a feeling about it.`, `Get some sleep. I will worry less if you do.` ],
+        [ `Whatever happens, I am in it with you.`, `Write back soon. I hope for it more than you know.`, `Keep an eye out for {O}. We will find out together.`, `Eat something good, and remember I said so.` ] ],
+      sign:[
+        [ `— {A}`, `Sincerely, {A}` ],
+        [ `Your friend, {A}`, `See you around, {A}` ],
+        [ `Your friend, {A}`, `Here for you, {A}` ],
+        [ `Always on your side, {A}`, `Forever your friend, {A}` ] ]
     },
     R: {
       open:[`{H}.`, `Hey, {H}.`, `Listen up, {H}.`, `{H}, you there?`, `Look, {H}.`],
@@ -1942,17 +1948,23 @@ const Engine = (() => {
             `I keep replaying "{EPT}". Fine, you were good. I am saying it once.`,
             `After "{EPT}", I decided I need to get stronger. Thanks for that, I suppose.`,
             `"{EPT}" was decent. I would have done it faster, but still.` ],
-      close:[ `Try not to lose before I get my turn.`, `Eat properly. I need you in shape for our next match.`,
-              `Write back if you want. Or do not. I will read it either way.`, `If you spot {O}, tell me first.`,
-              `Keep your guard up.` ],
-      sign:[ `— {R}`, `Your rival, {R}`, `Do not lose, {R}` ]
+      close:[
+        [ `Try not to lose before I get my turn.`, `Write back if you want. Or do not.`, `If you spot {O}, tell me first.`, `Keep your guard up.` ],
+        [ `Eat properly. I need you in shape for our next match.`, `Keep your guard up.`, `Write back if you want. I will read it either way.`, `If you spot {O}, tell me first.` ],
+        [ `Do not slack off. I will be watching.`, `Write back. Or do not. I will read it either way.`, `If you spot {O}, tell me first. I mean it.`, `Eat properly. I need you in shape for our next match.` ],
+        [ `Do not lose before I get my turn. I mean that kindly.`, `Write back. I would actually like that.`, `If you spot {O}, tell me first. Then we go together.`, `Eat properly. That is an order from a friend, not a rival.` ] ],
+      sign:[
+        [ `— {R}`, `From {R}` ],
+        [ `Your rival, {R}`, `Do not lose, {R}` ],
+        [ `Still your rival, {R}`, `Your rival, {R}` ],
+        [ `Rival and friend, {R}`, `Do not lose, {R}` ] ]
     },
     M: {
       open:[`{H},`, `Dear {H},`, `Ah, {H},`, `To {H},`, `Greetings, {H},`],
       body:[
         [ `I thought a short note might reach you where a lecture would not. Do take your time reading it.`,
           `The tea has gone cold, as usual, so I am writing to you instead. I hope you are well.`,
-          `I walked past {L} today and thought it might be worth your attention. Nothing urgent.`,
+          `I passed by {L} today and thought it might be worth your attention. Nothing urgent.`,
           `There is no lesson in this letter. Think of it as a greeting from a friendly old face.` ],
         [ `I have been watching you grow. It is quieter than you would expect, and a good deal more interesting.`,
           `Most advice is only useful when asked for. So here is none, only a kind word.`,
@@ -1971,19 +1983,34 @@ const Engine = (() => {
             `"{EPT}" taught me something, and I am too old to pretend otherwise.`,
             `After "{EPT}", a pot of tea and a long silence seemed the right response.`,
             `I heard about "{EPT}". Well done. Yes, I mean that.` ],
-      close:[ `Drink some water and sleep well.`, `Should you find {O}, do handle it gently.`,
-              `Write back whenever it suits you. I am in no hurry.`, `Take a slow walk. You may be surprised what you notice.`,
-              `Mind your step, and mind your heart.` ],
-      sign:[ `— {M}`, `Yours, {M}`, `With quiet pride, {M}` ]
+      close:[
+        [ `Drink some water, and take your time.`, `Should you find {O}, do handle it gently.`, `Write back whenever it suits you. I am in no hurry.`, `Mind your step.` ],
+        [ `Mind your step, and mind your heart.`, `Write back whenever it suits you. I am in no hurry.`, `Should you find {O}, do handle it gently.`, `Take a slow walk. You may be surprised what you notice.` ],
+        [ `Sleep well, and be gentle with yourself.`, `Write back, if the mood takes you. I will read it slowly.`, `Should you find {O}, I trust you to handle it well.`, `Mind your step, and mind your heart.` ],
+        [ `Look after yourself. That is an instruction and a request.`, `Write back when you have a moment. I treasure your replies.`, `Should you find {O}, the choice of what to do will be yours.`, `Sleep well. The world will keep until morning.` ] ],
+      sign:[
+        [ `— {M}`, `Sincerely, {M}` ],
+        [ `Yours, {M}`, `Warmly, {M}` ],
+        [ `Yours, {M}`, `With care, {M}` ],
+        [ `With quiet pride, {M}`, `Always, {M}` ] ]
     }
   };
   const LETTER_REPLIES = {
-    A:[ `Thanks, {A}. That made me smile.`, `You always know what to say.`, `Right back at you, friend.`,
-        `I will save you a seat too.`, `You made me smile, {A}. Thank you.`, `Count me in, whatever comes.`, `Okay, okay, I will eat something good.` ],
-    R:[ `Nice try, {R}. I am still winning.`, `Noted. See you on the field.`, `Ha, you do care.`,
-        `Keep up, {R}. I am not slowing down.`, `Same to you, rival.`, `I will tell you first if I find it.`, `Race you next time.` ],
-    M:[ `Thank you, {M}. I will take it to heart.`, `Your tea is on me next time.`, `I will rest. I promise.`,
-        `That means more than you know.`, `I learned from the best, {M}.`, `A slow walk it is.`, `Thank you for believing in me.` ]
+    A:[
+      [ `Thanks, {A}. That was nice to get.`, `Good to hear from you, {A}.`, `Thanks for the note. Take care.`, `Hello to you too, {A}.`, `That was a kind thing to send.` ],
+      [ `Thanks, {A}. That made me smile.`, `You always know what to say.`, `Right back at you, friend.`, `You made me grin, {A}.`, `Glad you wrote. Really.` ],
+      [ `That means a lot, {A}. Truly.`, `I needed this today. Thank you.`, `You are one of the good ones, {A}.`, `I am lucky to know you, {A}.`, `Same here, {A}. Always.` ],
+      [ `You mean the world to me, {A}.`, `I would pick you every time, {A}.`, `Thank you for being you, {A}.`, `I am so glad it was you, {A}.`, `I am with you too, {A}. Always.` ] ],
+    R:[
+      [ `Noted, {R}.`, `Fine. I read it.`, `Short and sweet. Typical.`, `See you on the field.`, `Did you write that with a straight face?` ],
+      [ `Nice try, {R}. I am still winning.`, `Ha, you do care.`, `Keep up, {R}. I am not slowing down.`, `Race you next time.`, `Same to you, rival.` ],
+      [ `Coming from you, that means something.`, `Careful, {R}. That almost sounded kind.`, `I respect you too, {R}. Do not tell anyone.`, `You keep pushing, I will keep up.`, `Ha. Thanks, {R}. I mean it.` ],
+      [ `I am with you too, {R}. Always.`, `You make me better too, {R}.`, `Together at the finish line, then.`, `I will not forget this, {R}.`, `Rival and friend. I will take both.` ] ],
+    M:[
+      [ `Thank you, {M}. That was kind.`, `Good to hear from you, {M}.`, `I am well, thanks. I hope you are too.`, `Thank you for writing, {M}.`, `A kind note. Thank you.` ],
+      [ `Thank you, {M}. I will take it to heart.`, `I will remember that.`, `That means more than you know.`, `I learned from the best, {M}.`, `Wise as always, {M}.` ],
+      [ `That means a great deal, {M}.`, `I will do my best to deserve it.`, `Coming from you, that is everything.`, `I am grateful, {M}. Truly.`, `You have shaped me more than you know.` ],
+      [ `I would not be here without you, {M}.`, `I will make you proud, {M}.`, `You taught me more than lessons, {M}.`, `Thank you for believing in me, {M}.`, `I will carry this with me always.` ] ]
   };
   const LETTER_KEEPSAKES = {
     A:[ `A friendship bracelet {A} tied from loose thread`, `A pressed flower from {L}, tucked in a letter`, `A little drawing {A} made of the two of you` ],
