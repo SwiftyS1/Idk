@@ -84,3 +84,24 @@ The large earlier research on core loops, fair monetization, UI tricks and mista
 - Reward: none to stats or bonds (avoids grinding and daily-farming). A keepsake (a small collectible line or card in the memory log) at most once per bond tier, not per day. Never a currency.
 - References: closest ally's name and tier (3/6/9 vocabulary), last episode title, one memory-log line, the player's hero name. All via the engine's slots; in Claude mode the engine passes the facts and Claude only writes. Sanitise saved letter state (L06-L08), fence any player-supplied text.
 - Date logic: store only last-read date string; validate on load; clock tampering or timezone change must not break the game (worst case: one extra letter).
+
+---
+
+## 2026-11-30: Arc chains (P-005): 12 world chains + 6 general chains
+
+**Question.** What makes a strong 5-part single-episode anime arc, and which signature tropes fit each of our 12 worlds?
+
+**Method caveat.** One web search, summaries only (Wikipedia, blogs, TV Tropes, a writing-magazine essay). No developer talks. Trope list below is genre knowledge, not sourced.
+
+**Findings**
+1. Kishotenketsu has four stages: introduction, development, twist, conclusion. Tension comes from contrast between sections, not a built-in conflict. The twist is held back to the third stage and can change the story's genre. Source: [Wikipedia](https://en.wikipedia.org/wiki/Kish%C5%8Dtenketsu), [No Film School](https://nofilmschool.com/what-is-kishotenketsu).
+2. Three-act is driven by a conflict set up, turned and resolved. One blog says anime episodes can follow set-up, build-up, release. Source: [Story structure](https://en.wikipedia.org/wiki/Story_structure).
+3. Not found: sourced evidence on cold opens or end-of-episode hooks. Treat as convention, not finding.
+
+**Synthesis (mine)**
+- 5 parts = ki (calm hook or cold open) / sho (build) / ten (twist at part 3, changes what the goal means) / ketsu (climax, part 4) / coda (resolve plus hook, part 5).
+- Part 3 twist should recontextualise parts 1-2, not add a random enemy.
+
+**What it means for this game.** One signature chain per world (below), plus 6 general chains. See Lead's brief for beats.
+- World chains: neon "Last Job" heist-run; academy "Culture Festival Duel"; wardens "First Hunt"; sky "Wind Map" treasure race; isekai "Guild Rank-Up"; mecha "First Sortie"; train "Last Stop"; kitchen "Final Course" (shokugeki); ninja "Night Infiltration"; idol "Live Concert"; bloom "Transformation"; space "First Contact".
+- General ideas: The Transfer Student, The Time Loop, The Body Swap Day, The Secret Club, The Lost Signal, The Last Day.
