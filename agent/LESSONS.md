@@ -87,6 +87,7 @@ Format: **ID. Title** · what happened · root cause · rule · how it's checked
 **L15. Tests that only pass by accident**
 - What: a test looked stuck because it clicked during a title card, and another counted protagonist types as worlds.
 - Rule: wait for a real game state (`ready()`) instead of fixed sleeps, and make regexes specific. When a check fails, first confirm whether the game or the test is wrong. Fix whichever is wrong, and log a lesson either way.
+- Sharpened after P-003: run browser checks over http, not `file://`. Headless Chromium can empty a `file://` page's localStorage across a reload, which made R13 fail at random. A test that passes when you add logging or a delay is racing something: find out what before calling it fixed.
 
 **L16. Claims beyond the evidence**
 - Rule: never say something "works" unless a check or an observed run shows it. Say plainly what wasn't tested (real Claude calls, real audio, real devices).
