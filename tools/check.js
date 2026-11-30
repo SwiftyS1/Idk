@@ -774,6 +774,99 @@ try {
     `grades 3/2/1/0 = S/A/B/C; zone 24..40 (+6 reduced motion, max 46); 1000 scenes over ${r1.eps} eps: ${clashes} clashes, never 2 in an episode, always the first battle scene, deterministic; ${lines} outcome lines OK (${lineNote})`);
 } catch(e){ ok("R21a clash rules: grades, zone widths, sweep, once per episode, outcome lines", false, e.message); }
 
+/* R22a (P-008): opening / ending credits rules in node. The pure block (/* ---------- credits rules ... end credits rules) is
+   evaluated as written: song titles are deterministic per series + season and fall back when the writer's lists are missing
+   or malformed; the ED tagline fills {H} only; the roll is Starring + hero, then ally, rival, mentor, then other cast (6 at
+   most, no duplicates, no hero), then World and Story; roles are cut at a word, never with "..."; the saved flags are
+   sanitized (old saves: op = current season, ed = one below); and OP / ED are due exactly at their trigger points. */
+try {
+  const a = js.indexOf("/* ---------- credits rules"), z = js.indexOf("/* ---------- end credits rules");
+  if(a < 0 || z < 0) throw new Error("credits rules block not found");
+  const clampN = (v, lo, hi, d) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
+  const cleanR = (s, n) => String(s ?? "").replace(/[\s\u0085\u2028\u2029]+/g, " ").trim().slice(0, n);
+  const SL = 6, seasonOf = ep => Math.ceil(clampN(ep, 1, 9999, 1) / SL), isSeasonFinaleEp = ep => ep % SL === 0, isSeasonOpenerEp = ep => ep > 1 && ep % SL === 1;
+  const R = new Function("clampN", "clean", "hash", "seasonOf", "isSeasonFinaleEp", "isSeasonOpenerEp", js.slice(a, z) +
+    "\nreturn {CREDITS_DUR, CREDITS_FALLBACK, sanitizeCredits, creditsOpDue, creditsEdDue, creditsSong, creditsTagline, creditsRoll, creditsCut};")(clampN, cleanR, hash, seasonOf, isSeasonFinaleEp, isSeasonOpenerEp);
+  const bad = [];
+  if(R.CREDITS_DUR.op !== 7 || R.CREDITS_DUR.ed !== 12) bad.push("durations are not 7 s / 12 s");
+  const who = (n, w) => ({series:"Series " + n, hero:{name:"Hero" + n}, world:w || "academy"});
+  // Song titles: deterministic, spread over seasons and series, fallbacks for bad lists.
+  const L = ["One", "Two", "Three", "Four", "Five"];
+  const seen = new Set();
+  for(let n = 0; n < 20; n++) for(let season = 1; season <= 4; season++) for(const kind of ["op", "ed"]){
+    const t = R.creditsSong(who(n), kind, season, L);
+    if(t !== R.creditsSong(who(n), kind, season, L.slice())) bad.push("song not deterministic");
+    if(!L.includes(t)) bad.push("song not from the list: " + t);
+    seen.add(t);
+  }
+  if(seen.size < 4) bad.push(`songs barely vary: ${seen.size} of 5 used over 160 picks`);
+  if(new Set([1, 2, 3, 4, 5, 6].map(season => R.creditsSong(who(1), "op", season, L))).size < 2) bad.push("the same OP song every season");
+  for(const junk of [undefined, null, [], "One", {0:"x"}, [1, {}, "", "   ", null]]){
+    if(R.creditsSong(who(1), "op", 1, junk) !== R.CREDITS_FALLBACK.op) bad.push("OP fallback missing for " + JSON.stringify(junk));
+    if(R.creditsSong(who(1), "ed", 1, junk) !== R.CREDITS_FALLBACK.ed) bad.push("ED fallback missing for " + JSON.stringify(junk));
+    if(R.creditsTagline(who(1), 1, junk) !== "Hero1's story continues next season.") bad.push("tagline fallback " + R.creditsTagline(who(1), 1, junk));
+  }
+  if(R.creditsSong(who(1), "op", 1, [7, "  Only  One  ", {}]) !== "Only One") bad.push("non-strings not filtered / not trimmed");
+  if(R.creditsSong(who(1), "op", 1, ["x".repeat(200)]).length !== 60) bad.push("song title not capped at 60");
+  const tg = R.creditsTagline({series:"S", hero:{name:"Tess"}, world:"academy"}, 1, ["{H} rests. {H} rises.", "{A} and {H}"]);
+  if(tg !== "Tess rests. Tess rises.") bad.push("tagline fill: " + tg);
+  if(R.creditsTagline(who(1), 1, ["{R} only"]) !== "Hero1's story continues next season.") bad.push("tagline with a foreign slot not dropped");
+  // The writer's data, if merged: arrays of usable strings, and real taglines fill cleanly.
+  let dataNote = "writer's OP_TITLES / ED_TITLES / ED_TAGLINES not merged yet: fallbacks only";
+  const CD = ENG && typeof ENG.creditsData === "function" ? ENG.creditsData() : null;
+  if(!ENG || typeof ENG.creditsData !== "function") bad.push("Engine.creditsData missing");
+  else if(CD.op || CD.ed || CD.tag){
+    const chk = (name, l, max) => {
+      if(!Array.isArray(l) || l.length < 3) return bad.push(`${name} must be an array of 3+ entries`);
+      l.forEach((t, i) => { if(typeof t !== "string" || !t.trim() || t.length > max || t !== t.trim()) bad.push(`${name}[${i}] unusable: ${JSON.stringify(t).slice(0, 60)}`); });
+      if(new Set(l).size !== l.length) bad.push(name + " has duplicates");
+    };
+    chk("OP_TITLES", CD.op, 60); chk("ED_TITLES", CD.ed, 60); chk("ED_TAGLINES", CD.tag, 140);
+    (Array.isArray(CD.op) ? CD.op : []).concat(Array.isArray(CD.ed) ? CD.ed : []).forEach(t => { if(/\{[A-Za-z]+\}/.test(t)) bad.push("song title with a slot: " + t); });
+    (Array.isArray(CD.tag) ? CD.tag : []).forEach(t => {
+      if(/\{(?!H\})[A-Za-z]+\}/.test(t)) bad.push("tagline with a slot other than {H}: " + t);
+      for(const H of ["Al", "Haruka-Mizuhara Long"]){ const f = R.creditsTagline({series:"S", hero:{name:H}, world:"academy"}, 1, [t]); if(/[{}]/.test(f) || /(^|[.!?] +)[a-z]/.test(f)) bad.push("tagline fills badly: " + f); }
+    });
+    dataNote = `writer's lists: ${(CD.op || []).length} OP, ${(CD.ed || []).length} ED, ${(CD.tag || []).length} taglines`;
+  }
+  // The roll.
+  const cast = [{name:"Zed", role:"shopkeeper"}, {name:"Hero1", role:"you"}, {name:"Ami", role:"rival"}, {name:"Bo", role:"x"}, {name:"Cy", role:"y"}, {name:"Di", role:"z"}, {name:"Ed", role:"w"}, {name:"Fa", role:"v"}, {name:"zed", role:"dupe"}, null, {name:"", role:"blank"}];
+  const bc = {A:{name:"Mio", role:"childhood friend"}, R:cast[2], M:{name:"Sensei Oka", role:"mentor who " + "keeps secrets ".repeat(6)}};
+  const roll = R.creditsRoll(Object.assign(who(1), {cast}), bc, "Arcanum Academy");
+  const names = roll.map(r => r[1]);
+  const want = ["Hero1", "Mio", "Ami", "Sensei Oka", "Zed", "Bo", "Cy", "Arcanum Academy", "Written by your choices"];
+  if(JSON.stringify(names) !== JSON.stringify(want)) bad.push("roll order " + JSON.stringify(names));
+  if(roll[0][0] !== "Starring" || roll[roll.length - 2][0] !== "World" || roll[roll.length - 1][0] !== "Story") bad.push("roll labels " + JSON.stringify(roll.map(r => r[0])));
+  const mr = roll[3][0];
+  if(mr.length > 40 || /…|\.\.\.|\s$/.test(mr) || !"mentor who keeps secrets keeps secrets keeps secrets".startsWith(mr)) bad.push("long role cut badly: " + JSON.stringify(mr));
+  const r0 = R.creditsRoll({hero:{name:""}, cast:"nope"}, null, "");
+  if(JSON.stringify(r0) !== JSON.stringify([["Starring", "You"], ["World", "Another world"], ["Story", "Written by your choices"]])) bad.push("empty roll " + JSON.stringify(r0));
+  if(R.creditsRoll(Object.assign(who(1), {cast:[{name:"Rin", role:""}]}), {}, "W")[1][0] !== "A new face") bad.push("blank role has no fallback");
+  // Saved flags.
+  const S = (c, ep) => JSON.stringify(R.sanitizeCredits(c, ep));
+  [[undefined, 3, {op:1, ed:0}], [null, 9, {op:2, ed:1}], [[1, 2], 7, {op:2, ed:1}], ["x", 6, {op:1, ed:0}],
+   [{op:"<img>", ed:{}}, 13, {op:3, ed:2}], [{op:-4, ed:-1}, 7, {op:0, ed:0}], [{op:99, ed:99}, 7, {op:2, ed:2}], [{op:1.4, ed:0}, 7, {op:1, ed:0}], [{op:"0", ed:[0]}, 7, {op:2, ed:1}]]
+    .forEach(([c, ep, w]) => { if(S(c, ep) !== JSON.stringify(w)) bad.push(`sanitizeCredits(${JSON.stringify(c)}, ep ${ep}) = ${S(c, ep)}, want ${JSON.stringify(w)}`); });
+  // Trigger points.
+  const st = (ep, sceneInEp, extra, sc) => Object.assign({ep, sceneInEp, beatIdx:0, credits:{op:0, ed:0}, scene:Object.assign({beats:[1], interlude:false}, sc || {})}, extra || {});
+  const op = (...x) => R.creditsOpDue(st(...x)), ed = (...x) => R.creditsEdDue(st(...x));
+  if(!op(1, 1)) bad.push("no OP at ep 1 scene 1");
+  if(!op(7, 1, {credits:{op:1, ed:1}}) || !op(13, 1, {credits:{op:2, ed:2}})) bad.push("no OP at a season opener");
+  if(op(1, 2) || op(2, 1) || op(6, 1) || op(8, 1)) bad.push("OP outside an opener's first scene");
+  if(op(1, 1, {beatIdx:2})) bad.push("OP mid-scene");
+  if(op(1, 1, {credits:{op:1, ed:0}}) || op(7, 1, {credits:{op:2, ed:1}})) bad.push("OP replayed after it played");
+  if(op(7, 1, {credits:undefined})) bad.push("old save (no flags) got an OP");
+  if(op(1, 1, {}, {interlude:true}) || R.creditsOpDue(null) || R.creditsOpDue({ep:1, sceneInEp:1})) bad.push("OP on an interlude / no scene");
+  const fin = {seasonEnd:true, episodeEnd:true};
+  if(!ed(6, 5, {}, fin) || !ed(12, 5, {credits:{op:2, ed:1}}, fin)) bad.push("no ED at a finale");
+  if(!ed(6, 5, {credits:undefined}, fin)) bad.push("old finale save lost its ED");
+  if(ed(6, 5, {credits:{op:1, ed:1}}, fin)) bad.push("ED replayed");
+  if(ed(5, 5, {}, fin) || ed(6, 5, {}, {seasonEnd:true, episodeEnd:false}) || ed(6, 5, {}, {seasonEnd:"yes", episodeEnd:true}) || ed(6, 5, {}, {episodeEnd:true}) || ed(6, 5, {}, Object.assign({interlude:true}, fin)))
+    bad.push("ED outside a real season end");
+  ok("R22a credits rules: songs, fallbacks, roll order, flags, trigger points", !bad.length, bad.slice(0, 6).join("; ") ||
+    `${seen.size} of 5 songs used over 160 picks, deterministic; fallbacks for 6 junk lists; roll Starring > A/R/M > cast (max 6) > World > Story; 9 tampered flag cases; OP/ED due only at their points; ${dataNote}`);
+} catch(e){ ok("R22a credits rules: songs, fallbacks, roll order, flags, trigger points", false, e.message); }
+
 /* ---------- runtime checks ---------- */
 const MOCK = (delay) => `window.__calls=0;window.__prompts=[];window.claude={use:async n=>n==='sample'?Object.assign(async()=>({text:''}),{json:async(p,o)=>{window.__calls++;window.__prompts.push(p);await new Promise((r,j)=>{const t=setTimeout(r,${delay});o&&o.signal&&o.signal.addEventListener('abort',()=>{clearTimeout(t);j({code:'cancelled'})})});const fin=p.includes('FINAL scene');return {episodeTitle:p.includes('FIRST scene')?'Ep':'',location:'Rooftop',time:'dusk',mood:fin?'battle':'calm',beats:[{speaker:'Narrator',text:'Beat one.'},{speaker:'Rin',text:'Beat two!'}],choices:[{text:'A',tag:'power'},{text:'B',tag:'bond'},{text:'C',tag:'resolve'}],special:{text:'Big',tag:'power',min:3},newCharacters:[{name:'Rin',role:'Rival',color:'#ff0000'}],bondChanges:{Rin:2,rin:2,RIN:2},memory:'m',episodeEnd:fin,nextEpisodeTitle:fin?'Next':'',keyChoice:fin?'k':''}}}):null};`;
 
@@ -791,7 +884,10 @@ async function runtime(){
   /* P-007: every page skips a battle clash by itself (Skip button, grade B), so the older checks play through battle scenes
      unchanged and still exercise the clash opening and closing. R21 pages opt out with window.__clashManual. */
   const CLASH_AUTO = `document.addEventListener("DOMContentLoaded",()=>{if(window.__clashManual)return;const c=document.getElementById("clash");if(!c)return;new MutationObserver(()=>{if(!c.hidden){window.__clashSkips=(window.__clashSkips||0)+1;setTimeout(()=>{const k=document.getElementById("clashSkip");if(!c.hidden&&k)k.click();},0);}}).observe(c,{attributes:true,attributeFilter:["hidden"]});});`;
-  const page = async (init, w=390, h=844, url) => { const p = await b.newPage({viewport:{width:w,height:h}}); p.errs = []; p.on("pageerror", e => p.errs.push(e.message)); p.on("dialog", d => { p.errs.push("DIALOG " + d.message()); d.dismiss(); }); await p.addInitScript(CLASH_AUTO); if(init) await p.addInitScript(init); await p.goto(url || URL); return p; };
+  /* P-008: likewise every page skips the opening / ending credits by itself (Skip button) as soon as they show, so older
+     checks never stall on them. R22 pages opt out with window.__creditsManual. */
+  const CREDITS_AUTO = `document.addEventListener("DOMContentLoaded",()=>{if(window.__creditsManual)return;const c=document.getElementById("credits");if(!c)return;new MutationObserver(()=>{if(!c.hidden){window.__creditsSkips=(window.__creditsSkips||0)+1;setTimeout(()=>{const k=document.getElementById("creditsSkip");if(!c.hidden&&k)k.click();},0);}}).observe(c,{attributes:true,attributeFilter:["hidden"]});});`;
+  const page = async (init, w=390, h=844, url) => { const p = await b.newPage({viewport:{width:w,height:h}}); p.errs = []; p.on("pageerror", e => p.errs.push(e.message)); p.on("dialog", d => { p.errs.push("DIALOG " + d.message()); d.dismiss(); }); await p.addInitScript(CLASH_AUTO); await p.addInitScript(CREDITS_AUTO); if(init) await p.addInitScript(init); await p.goto(url || URL); return p; };
   const ready = async (p) => { for(let i=0;i<60;i++){ if(await p.locator(".titlecard").count()) await p.click(".titlecard").catch(()=>{}); if(await p.isVisible("#dlg") && (await p.textContent("#line")).length) return true; await p.waitForTimeout(100); } return false; };
   const pump = async (p, scenes) => {
     for(let n=0; n<scenes; n++){
@@ -2006,6 +2102,235 @@ async function runtime(){
         }
         ok("R21e .first hint is styled", !bad.length && !p.errs.length, (bad.slice(0, 5).join("; ") + errs(p)) || bad.note);
         await p.close();
+      }
+
+      /* R22b-e (P-008): opening and ending credits in the real game. Pages set window.__creditsManual (every other check's
+         page skips credits by itself, see CREDITS_AUTO) and log the order of title cards, season cards and credits. */
+      { const CR = `window.__creditsManual=1;window.__seq=[];window.__crOpen=0;window.__dlgClicks=0;document.addEventListener("DOMContentLoaded",()=>{const c=document.getElementById("credits");new MutationObserver(()=>{if(!c.hidden){window.__crOpen++;window.__seq.push("credits:"+(c.classList.contains("ed")?"ed":"op"));}}).observe(c,{attributes:true,attributeFilter:["hidden"]});new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes){if(!n.classList)continue;if(n.classList.contains("titlecard"))window.__seq.push("title:"+((n.querySelector(".num")||{}).textContent||""));if(n.classList.contains("endcard"))window.__seq.push("endcard");}}).observe(document.getElementById("app"),{childList:true});document.getElementById("dlg").addEventListener("click",()=>window.__dlgClicks++);});`;
+        const crUp = p => p.evaluate(() => !document.getElementById("credits").hidden).catch(() => false);
+        const until = async (p, fn, ms) => { const t = Date.now(); while(Date.now() - t < ms){ if(await fn()) return true; await p.waitForTimeout(50); } return false; };
+        const crInfo = p => p.evaluate(() => { const c = document.getElementById("credits"); return {kind: c.classList.contains("ed") ? "ed" : c.classList.contains("op") ? "op" : "", rolling: c.classList.contains("rolling"), label: c.querySelector(".cr-kind").textContent, title: c.querySelector(".cr-title").textContent, series: c.querySelector(".cr-series").textContent, roll: [...c.querySelectorAll(".cr-roll li")].map(li => [(li.querySelector(".cr-role")||{}).textContent, (li.querySelector(".cr-name")||{}).textContent]), tag: c.querySelector(".cr-tag").textContent, tagHidden: c.querySelector(".cr-tag").hidden, dur: c.style.getPropertyValue("--cr-dur"), tags: c.querySelectorAll(".cr-roll *:not(li):not(span), .cr-roll img, .cr-roll i, .cr-roll b").length, focus: document.activeElement && document.activeElement.id}; });
+        const seq = p => p.evaluate(() => window.__seq.slice());
+        const titleSeen = (p, re) => until(p, async () => (await seq(p)).some(x => re.test(x)), 9000);
+        const newStory = async (p, name) => { await p.fill("#heroName", name || "Tess"); await p.click("#startBtn"); };
+        const HTMLNAME = "<i>Tess</i>", EVIL = "<img src=x onerror=__p=1>";
+        const finSave = extra => story("Credits Finale", Object.assign({ep:6, sceneInEp:5, sceneNo:30, beatIdx:0, stats:{power:5,bond:5,resolve:5},
+          cast:[{name:"Mio", role:"childhood friend", color:"#ff8fb5", bond:3, tier:1}, {name:EVIL, role:"street vendor", color:"#6ee7ff", bond:1, tier:0}],
+          scene:{location:"Roof", mood:"calm", beats:[{speaker:"Narrator",text:"The season ends."},{speaker:"Tess",text:"Until next time."}], choices:[{text:"Push on",tag:"power"},{text:"Stay close",tag:"bond"},{text:"Hold on",tag:"resolve"}], episodeEnd:true, nextEpisodeTitle:"Season 2", seasonEnd:true, endingId:"dawn", endingReasons:["A new dawn"]}}, extra || {}));
+        const toEndcard = async p => { for(let i = 0; i < 80; i++){ if(await p.locator(".endcard").count()) return true; await p.evaluate(() => document.getElementById("dlg").click()); await p.waitForTimeout(60); } return false; };
+
+        // R22b (1) new story: series card -> OP -> EPISODE 1 card; names are text; a triple tap skips once; story starts; reload doesn't replay.
+        { const bad = [], p = await page(CR);
+          await newStory(p, HTMLNAME);
+          if(!(await until(p, () => crUp(p), 9000))) bad.push("no OP on a new story");
+          else {
+            await p.waitForTimeout(150);
+            const i = await crInfo(p), sq = await seq(p);
+            if(JSON.stringify(sq) !== JSON.stringify(["title:A NEW SERIES", "credits:op"])) bad.push("order before the OP " + JSON.stringify(sq));
+            if(i.kind !== "op" || i.label !== "OPENING THEME" || !i.title || !i.rolling || i.dur !== "7s" || !i.tagHidden) bad.push("OP content " + JSON.stringify({kind:i.kind, label:i.label, title:i.title, rolling:i.rolling, dur:i.dur, tagHidden:i.tagHidden}));
+            const st0 = await readKey(p, SK);
+            if(!st0 || i.series !== st0.series) bad.push("series line " + JSON.stringify(i.series));
+            if(!i.roll.length || i.roll[0][0] !== "Starring" || i.roll[0][1] !== HTMLNAME || i.tags) bad.push("hero name not plain text: " + JSON.stringify(i.roll[0]) + " tags " + i.tags);
+            const tail = i.roll.slice(-2).map(r => r[0]).join();
+            if(tail !== "World,Story" || i.roll[i.roll.length - 2][1] !== "Arcanum Academy" && !i.roll[i.roll.length - 2][1]) bad.push("fixed lines " + JSON.stringify(i.roll.slice(-2)));
+            if(i.focus !== "credits") bad.push("focus on " + i.focus);
+            await p.evaluate(() => { const c = document.getElementById("credits"); c.click(); c.click(); c.click(); });
+            if(!(await until(p, async () => !(await crUp(p)), 2000))) bad.push("tap didn't skip");
+            if(!(await titleSeen(p, /^title:EPISODE 1$/))) bad.push("no EPISODE 1 card after the OP (extra taps skipped it?) " + JSON.stringify(await seq(p)));
+            if(!(await ready(p))) bad.push("story didn't start");
+            const st = await readKey(p, SK), sq2 = await seq(p);
+            if(JSON.stringify(sq2) !== JSON.stringify(["title:A NEW SERIES", "credits:op", "title:EPISODE 1"])) bad.push("order " + JSON.stringify(sq2));
+            if(!st || !st.credits || st.credits.op !== 1 || st.credits.ed !== 0) bad.push("saved flags " + JSON.stringify(st && st.credits));
+            if(await p.evaluate(() => window.__crOpen) !== 1) bad.push("credits opened " + await p.evaluate(() => window.__crOpen) + " times");
+            await p.reload(); await p.click("#continueBtn", {timeout:3000}).catch(() => bad.push("no Continue after reload"));
+            await p.waitForTimeout(1200);
+            if(await p.evaluate(() => window.__crOpen)) bad.push("reload after the OP replayed it");
+            if(!(await ready(p))) bad.push("no line after reload");
+          }
+          ok("R22b new story: series card, OP, EPISODE 1 card; text-only names; tap skips once; no replay after reload", !bad.length && !p.errs.length, (bad.slice(0, 5).join("; ") + errs(p)) || "A NEW SERIES -> OP (7s, rolling, focus) -> EPISODE 1; triple tap = one skip; credits {op:1, ed:0}; reload: no OP");
+          await p.close(); }
+
+        // R22b (2) a reload during the OP plays it again (never lost).
+        { const bad = [], p = await page(CR);
+          await newStory(p);
+          if(!(await until(p, () => crUp(p), 9000))) bad.push("no OP");
+          else {
+            const st = await readKey(p, SK);
+            if(!st || !st.credits || st.credits.op !== 0) bad.push("OP marked before it played " + JSON.stringify(st && st.credits));
+            await p.reload(); await p.click("#continueBtn", {timeout:3000}).catch(() => bad.push("no Continue after reload"));
+            if(!(await until(p, () => crUp(p), 4000))) bad.push("reload mid-OP lost the OP");
+            else { await p.evaluate(() => document.getElementById("creditsSkip").click()); if(!(await ready(p))) bad.push("no line after the replayed OP"); }
+            const st2 = await readKey(p, SK);
+            if(!st2 || st2.credits.op !== 1 || st2.beatIdx !== 0) bad.push("after: " + JSON.stringify(st2 && {c:st2.credits, b:st2.beatIdx}));
+          }
+          ok("R22b reload during the OP replays it", !bad.length && !p.errs.length, (bad.slice(0, 5).join("; ") + errs(p)) || "op 0 while playing; reload + Continue -> OP again; Skip -> op 1, story at line 1");
+          await p.close(); }
+
+        // R22b (3) finale save (no credits field, an old save): season card -> ED -> choices -> pick -> OP (plays out) -> SEASON 2 card.
+        { const bad = [], p = await page(CR + seed(finSave()));
+          await p.click("#continueBtn"); await ready(p);
+          if(!(await toEndcard(p))) bad.push("no season card");
+          else {
+            await p.waitForTimeout(200);
+            if(await crUp(p)) bad.push("ED over the season card");
+            await p.locator(".endcard button").first().click();
+            if(!(await until(p, () => crUp(p), 3000))) bad.push("no ED after the season card");
+            else {
+              await p.waitForTimeout(150);
+              const i = await crInfo(p);
+              if(i.kind !== "ed" || i.label !== "ENDING THEME" || !i.title || i.dur !== "12s" || i.tagHidden || !i.tag || /[{}]/.test(i.tag)) bad.push("ED content " + JSON.stringify({kind:i.kind, label:i.label, title:i.title, dur:i.dur, tag:i.tag}));
+              const names = i.roll.map(r => r[1]);
+              if(names[0] !== "Tess" || !names.includes("Mio") || !names.includes(EVIL) || i.tags || await p.evaluate(() => !!document.querySelector("#credits img") || window.__p)) bad.push("roll " + JSON.stringify(names) + " tags " + i.tags);
+              if(await p.locator(".choice").count()) bad.push("choices shown under the ED");
+              await p.keyboard.press("Escape");
+              if(!(await until(p, async () => !(await crUp(p)), 2000))) bad.push("Escape didn't skip the ED");
+              if(!(await until(p, async () => (await p.locator(".choice:not(.locked)").count()) > 0, 3000))) bad.push("no choices after the ED");
+              const f = await p.evaluate(() => document.activeElement && (document.activeElement.id || document.activeElement.className));
+              if(!/^(dlg|choice)/.test(f || "")) bad.push("focus after the ED on " + f);
+              const st = await readKey(p, SK);
+              if(!st.credits || st.credits.ed !== 1 || st.credits.op !== 1) bad.push("flags after the ED " + JSON.stringify(st.credits));
+              await p.locator(".choice:not(.locked)").first().click();
+              if(!(await until(p, () => crUp(p), 6000))) bad.push("no season 2 OP");
+              else {
+                const t0 = Date.now();
+                if(!(await until(p, async () => !(await crUp(p)), 9500))) bad.push("OP didn't end by itself");
+                const took = Date.now() - t0;
+                if(took < 6000) bad.push(`OP ended after ${took} ms, want ~7 s`);
+                if(!(await titleSeen(p, /^title:SEASON 2 · EPISODE 7$/))) bad.push("no SEASON 2 card");
+                await ready(p);
+                const sq = (await seq(p)).filter(x => x !== "title:A NEW SERIES");
+                if(JSON.stringify(sq) !== JSON.stringify(["endcard", "credits:ed", "credits:op", "title:SEASON 2 · EPISODE 7"])) bad.push("order " + JSON.stringify(sq));
+                const st2 = await readKey(p, SK);
+                if(st2.ep !== 7 || st2.credits.op !== 2 || st2.credits.ed !== 1) bad.push("after: " + JSON.stringify({ep:st2.ep, c:st2.credits}));
+                bad.note = `OP played out in ${took} ms`;
+              }
+            }
+          }
+          ok("R22b finale: season card, ED, choices, then the season 2 OP before its title card", !bad.length && !p.errs.length, (bad.slice(0, 5).join("; ") + errs(p)) || "endcard -> ED (12s, tagline, HTML cast name as text) -> Escape -> choices -> pick -> OP -> SEASON 2 · EPISODE 7; " + bad.note + "; credits {op:2, ed:1}");
+          await p.close(); }
+
+        // R22c: Menu toggle off = no credits; Skip mode skips both; Auto mode plays the ED; keys never reach the story; focus.
+        { const bad = [], notes = [];
+          { const p = await page(CR + PREFS({credits:false}));
+            await newStory(p);
+            if(!(await titleSeen(p, /^title:EPISODE 1$/))) bad.push("off: no EPISODE 1 card");
+            await ready(p); await p.waitForTimeout(300);
+            const st = await readKey(p, SK);
+            if(await p.evaluate(() => window.__crOpen)) bad.push("off: credits still played");
+            if(!st || st.credits.op !== 1) bad.push("off: OP not counted as played " + JSON.stringify(st && st.credits));
+            await p.click("#menuBtn"); await p.waitForTimeout(150);
+            const tg = await p.evaluate(() => ({c: document.getElementById("creditsToggle").checked, t: document.getElementById("creditsState").textContent}));
+            if(tg.c || tg.t !== "off") bad.push("off: Menu toggle shows " + JSON.stringify(tg));
+            if(p.errs.length) bad.push("off: " + p.errs.join(" | "));
+            await p.close(); notes.push("toggle off: none"); }
+          { const p = await page(CR + seed(finSave()));
+            await p.click("#continueBtn"); await ready(p);
+            await p.click("#skipBtn");
+            if(!(await until(p, async () => (await p.locator(".endcard").count()) > 0, 5000))) bad.push("skip: no season card");
+            await p.locator(".endcard button").first().click().catch(() => {});
+            if(!(await until(p, async () => (await p.locator(".choice:not(.locked)").count()) > 0, 3000))) bad.push("skip: no choices");
+            if(await p.evaluate(() => window.__crOpen)) bad.push("skip mode: the ED played");
+            // The choices end Skip mode (showChoices); turned on again at the choices, it skips the next OP too.
+            await p.click("#skipBtn");
+            const pressed = await p.evaluate(() => document.getElementById("skipBtn").getAttribute("aria-pressed"));
+            if(pressed !== "true") bad.push("Skip mode didn't turn on at the choices");
+            await p.locator(".choice:not(.locked)").first().click();
+            await titleSeen(p, /^title:SEASON 2/); await ready(p);
+            const st = await readKey(p, SK);
+            if(await p.evaluate(() => window.__crOpen)) bad.push("skip mode: the OP played");
+            if(st.ep !== 7 || st.credits.ed !== 1 || st.credits.op !== 2) bad.push("skip mode flags " + JSON.stringify({ep:st.ep, c:st.credits, pressed}));
+            if(p.errs.length) bad.push("skip: " + p.errs.join(" | "));
+            await p.close(); notes.push("Skip mode: ED and OP skipped"); }
+          { const p = await page(CR + seed(finSave()));
+            await p.click("#continueBtn"); await ready(p);
+            await p.click("#autoBtn");
+            if(!(await until(p, async () => (await p.locator(".endcard").count()) > 0, 12000))) bad.push("auto: no season card");
+            await p.locator(".endcard button").first().click().catch(() => {});
+            if(!(await until(p, () => crUp(p), 3000))) bad.push("auto mode: no ED");
+            else { await p.evaluate(() => document.getElementById("creditsSkip").click()); notes.push("Auto mode: ED plays"); }
+            if(p.errs.length) bad.push("auto: " + p.errs.join(" | "));
+            await p.close(); }
+          { const p = await page(CR);
+            await newStory(p);
+            if(!(await until(p, () => crUp(p), 9000))) bad.push("keys: no OP");
+            else {
+              for(const k of ["a", "1", "ArrowRight", "Shift"]) await p.keyboard.press(k);
+              await p.keyboard.press("Tab");
+              const f1 = await p.evaluate(() => document.activeElement && document.activeElement.id);
+              if(f1 !== "creditsSkip") bad.push("Tab left the credits: " + f1);
+              await p.keyboard.press("Tab");
+              if(await p.evaluate(() => document.activeElement && document.activeElement.id) !== "creditsSkip") bad.push("second Tab left Skip");
+              if(!(await crUp(p))) bad.push("a non-skip key closed the credits");
+              await p.keyboard.down("Enter"); await p.keyboard.up("Enter");
+              await p.keyboard.press("Space"); await p.keyboard.press("Enter");   // a second and third press while the skip settles
+              if(!(await until(p, async () => !(await crUp(p)), 2000))) bad.push("Enter didn't skip");
+              const st = await readKey(p, SK);
+              if(!st || st.beatIdx !== 0 || await p.evaluate(() => window.__dlgClicks)) bad.push("keys reached the story: beat " + (st && st.beatIdx));
+              if(!(await titleSeen(p, /^title:EPISODE 1$/))) bad.push("no EPISODE 1 card after Enter");
+              await ready(p);
+              const f2 = await p.evaluate(() => document.activeElement && document.activeElement.id);
+              if(f2 !== "dlg") bad.push("focus after the credits and title card on " + f2);
+            }
+            if(p.errs.length) bad.push("keys: " + p.errs.join(" | "));
+            await p.close(); notes.push("keys blocked, Tab stays on Skip, Enter skips, focus back on #dlg"); }
+          { const p = await page(CR);
+            await newStory(p);
+            if(!(await until(p, () => crUp(p), 9000))) bad.push("toggle mid-roll: no OP");
+            else {
+              await p.evaluate(() => { const t = document.getElementById("creditsToggle"); t.checked = false; t.dispatchEvent(new Event("change")); });
+              if(!(await until(p, async () => !(await crUp(p)), 2000))) bad.push("turning the toggle off didn't end the OP");
+              if(!(await ready(p))) bad.push("toggle mid-roll: story didn't start");
+            }
+            if(p.errs.length) bad.push("toggle: " + p.errs.join(" | "));
+            await p.close(); notes.push("toggle off mid-roll ends it"); }
+          ok("R22c credits: Menu toggle, Skip/Auto modes, keys never reach the story, focus (L10)", !bad.length, bad.slice(0, 5).join("; ") || notes.join("; "));
+        }
+
+        // R22d: tampered credits flags are sanitized; old saves (no flags) never get an OP mid-season.
+        { const bad = [], line1 = {location:"Gate", mood:"calm", beats:[{speaker:"Narrator",text:"Day one."},{speaker:"Tess",text:"Here we go."}], choices:[{text:"Push",tag:"power"},{text:"Help",tag:"bond"},{text:"Look",tag:"resolve"}]};
+          const cases = [
+            ["forged string/array", {ep:1, sceneInEp:1, beatIdx:0, scene:line1, credits:{op:"<img src=x onerror=window.__pwned=1>", ed:[1]}}, 0, {op:1, ed:0}],
+            ["array flags", {ep:7, sceneInEp:1, beatIdx:0, scene:line1, credits:[0, 0]}, 0, {op:2, ed:1}],
+            ["old save ep 1 scene 1", {ep:1, sceneInEp:1, beatIdx:0, scene:line1}, 0, {op:1, ed:0}],
+            ["old save ep 7 opener", {ep:7, sceneInEp:1, beatIdx:0, scene:line1}, 0, {op:2, ed:1}],
+            ["old save mid-season", {ep:9, sceneInEp:2, beatIdx:1, scene:line1}, 0, {op:2, ed:1}],
+            ["flags far ahead", {ep:7, sceneInEp:1, beatIdx:0, scene:line1, credits:{op:50, ed:50}}, 0, {op:2, ed:2}],
+            ["op -3 at a real opener", {ep:1, sceneInEp:1, beatIdx:0, scene:line1, credits:{op:-3, ed:"x"}}, 1, {op:1, ed:0}],
+            ["op 0 mid-scene", {ep:1, sceneInEp:1, beatIdx:1, scene:line1, credits:{op:0, ed:0}}, 0, {op:0, ed:0}],
+          ];
+          for(const [label, extra, wantOpen, wantFlags] of cases){
+            const p = await page(CR + seed(story("Tamper Credits", extra)));
+            await p.click("#continueBtn");
+            await p.waitForTimeout(700);
+            if(await crUp(p)) await p.evaluate(() => document.getElementById("creditsSkip").click());
+            await ready(p); await p.waitForTimeout(150);
+            for(let k = 0; k < 2; k++){ await p.evaluate(() => document.getElementById("dlg").click()); await p.waitForTimeout(400); }   // any save() writes the sanitized flags
+            const n = await p.evaluate(() => window.__crOpen), pw = await p.evaluate(() => window.__pwned);
+            const st = await readKey(p, SK);
+            if(n !== wantOpen) bad.push(`${label}: OP opened ${n} times, want ${wantOpen}`);
+            if(!st || JSON.stringify(st.credits) !== JSON.stringify(wantFlags)) bad.push(`${label}: flags ${JSON.stringify(st && st.credits)}, want ${JSON.stringify(wantFlags)}`);
+            if(pw || p.errs.length) bad.push(`${label}: pwned ${pw} ${p.errs.join(" | ")}`);
+            await p.close();
+          }
+          ok("R22d tampered credits flags are sanitized; old saves get no OP mid-season", !bad.length, bad.slice(0, 5).join("; ") || `${cases.length} saves: forged/array/far-ahead flags clamped, old saves at ep 1, 7, 9 get no OP, a real opener with op -3 plays it once`);
+        }
+
+        // R22e (L31): the hooks the logic sets for the artist are consumed: .rolling and .ed change computed styles, --cr-dur is used.
+        { const bad = [], p = await page(CR);
+          const v = await p.evaluate(() => {
+            const el = document.getElementById("credits");
+            const props = ["animationName","animationDuration","transform","opacity","color","backgroundColor","backgroundImage","fontSize","top","bottom","textAlign","justifyContent","alignItems","borderColor","boxShadow","letterSpacing"];
+            const snap = () => [el, ...el.querySelectorAll("*")].map(n => { const c = getComputedStyle(n); return props.map(k => c[k]).join("|"); }).join("\n");
+            el.classList.add("op"); const base = snap();
+            el.classList.add("rolling"); const rolling = snap(); el.classList.remove("rolling");
+            el.classList.replace("op", "ed"); const ed = snap(); el.classList.remove("ed");
+            return {rolling: rolling !== base, ed: ed !== base};
+          });
+          if(!v.rolling) bad.push(".rolling changes no computed style");
+          if(!v.ed) bad.push(".ed looks the same as .op");
+          if(!/var\(--cr-dur/.test(html)) bad.push("no CSS uses var(--cr-dur)");
+          ok("R22e credits hooks are styled (.rolling, .ed, --cr-dur)", !bad.length && !p.errs.length, (bad.slice(0, 5).join("; ") + errs(p)) || ".rolling and .ed change computed styles; --cr-dur used");
+          await p.close(); }
       }
     }
   } catch(e){ ok("R99 runtime harness", false, e.message); }
