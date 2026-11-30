@@ -1458,6 +1458,87 @@ const Engine = (() => {
     M: ["A quiet habit or quirk, and the reason they teach.", "An old wound or regret the mentor has never shared.", "A vote of trust: the mentor hands over something important, hopes for the hero's future, and promises to fight side by side from now on."],
   };
 
+  /* ---------- season endings + openers (P-003) ----------
+     Every 6th episode's last scene plays ONE ending (the game picks by priority from stats and bonds). Endings have no choices.
+     Season openers start the first scene of episodes 7, 13, ... with the same cast. */
+  const SEASON_ENDINGS = [
+    {id:"soulbound", name:"Stronger Together", tone:"Warm, triumphant", hint:"Someone you trusted all the way.", mood:"romantic", b:[
+      "N|It ends at {L}, with {T} finally behind them and the sky going soft and gold.",
+      "A|You never once let go, {H}. Not when it got dark, not when I would have.",
+      "H|You never let me go either. That's how this works, {A}.",
+      "T|I came into this season thinking strength was something you carried alone. I was wrong.",
+      "N|{H} and {A} stand shoulder to shoulder, and neither of them says a word for a long, happy while.",
+      "A|So. Same time tomorrow? I have a feeling the world isn't done with us.",
+      "N|Far off, something stirs. For tonight, nobody notices."], m:"At the end of the season, {H} and {A} faced {T} together and learned that trust was the real power."},
+    {id:"rival_pact", name:"Rivals No More", tone:"Bittersweet, proud", hint:"Beat them, then stand beside them.", mood:"battle", b:[
+      "N|The dust settles at {L}. With {T} finished, at least for now, two people are still standing.",
+      "R|I told myself I'd beat you at the end. Funny. I'm glad I didn't have to.",
+      "H|You'd have given me a fight, {R}. You always do.",
+      "R|Don't get used to the compliments. Next season, I'm winning.",
+      "T|It's strange. The one person who pushed me hardest turned out to be the one I'm proudest to stand beside.",
+      "N|{R} holds out a hand, a little stiffly, like someone who has never done it before. {H} takes it.",
+      "R|Rivals, then. Just not enemies."], m:"{H} and {R} ended the season as rivals who finally stood on the same side."},
+    {id:"mentor_legacy", name:"The Torch", tone:"Reflective", hint:"Learn what your teacher couldn't say.", mood:"calm", b:[
+      "N|Now that {T} is finally over, the quiet at {L} feels enormous.",
+      "M|I spent years trying to find the right words for this, {H}. I never did. So I'll say the simple version.",
+      "M|I'm proud of you. The lessons were never about making you like me. They were about making you more than me.",
+      "H|{M}... I wouldn't have lasted a day without you.",
+      "M|You would have. You just needed someone to say you could.",
+      "N|{M} presses {O} into {H}'s hands, the way someone passes on a flame.",
+      "T|Whatever comes next, I won't be carrying it alone. Someone lit the way first."], m:"{M} finally told {H} how proud they were, and passed the torch of everything they had taught."},
+    {id:"lone_blaze", name:"Lone Star", tone:"Epic, a little lonely", hint:"Strength, and no one to share it.", mood:"tense", b:[
+      "N|At {L}, {T} comes to an end, and the whole place goes silent. Then the cheering starts.",
+      "X|That was incredible! {H} did it all by themselves, using {P} like nothing I have ever seen!",
+      "N|People crowd around, but {H} slips away to the edge of the light.",
+      "T|I did it. I won. So why does the victory feel so quiet?",
+      "T|Strength got me here. It can't be the only thing I have.",
+      "N|{H} looks up. One star burns brighter than the rest, alone, and still burning.",
+      "H|Then I'll keep shining. And maybe, one day, someone will catch up."], m:"{H} defeated {T} on their own strength, and began to wonder who they wanted beside them."},
+    {id:"quiet_calm", name:"Still Waters", tone:"Calm, hopeful", hint:"Steady when it mattered.", mood:"calm", b:[
+      "N|There is no big explosion at the end. At {L}, {T} simply runs out of places to hide.",
+      "A|That's it? I was braced for something dramatic.",
+      "H|The dramatic part was holding still while everyone else panicked.",
+      "T|Every fight I rushed, I paid for. The ones I waited on, I won.",
+      "N|The air clears. For the first time in weeks, {H} breathes all the way out.",
+      "M|Steady hands. That's the whole secret. It always was.",
+      "N|The water stays still. Under it, something far deeper is waiting for its turn."], m:"{H} stayed calm when it mattered, and {T} was settled without a single wasted move."},
+    {id:"dawn", name:"A New Dawn", tone:"Hopeful, unfinished", hint:"Not every story ends neatly.", mood:"mystery", b:[
+      "N|With {T} over, or at least quiet, the aftermath at {L} is messier than anyone hoped.",
+      "T|I don't have all the answers. I'm not sure what we won, or what we lost along the way.",
+      "A|Hey. Not everything has to be tied up tonight.",
+      "H|Some questions take longer than a season. I can wait for them.",
+      "N|At the edge of the sky, the first thin line of light appears. It isn't an ending. It's a morning.",
+      "Q|{H}. When you are ready, find me. There is something you should see.",
+      "T|Ready or not, the next chapter is already here."], m:"{H} ended the season without every answer, but with friends, a morning ahead and a mystery still to solve."},
+  ];
+  const SEASON_OPENERS = [
+    {mood:"calm", b:[
+      "N|{ATMO}",
+      "N|A few weeks have passed since the season ended at {L}. Life is almost normal. Almost.",
+      "A|Remember {T}? Everyone still talks about it. But look at this.",
+      "N|A message that shouldn't exist is waiting for {H}, with {F}'s mark pressed into the seal."]},
+    {mood:"mystery", b:[
+      "N|{ATMO}",
+      "N|Last season felt like a whole life ago, but some things have not stayed quiet.",
+      "T|We stopped {T}. So why does it feel like that was only the first page?",
+      "X|{H}! Something is happening at {L}. And I think it's connected to {O}!"]},
+    {mood:"tense", b:[
+      "N|{ATMO}",
+      "A|It's been peaceful since last season. Too peaceful. I counted.",
+      "N|Then the news arrives, and it brings a new name with it: {F} has made a move.",
+      "H|Then we'd better get moving too."]},
+    {mood:"comedic", b:[
+      "N|{ATMO}",
+      "X|Congratulations on surviving last season! I made a cake. It's slightly on fire.",
+      "H|Why is it on fire?",
+      "X|Because the real news just arrived at {L}, and it is much worse than the cake."]},
+    {mood:"calm", b:[
+      "N|{ATMO}",
+      "M|A new season, {H}. The last one taught you plenty. This one will ask you to use it.",
+      "T|{M} only gets serious like this when something big is coming.",
+      "N|Right on cue, a stranger from {F} appears at {L}, looking for {H} by name."]},
+  ];
+
   function rng(seed){ let a = seed >>> 0 || 1; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   const pickR = (r, a) => a[Math.floor(r() * a.length)];
   function seriesSeed(s){ return hash(s.series + "|" + s.hero.name + "|" + s.world); }
