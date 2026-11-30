@@ -426,6 +426,9 @@ button{cursor:pointer}
 .clash-bar.flash-miss{transition:none;border-color:#ff5a6e;background:linear-gradient(180deg,rgba(255,90,110,.28),rgba(120,20,40,.35)),linear-gradient(180deg,#241d48,#120e2a);box-shadow:inset 0 2px 8px rgba(0,0,0,.6),0 0 0 4px rgba(255,90,110,.35);animation:clashshake .25s linear both}
 @keyframes clashshake{0%,100%{translate:0}20%{translate:-8px}40%{translate:7px}60%{translate:-5px}80%{translate:3px}}
 .clash-hint{font-family:var(--f-ui);font-size:14px;line-height:1.4;color:var(--muted);max-width:34ch;text-wrap:balance}
+/* First clash ever: the hint is big, bright and gently pulsing so a new player knows what to do. */
+#clash.first .clash-hint{font-size:17px;font-weight:700;color:#fff;background:rgba(255,209,102,.16);border:1px solid rgba(255,209,102,.55);border-radius:12px;padding:8px 14px;animation:clashhint 1.1s ease-in-out infinite alternate}
+@keyframes clashhint{from{box-shadow:0 0 0 rgba(255,209,102,0)}to{box-shadow:0 0 18px rgba(255,209,102,.45)}}
 .clash-pips{display:flex;gap:14px;justify-content:center;margin-top:2px}
 .clash-pips .pip{position:relative;width:20px;height:20px;border-radius:50%;border:2px solid rgba(255,255,255,.28);background:rgba(255,255,255,.07);transition:background .15s,border-color .15s,box-shadow .15s}
 .clash-pips .pip.hit{border-color:var(--gold);background:radial-gradient(circle at 35% 30%,#fff6d0,var(--gold) 55%,#d99a2b);box-shadow:0 0 12px rgba(255,209,102,.75)}
