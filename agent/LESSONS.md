@@ -155,3 +155,14 @@ Format: **ID. Title** · what happened · root cause · rule · how it's checked
 - Root cause: season finales (P-003) and chain selection were built separately, and nothing checked that both could fall on the same episode.
 - Rule: when a feature takes over an episode or scene slot, list every other feature that can claim that slot and decide which one wins in code. Then add a check that they never collide.
 - Check: R19a (no chain is picked on a finale episode).
+
+**L29. Long slot values blew a length cap**
+- What (P-006 QA): echo labels were cut mid-sentence with "…" in the Menu and the story log. For example: "You left a pocket watch that runs backwards behind to save Shion, and chose a friend…". 46 of 5,400 fills were affected.
+- Root cause: the writers checked lengths with short slot values, and the code truncated blindly at the cap. Some worlds have long objects and faction names ({O}, {F}).
+- Rule: any capped text shown to the player must be fill-tested in all 12 worlds with every slot value and stay under the cap. Put long slots last, or leave them out. A check measures the worst case.
+- Check: R20e (no echo label truncated in any world or seed).
+
+**L30. A later pop-up replacing an earlier one**
+- What (P-006 QA): the badge toast replaced the "Your choice mattered" toast about 0.5 s after it appeared, so the feature's only feedback was lost.
+- Rule: toasts queue. A new toast never removes one that is still inside its minimum reading time.
+- Check: R20f.
