@@ -19,7 +19,9 @@
   color-scheme:dark;
 }
 *,*::before,*::after{box-sizing:border-box}
-html,body{height:100%}
+/* margin:0 (P-003 fix 2): the browser's default 8px body margin pushed #app 8px down and cut its bottom 8px off screen (and made it 16px narrower); focusing an
+   end card's sticky button then scrolled the whole page a few px. */
+html,body{height:100%;margin:0}
 body{background:var(--ink);color:var(--fg);font-family:var(--f-body);font-size:16px;overflow:hidden;-webkit-tap-highlight-color:transparent}
 button,input,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -204,6 +206,25 @@ button{cursor:pointer}
    The gold frame needs :has(); without it the card is a normal endcard and the gold ending name still carries it. Rules are kept separate so an
    unsupported :has() only drops its own rule. */
 .endcard{align-items:safe center}
+/* P-003 fix 2: end cards never put content under the HUD. The HUD stays on top (z 10 over the card's 9), so Menu is always reachable, and the card keeps
+   a band the height of the HUD (--endtop: 53px HUD on desktop, 83px at 390-560 px, 110px under 390 px, see the phone HUD grid below, plus 5-6px) as its
+   first grid row. The band is a sticky ::before that spans both rows, so content scrolled upward slides under the band and fades out instead of
+   showing through the see-through HUD. The button row sticks to the bottom of a card that scrolls (bottom:-24px cancels the card's 24px bottom
+   padding, which the sticky area is inset by), so the button is always on screen and focusing it on open never scrolls the header away. Its backing
+   band only paints while it is stuck where the browser supports scroll-state queries; elsewhere it is always there and matches the card.
+   The badge toast moves into the HUD's series-title row while a card is open (rules next to the toast breakpoints below). */
+.endcard{--endtop:58px;padding-top:0;scroll-padding-top:var(--endtop);grid-template-rows:var(--endtop) 1fr}
+.endcard::before{content:"";grid-row:1/-1;grid-column:1;align-self:start;justify-self:stretch;position:sticky;top:0;z-index:2;height:var(--endtop);pointer-events:none;background:linear-gradient(180deg,rgb(10,7,26) calc(100% - 14px),rgba(10,7,26,0))}
+.endcard>.in{grid-row:2;grid-column:1}
+.endcard .in>.row:last-child{position:sticky;bottom:-24px;z-index:1;margin-top:-8px;padding:8px 0 calc(12px + env(safe-area-inset-bottom,0px));container-type:scroll-state}
+.endcard .in>.row:last-child::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,rgba(13,10,30,0),rgb(13,10,30) 14px)}
+.endcard.season .in>.row:last-child::before{background:linear-gradient(180deg,rgba(21,15,45,0),rgb(21,15,45) 14px)}
+@supports (container-type:scroll-state){
+  .endcard .in>.row:last-child::before{opacity:0}
+  @container scroll-state(stuck:bottom){.endcard .in>.row:last-child::before{opacity:1}}
+}
+.endcard~.toast{top:14px}
+#app:has(>.endcard)>.toast{top:14px}
 .endcard .ending-name{font-family:var(--f-display);font-size:clamp(32px,9.5vw,54px);line-height:1.02;letter-spacing:.01em;text-wrap:balance;overflow-wrap:anywhere;margin:2px 0 0;color:var(--gold);background:linear-gradient(100deg,#ffe9a8 0%,var(--gold) 38%,#ff9db8 72%,var(--hot) 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(3px 3px 0 rgba(58,18,54,.9)) drop-shadow(0 0 18px rgba(255,209,102,.35));animation:endingin .9s .15s cubic-bezier(.2,1.4,.4,1) both}
 @keyframes endingin{from{opacity:0;transform:scale(1.35);letter-spacing:.12em}}
 .endcard .ending-tone{font-family:var(--f-ui);font-weight:700;font-size:12px;letter-spacing:.24em;text-transform:uppercase;font-variant-caps:all-small-caps;color:var(--muted);margin-top:-6px}
@@ -266,6 +287,10 @@ button{cursor:pointer}
 /* The banner has its own slot under the HUD, the location tag, the toast and the stat/name pops (the name pop floats ~40px under the HUD, which wraps taller on narrow phones). z-index 9: above the dialogue box, under the Menu panel (11). */
 @media (max-width:560px){.bondbanner{top:172px}.toast{top:120px;border-radius:16px}}
 @media (max-width:389.98px){.bondbanner{top:204px}.toast{top:158px;font-size:12px;padding:6px 12px}}
+/* While an end card is open the toast sits on the HUD's series-title row (the card repeats the series name in its own header), so it never covers the
+   card's title, ending name or the Menu button: phones keep Menu on row 1, desktop keeps it at the far right. */
+@media (max-width:560px){.endcard{--endtop:88px}.endcard~.toast{top:50px}#app:has(>.endcard)>.toast{top:50px}}
+@media (max-width:389.98px){.endcard{--endtop:116px}.endcard~.toast{top:77px}#app:has(>.endcard)>.toast{top:77px}}
 /* Phone HUD (P-002 fix): a grid with a fixed number of rows, so it can never wrap into an extra row at some in-between width and slide under the location tag.
    390-560 px: two rows (EP + stats + Menu, then the series title); the tag sits at 84px, below row 2 (HUD ends at 83px).
    Under 390 px: three rows (EP + Menu, stats, series title); the tag sits at 120px. Row 1 needs ~366px with fallback fonts, so the switch at 390 leaves slack for wider web fonts.
