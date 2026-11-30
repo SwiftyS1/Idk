@@ -457,6 +457,119 @@ button{cursor:pointer}
 .clash-skip:hover{border-color:var(--hot);color:var(--fg)}
 @media (max-width:560px){.clash{--clashtop:94px}.clash-bar{height:52px}}
 @media (max-width:389.98px){.clash{--clashtop:122px;padding-inline:12px}.clash-in{gap:8px}.clash-result .grade{width:112px;height:112px;font-size:78px}}
+/* Opening / ending credits (P-008). #credits.credits.op|.ed, plus .rolling while the sequence plays; --cr-dur (seconds) times every step.
+   z-index 10: a full-screen overlay that blocks input on purpose (the L20 exception). Above the dialogue box (6), flash (7), eyecatch (8) and the
+   title card, end card, clash and bond banner (all 9), so a finale's end card underneath never shows through; under the Menu panel (11), toast (12),
+   look editor (13) and letter card (14). It shares 10 with the HUD; the content starts below the HUD either way (L25: --crtop = the HUD's bottom per
+   breakpoint + about 10px), so nothing collides whichever is drawn on top. The Skip button lives in the bottom-right corner, in a strip that the roll
+   never enters (.op reserves it with padding, .ed covers it with an opaque band). Without .rolling, and with reduced motion, everything sits still,
+   centred and readable. */
+.credits{--cr-dur:7s;--crtop:64px;--crbot:calc(76px + env(safe-area-inset-bottom,0px));position:absolute;inset:0;z-index:10;overflow:hidden;container-type:size;
+  display:grid;place-items:center;padding:var(--crtop) max(16px,env(safe-area-inset-right,0px)) var(--crbot) max(16px,env(safe-area-inset-left,0px));
+  text-align:center;color:#fff;background:#120a2e;-webkit-user-select:none;user-select:none}
+.cr-in{width:min(720px,100%);min-width:0;display:flex;flex-direction:column;align-items:center;gap:12px}
+.cr-song{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;max-width:100%}
+.cr-kind{font-family:var(--f-ui);font-weight:700;font-size:11px;letter-spacing:.32em;text-transform:uppercase}
+.cr-title{font-family:var(--f-ui);font-weight:700;font-size:17px;line-height:1.25;overflow-wrap:anywhere;text-wrap:balance}
+.cr-series{position:relative;max-width:100%;font-family:var(--f-display);line-height:1.05;overflow-wrap:anywhere;text-wrap:balance}
+.cr-roll{list-style:none;margin:0;padding:0;min-width:0;max-width:100%}
+.cr-roll li{display:flex;flex-direction:column;min-width:0}
+.cr-role{font-family:var(--f-ui);font-weight:700;text-transform:uppercase}
+.cr-name{overflow-wrap:anywhere}
+.cr-tag{font-family:var(--f-body);font-size:15px;line-height:1.4;max-width:36ch;text-wrap:balance}
+.cr-skip{position:absolute;z-index:3;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));min-height:44px;min-width:88px;
+  padding:8px 18px;border-radius:999px;border:1px solid rgba(255,255,255,.32);background:rgba(10,6,24,.35);color:rgba(255,255,255,.82);
+  font-family:var(--f-ui);font-weight:700;font-size:12px;letter-spacing:.14em;text-transform:uppercase;backdrop-filter:blur(4px)}
+.cr-skip:hover{border-color:var(--gold);color:#fff}
+
+/* OPENING: hype. Hot-pink and gold speed lines race diagonally, the song title slams in, the series title lands huge, the cast pop in one by one as
+   name cards (delays are fractions of --cr-dur), and it ends on a brief flash. */
+.credits.op{background:radial-gradient(ellipse 70% 55% at 50% 45%,rgba(255,79,139,.42),rgba(255,79,139,0) 70%),linear-gradient(160deg,#3a0a2c,#1a0832 55%,#0d0620)}
+/* The speed lines: one tile 200px wider than the screen, so no seam shows, sliding by exactly one repeat:
+   170px across the lines = 170 / sin(118deg) = 192.5px along x, so the loop is seamless. */
+.credits.op::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:repeating-linear-gradient(118deg,transparent 0 34px,rgba(255,79,139,.5) 34px 37px,transparent 37px 82px,rgba(255,209,102,.45) 82px 84px,transparent 84px 130px,rgba(255,255,255,.18) 130px 131px,transparent 131px 170px) -192.5px 0/calc(100% + 200px) 100%}
+.op .cr-kind{color:var(--gold)}
+.op .cr-title{font-family:var(--f-display);font-weight:400;font-size:clamp(20px,5.4vw,34px);letter-spacing:.02em;color:#fff;transform:skewX(-8deg);
+  text-shadow:3px 3px 0 var(--hot),0 0 20px rgba(255,79,139,.6)}
+.op .cr-series{isolation:isolate;margin:4px 0 6px;padding:.12em .3em;font-size:clamp(30px,9vw,72px);color:var(--gold);
+  text-shadow:4px 4px 0 #4a0f38,0 0 26px rgba(255,209,102,.5)}
+/* The hot-pink slash behind the series title. */
+.op .cr-series::before{content:"";position:absolute;z-index:-1;left:0;right:0;top:50%;height:.62em;margin-top:-.31em;transform:skewX(-14deg) rotate(-3deg);
+  background:linear-gradient(90deg,transparent,var(--hot) 12%,#ff8fb5 50%,var(--hot) 88%,transparent);opacity:.75}
+.op .cr-roll{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px 10px;width:100%}
+.op .cr-roll li{align-items:flex-start;gap:1px;padding:6px 12px 7px 14px;text-align:left;transform:skewX(-8deg);border-radius:4px;
+  background:linear-gradient(90deg,var(--hot) 0 5px,rgba(18,8,34,.86) 5px);box-shadow:4px 4px 0 rgba(255,209,102,.55)}
+.op .cr-role{font-size:10px;letter-spacing:.18em;color:var(--gold)}
+.op .cr-name{font-family:var(--f-display);font-size:17px;line-height:1.15;color:#fff}
+.op .cr-tag{color:#ffe3ec;font-weight:700}
+.credits.op::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 45%,#fff,#fff3c4 45%,rgba(255,209,102,.6))}
+.op.rolling::before{animation:crspeed .4s linear infinite}
+.op.rolling .cr-song{animation:crslam .5s calc(var(--cr-dur) * .02) cubic-bezier(.2,1.5,.4,1) both}
+.op.rolling .cr-series{animation:crzoom .6s calc(var(--cr-dur) * .12) cubic-bezier(.2,1.3,.4,1) both}
+.op.rolling .cr-series::before{animation:crslash .4s calc(var(--cr-dur) * .14) ease-out both}
+.op.rolling .cr-roll li{animation:crpop .34s calc(var(--cr-dur) * (.26 + .055 * var(--k,0))) cubic-bezier(.2,1.6,.4,1) both}
+.op.rolling .cr-tag{animation:crfade .5s calc(var(--cr-dur) * .8) ease-out both}
+.op.rolling::after{animation:crflash var(--cr-dur) linear both}
+@keyframes crspeed{from{background-position:-192.5px 0}to{background-position:0 0}}
+@keyframes crslam{0%{transform:scale(2.4);opacity:0}60%{transform:scale(.94);opacity:1}100%{transform:scale(1)}}
+@keyframes crzoom{0%{transform:translateX(-30%) scale(.6);opacity:0;filter:blur(6px)}70%{transform:translateX(2%) scale(1.04);opacity:1;filter:none}100%{transform:none}}
+@keyframes crslash{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes crpop{0%{transform:skewX(-8deg) translateY(16px) scale(.7);opacity:0}100%{transform:skewX(-8deg);opacity:1}}
+@keyframes crfade{from{opacity:0;transform:translateY(8px)}}
+@keyframes crflash{0%,90%{opacity:0}94%{opacity:.9}100%{opacity:0}}
+
+/* ENDING: calm. A dark starry sky; the roll scrolls slowly up through the middle (roles small and muted, names larger), and the tag fades in at the end.
+   While rolling, the list hangs just below the screen and travels up and out (100cqh = the overlay's height) by 82% of --cr-dur. Opaque bands at the
+   top (a full-bleed border-image behind the song and series, so it always ends just under the series title however many lines it wraps to; it adds
+   no scrollable overflow) and bottom (behind Skip) soften its entry and exit, so the roll never meets the header or the button. */
+.credits.ed{background:
+  radial-gradient(1.4px 1.4px at 22px 34px,#fff,transparent),radial-gradient(1px 1px at 88px 120px,#e8e2ff,transparent),
+  radial-gradient(1.2px 1.2px at 150px 60px,#fff3c4,transparent),radial-gradient(1px 1px at 46px 170px,#cfe9ff,transparent),
+  radial-gradient(ellipse 90% 50% at 50% 110%,rgba(255,143,181,.22),transparent 70%),
+  linear-gradient(180deg,#07061a 0%,#141038 55%,#26163e 100%);
+  background-size:180px 200px,180px 200px,180px 200px,180px 200px,auto,auto}
+.credits.ed{--cr-dur:12s}
+.ed .cr-in{gap:8px}
+.ed .cr-song,.ed .cr-series{position:relative;z-index:2}.ed .cr-song{z-index:3}
+.ed .cr-kind{color:var(--muted);letter-spacing:.28em}
+.ed .cr-title{font-weight:500;font-style:italic;color:#ffe9c2}
+.ed .cr-series{font-size:clamp(22px,5.6vw,34px);color:#e9e3ff;text-shadow:0 0 18px rgba(180,160,255,.35)}
+.ed .cr-roll{display:flex;flex-direction:column;align-items:center;gap:20px;width:100%}
+.ed .cr-roll li{align-items:center;gap:3px}
+.ed .cr-role{font-size:11px;font-weight:500;letter-spacing:.24em;color:var(--muted);opacity:.85}
+.ed .cr-name{font-family:var(--f-ui);font-weight:700;font-size:clamp(20px,5vw,26px);line-height:1.2;color:#f6f2ff}
+.ed .cr-tag{position:relative;z-index:2;color:#ffe9c2;font-style:italic}
+.credits.ed::after{content:"";position:absolute;left:0;right:0;z-index:1;pointer-events:none}
+.ed.rolling .cr-series{border-image:linear-gradient(180deg,#07061a calc(100% - 44px),rgba(7,6,26,0)) fill 0/0/400px 100vw 64px}
+.credits.ed::after{bottom:0;height:calc(var(--crbot) + 30px);background:linear-gradient(0deg,#26163e calc(100% - 40px),rgba(38,22,62,0))}
+.ed.rolling .cr-in{align-self:start}
+.ed.rolling .cr-roll{position:absolute;z-index:0;left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));width:auto;top:100%;
+  animation:crroll var(--cr-dur) linear both}
+.ed.rolling .cr-tag{position:absolute;left:16px;right:16px;top:50%;margin:-1em auto 0;font-size:clamp(17px,4.4vw,22px);animation:crtag var(--cr-dur) linear both}
+.ed.rolling{animation:crstars var(--cr-dur) linear both}
+@keyframes crroll{0%{transform:translateY(0)}82%,100%{transform:translateY(calc(-100% - 100cqh))}}
+@keyframes crtag{0%,84%{opacity:0;transform:translateY(10px)}96%,100%{opacity:1;transform:none}}
+@keyframes crstars{to{background-position:0 -60px,0 -40px,0 -80px,0 -30px,0 0,0 0}}
+
+/* OP: each card waits a little longer than the one before it (--k = its index). */
+.cr-roll li:nth-child(2){--k:1}.cr-roll li:nth-child(3){--k:2}.cr-roll li:nth-child(4){--k:3}.cr-roll li:nth-child(5){--k:4}.cr-roll li:nth-child(6){--k:5}
+.cr-roll li:nth-child(7){--k:6}.cr-roll li:nth-child(8){--k:7}.cr-roll li:nth-child(9){--k:8}.cr-roll li:nth-child(10){--k:9}.cr-roll li:nth-child(n+11){--k:10}
+@media (min-width:561px){.op .cr-series::before{left:-6%;right:-6%}}
+@media (max-width:560px){.credits{--crtop:94px}.op .cr-roll{gap:6px 8px}}
+@media (max-width:389.98px){.credits{--crtop:122px;--crbot:calc(70px + env(safe-area-inset-bottom,0px));padding-inline:12px}.op .cr-roll{grid-template-columns:1fr 1fr}.op .cr-roll li{padding:5px 8px 6px 11px}.op .cr-name{font-size:15px}.cr-in{gap:8px}}
+@media (max-height:700px){.op .cr-series{font-size:clamp(26px,7vw,48px)}.op .cr-roll li{padding-block:4px 5px}.op .cr-name{font-size:15px}.cr-in{gap:6px}}
+/* Reduced motion: no slams, flash or scrolling. Everything stays put, centred and readable; a long roll scrolls by hand. */
+@media (prefers-reduced-motion:reduce){
+  .credits{overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
+  .credits.op::after{display:none}
+  .ed.rolling .cr-in{align-self:center}
+  .ed.rolling .cr-roll,.ed.rolling .cr-tag{position:static;margin:0;font-size:15px}
+  .ed .cr-roll{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:12px 16px}
+  .ed .cr-name{font-size:19px}
+  .credits.ed::after{display:none}
+  .ed.rolling .cr-series{border-image:none}
+}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 
@@ -3432,6 +3545,10 @@ const CUES = {
   sad:      {bpm:62,  root:57, scale:[0,2,3,5,7,8,10], prog:[[0,2,4],[5,0,2],[2,4,6],[6,1,3]], style:"piano"},
   // Season finale: D major, I-V-vi-IV, mid tempo; uplifting ending-credits feel, distinct from the A pentatonic title anthem.
   finale:   {bpm:100, root:62, scale:[0,2,4,5,7,9,11], prog:[[0,2,4],[4,6,1],[5,0,2],[3,5,0]], style:"credits"},
+  // P-008 opening theme: F# major, IV-V-iii-vi, fast and bright (driving bass, four-on-the-floor, syncopated stabs, a generated chord-tone run).
+  op:       {bpm:172, root:66, scale:[0,2,4,5,7,9,11], prog:[[3,5,0],[4,6,1],[2,4,6],[5,0,2]], style:"opening"},
+  // P-008 ending theme: E-flat major sevenths, slow; a soft piano-like arpeggio over a low pad, a few high notes drifting above.
+  ed:       {bpm:66,  root:63, scale:[0,2,4,5,7,9,11], prog:[[0,2,4,6],[5,0,2,4],[3,5,0,2],[4,6,1,3]], style:"lullaby"},
 };
 // Finale melody, one list per bar: [16th position, scale degree (0 = D, 7 = D an octave up), length in 16ths].
 const FINALE_MELODY = [
@@ -3508,6 +3625,24 @@ const music = (() => {
         if(pos===4||pos===12) noiseHit(d, t, .09, .16, "bandpass", 2200);
         if(pos%4===2) noiseHit(d, t, .03, .1, "highpass", 7500);
         if(i >= 64){ const m = FINALE_MELODY[bar].find(x=>x[0]===pos); if(m){ const f = tone(m[1], 1); synth(d, f, t, s16*m[2]*1.1, "triangle", .085, {attack:.02, lp:3000, send:.4}); synth(d, f*2, t, s16*m[2], "sine", .02, {attack:.04, send:.5}); } }
+        break;
+      }
+      case "opening": {
+        // Anime-opening drive: octave bass on 8ths, kick on every beat, snare on 2 and 4, off-beat hats, power stabs, a bright run up the chord.
+        if(pos%2===0) synth(d, tone(chord[0], pos%4===0?-2:-1), t, s16*1.6, "sawtooth", .075, {lp:1100});
+        if(pos%4===0) synth(d, 130, t, .16, "sine", .5, {slideTo:45});
+        if(pos===4||pos===12) noiseHit(d, t, .14, .42, "bandpass", 2000);
+        if(pos%4===2) noiseHit(d, t, .05, .18, "highpass", 8000);
+        if(pos===0 && bar===0) noiseHit(d, t, 1.1, .2, "highpass", 5000);
+        if([0,3,6,10].includes(pos)) chord.forEach(n=>synth(d, tone(n,0), t, s16*1.8, "sawtooth", .03, {lp:3000, detune:8, send:.15}));
+        if(pos%2===0){ const k = [0,1,2,3,4,3,2,4][pos/2] + (bar%2 && pos>=12 ? 1 : 0); synth(d, tone(chord[k%3] + 7*Math.floor(k/3), 1), t, s16*1.8, "square", .045, {lp:4000, send:.25}); }
+        break;
+      }
+      case "lullaby": {
+        // Ending: low pad, a gentle broken-chord arpeggio with a soft hammer overtone (piano-like), and a sparse high line.
+        if(pos===0){ synth(d, tone(chord[0],-2), t, s16*16, "triangle", .2, {lp:420}); chord.forEach(n=>synth(d, tone(n,-1), t, s16*16, "sine", .028, {attack:1.4, send:.4})); }
+        if(pos%2===0){ const f = tone(chord[[0,1,2,3,2,1,2,3][pos/2]], 0); synth(d, f, t, s16*7, "triangle", .1, {lp:2200, lpTo:420, send:.4}); synth(d, f*2, t, s16*2.5, "sine", .018, {send:.4}); }
+        if((pos===4||pos===12) && rnd()<.55){ const f = tone(chord[Math.floor(rnd()*chord.length)], 1); synth(d, f, t, s16*10, "sine", .055, {attack:.03, send:.6}); }
         break;
       }
       case "piano":
