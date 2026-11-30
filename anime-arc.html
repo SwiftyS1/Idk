@@ -1920,94 +1920,94 @@ const Engine = (() => {
   // label is filled when the choice is made; b plays at the start of a later, unrelated scene (only {H} {A} {R} {M}).
   const CHAIN_ECHOES = {
     "Last Job": {
-      power:   {label:"You threw everything into your power against {F}, and burned {O} out by force.", b:["A|Word got around about how you burned through that last job, {H}. People flinch before they even ask your price now.", "T|Being feared is useful. Being alone might be the cost."]},
-      bond:    {label:"You passed {O} to {A} and fought as a pair when it counted.", b:["A|You trusted me with the hot end of that last job, {H}. I haven't forgotten it. Here, take this. Call it a debt repaid.", "T|We stopped keeping score a long time ago."]},
-      resolve: {label:"You stayed steady and shut {O} down piece by piece, nerves of steel.", b:["M|I heard how you took that last job apart, piece by piece. Calm hands, {H}. Everyone in the trade wants you on their crew now.", "T|Funny. I was shaking the whole time, and nobody saw it."]}
+      power:   {label:"You burned the whole job out with raw power.", b:["A|Word got around that you torched the last big job with raw power, {H}. Crews flinch before they even ask your price now.", "T|Being feared is useful. Being alone might be the cost."]},
+      bond:    {label:"You trusted {A} with the hot end of the job.", b:["A|You trusted me with the hot end of the last big job, {H}, and I haven't forgotten it. Here. Call it a debt repaid.", "T|We stopped keeping score a long time ago."]},
+      resolve: {label:"You stayed calm and took the job apart piece by piece.", b:["M|I heard you took the last big job apart piece by piece, {H}, calm hands and all. Half the crews around here want you on theirs now.", "T|Funny. I was shaking the whole time, and nobody saw it."]}
     },
     "Culture Festival Duel": {
-      power:   {label:"You caught the falling rigging with your power and took all the glory.", b:["R|Everyone still cheers whoever saved the day, {H}. Fine. But next time, I'm the one they cheer.", "T|I was proud then. Now I wonder who I left standing in the dark."]},
-      bond:    {label:"You linked arms with {R} and {A} to hold the rigging together.", b:["R|I've told nobody that I stood with you through that, {H}. But I stopped calling you my rival, at least in my head.", "A|Mm-hm. Sure. Funny how they grinned for an hour afterward."]},
-      resolve: {label:"You read every rope's weak point and saved the crowd below.", b:["M|People still talk about how you read that whole mess, {H}. A few of them want you running the next big event.", "T|I only looked at what was in front of me. Maybe that's the whole trick."]}
+      power:   {label:"You caught the falling rigging with your power.", b:["R|Everyone still cheers whoever caught that falling stage rigging, {H}. Fine. But next time, I'm the one they cheer.", "T|I was proud then. Now I wonder who I left standing in the dark."]},
+      bond:    {label:"You linked arms with {R} and {A} to hold the rigging.", b:["R|I haven't told anyone I held that falling rigging beside you, {H}. But I've stopped calling you my rival, at least in my head.", "A|Mm-hm. Sure. Funny how they grinned for an hour afterward."]},
+      resolve: {label:"You read every rope's weak point and saved the crowd.", b:["M|People still talk about how you read the whole collapsing rigging, {H}, and saved the crowd. A few want you running the next big event.", "T|I only looked at what was in front of me. Maybe that's the whole trick."]}
     },
     "First Hunt": {
-      power:   {label:"You knocked {R}'s talisman aside with your power to protect the spirit.", b:["R|My wrist still aches from that day, {H}. I'm not angry. I just never thought anyone would be stronger than my rules.", "T|I stopped someone I respected to protect something frightened. Strange how right it felt."]},
-      bond:    {label:"You stood beside the spirit with {A} instead of letting {R} bind it.", b:["A|I still think about that little one we stood beside, {H}. You never even hesitated.", "R|Neither did you. That's why I've been reconsidering a few of my own rules."]},
-      resolve: {label:"You asked {R} for five minutes and tried the gentler way.", b:["R|You asked me for five minutes once, {H}, and I gave them. I've been giving people five minutes ever since.", "T|Funny. Asking nicely worked better than anything I could have thrown."]}
+      power:   {label:"You knocked {R}'s talisman aside to protect the spirit.", b:["R|My wrist still aches from the day you knocked my talisman away to shield that spirit, {H}. I'm not angry. I never thought anyone would beat my rules.", "T|I stopped someone I respected to protect something frightened. Strange how right it felt."]},
+      bond:    {label:"You stood beside the spirit with {A}.", b:["A|I still think about the little spirit we stood beside while the binding was coming, {H}. You never even hesitated.", "R|Neither did you. That's why I've been reconsidering a few of my own rules."]},
+      resolve: {label:"You asked {R} for five minutes and tried the gentler way.", b:["R|You asked me for five minutes before I bound that spirit, {H}, and I gave them. I've been giving people five minutes ever since.", "T|Funny. Asking nicely worked better than anything I could have thrown."]}
     },
     "Wind Map": {
-      power:   {label:"You pushed the ship past its limit with your power, and scared everyone aboard.", b:["R|You pushed past every limit that day, {H}. Some of us still brace whenever you say trust me.", "T|Power is easy. Trust takes longer. I should have asked first."]},
-      bond:    {label:"You handed {R} the second wheel and flew in sync.", b:["R|You handed me half the controls when you didn't have to, {H}. I've been trying to earn it ever since.", "A|Aw. Somebody say something nice back. Quick, before the moment ends."]},
-      resolve: {label:"You held steady and trusted the map, line by line, through the roar.", b:["M|I heard you held your nerve and trusted the plan while everyone else panicked, {H}. Next time, you take the lead.", "T|Nerve? I was terrified. I just kept my eyes on one thing."]}
+      power:   {label:"You pushed the ship past its limit with your power.", b:["R|You pushed that ship past every limit in the storm, {H}. Some of us still brace whenever you say trust me.", "T|Power is easy. Trust takes longer. I should have asked first."]},
+      bond:    {label:"You handed {R} the second wheel and flew in sync.", b:["R|You handed me half the ship's controls in that storm when you didn't have to, {H}. I've been trying to earn it ever since.", "A|Aw. Somebody say something nice back. Quick, before the moment ends."]},
+      resolve: {label:"You held steady and trusted the map through the roar.", b:["M|I heard you held your nerve and trusted the map while the whole crew panicked in that storm, {H}. Next time, you take the lead.", "T|Nerve? I was terrified. I just kept my eyes on one thing."]}
     },
     "Guild Rank-Up": {
-      power:   {label:"You duelled {R} with your power and beat them in front of {F}.", b:["R|I still can't believe you beat me in front of everyone, {H}. I've trained twice as hard ever since.", "T|Winning wasn't the point. I hope they know that."]},
-      bond:    {label:"You stood together with {A} and the creature, and refused to hand it over.", b:["A|I stood with you that day, {H}, and I'd do it again. Funny how people stopped doubting me afterward.", "T|I didn't save it alone. I'm done pretending I could."]},
-      resolve: {label:"You exposed the rigged ranks before the crowd, and gave up your promotion.", b:["R|You gave up the glory to tell the truth, {H}. I've been thinking about that. I might have done the same, once.", "T|Honesty cost me a title. Somehow, I'd pay it again."]}
+      power:   {label:"You duelled {R} with your power and beat them.", b:["R|I still can't believe you beat me in that guild duel in front of everyone, {H}. I've trained twice as hard ever since.", "T|Winning wasn't the point. I hope they know that."]},
+      bond:    {label:"You stood with {A} and refused to hand the creature over.", b:["A|I stood beside you when you refused to hand that creature over, {H}, and I'd do it again. People stopped doubting me afterward.", "T|I didn't save it alone. I'm done pretending I could."]},
+      resolve: {label:"You exposed the rigged ranks and gave up your promotion.", b:["R|You gave up your promotion to expose the rigged ranks, {H}. I've been thinking about that. I might have done the same, once.", "T|Honesty cost me a title. Somehow, I'd pay it again."]}
     },
     "First Sortie": {
-      power:   {label:"You shielded the crawlers from {R}'s shot with Unit Seven's whole frame.", b:["R|I attacked, and you took the hit, {H}. Don't think I've forgotten who stepped in front of me.", "T|The dent is still in me somewhere. Worth every bit."]},
-      bond:    {label:"You linked the cockpit with {A} to speak for the crawlers.", b:["A|Ever since we linked up, I can tell when you're worried, {H}. Don't hide things from me. It never works.", "T|Two minds, one signal. I'd never have managed it alone."]},
-      resolve: {label:"You ordered everyone to hold fire and cited the logs to stop {R}.", b:["M|People still quote your order, {H}: stop, check the facts. Whoever is in charge actually reads the evidence now.", "T|All I did was ask for proof before anyone did something they couldn't undo."]}
+      power:   {label:"You shielded the crawlers from {R}'s shot.", b:["R|I fired on the crawlers and you took the hit, {H}. Don't think I've forgotten who stepped in front of me.", "T|The dent is still in the armour somewhere. Worth every bit."]},
+      bond:    {label:"You linked the cockpit with {A} to speak for the crawlers.", b:["A|Ever since we linked cockpits to speak for the crawlers, I can tell when you're worried, {H}. Don't hide things from me. It never works.", "T|Two minds, one signal. I'd never have managed it alone."]},
+      resolve: {label:"You ordered everyone to hold fire and cited the logs.", b:["M|People still quote the order you gave on that sortie, {H}: hold fire, check the logs. Whoever's in charge actually reads the evidence now.", "T|All I did was ask for proof before anyone did something they couldn't undo."]}
     },
     "Last Stop": {
-      power:   {label:"You sprinted and leaped with your power to make the last door in time.", b:["A|You jumped further that night than anyone thought a person could, {H}. Now everybody wants to know how.", "T|I don't know either. I just knew I couldn't stop."]},
-      bond:    {label:"You pulled {A} and {X} through the door together, and left no one behind.", b:["A|You grabbed my hand with seconds to spare, {H}. I keep checking it's still attached.", "T|Leaving people behind was never an option. It still isn't."]},
-      resolve: {label:"You counted the cars and picked the right door, calm as the line vanished.", b:["M|You counted while everyone else ran, {H}. A calm head like that is rare. I've told other people about you.", "T|Numbers are easy. Fear is the hard part."]}
+      power:   {label:"You leaped with your power to make the last door.", b:["A|You jumped further that night to catch the last door than anyone thought a person could, {H}. Now everybody wants to know how.", "T|I don't know either. I just knew I couldn't stop."]},
+      bond:    {label:"You pulled {A} and {X} through the door together.", b:["A|You grabbed my hand at the last door with seconds to spare, {H}, and pulled me through. I keep checking it's still attached.", "T|Leaving people behind was never an option. It still isn't."]},
+      resolve: {label:"You counted the cars and picked the right door.", b:["M|You counted the cars and picked the right door while everyone else ran, {H}. A calm head like that is rare. I've told other people about you.", "T|Numbers are easy. Fear is the hard part."]}
     },
     "Final Course": {
-      power:   {label:"You cranked the flame and finished the dish hot and fast, risking it all.", b:["R|Hot and fast, that's how you finished that day, {H}. I've been rushing everything ever since, and I blame you.", "T|Reckless, maybe. But it worked."]},
-      bond:    {label:"You passed the ladle to {A} and {R} in turn, and made it a shared dish.", b:["A|You passed me the ladle, {H}. Nobody had trusted me with the final step before. I haven't forgotten it.", "R|Don't get sappy. ...But I'd work beside you again."]},
-      resolve: {label:"You seasoned, waited and tasted, and trusted the process over the clock.", b:["M|Patience under pressure, {H}. That's what I remember most about you. Hold onto it.", "T|Slow down, check, trust. I whisper it to myself now."]}
+      power:   {label:"You cranked the flame and finished the dish fast.", b:["R|You cranked the flame and finished that last dish hot and fast, {H}. I've been rushing everything ever since, and I blame you.", "T|Reckless, maybe. But it worked."]},
+      bond:    {label:"You passed the ladle to {A} and {R} in turn.", b:["A|You passed me the ladle for the final course, {H}. Nobody had trusted me with the last step before. I haven't forgotten it.", "R|Don't get sappy. ...But I'd cook beside you again."]},
+      resolve: {label:"You seasoned, waited and trusted the process.", b:["M|You waited and tasted instead of racing the clock on that final dish, {H}. Patience under pressure is what I remember most. Hold onto it.", "T|Slow down, check, trust. I whisper it to myself now."]}
     },
     "Night Infiltration": {
-      power:   {label:"You fought {R} head-on with your power and brought the traitor down.", b:["R|I still feel that last blow, {H}. I deserved it. But I never thought anyone would beat me so honestly.", "T|I didn't want to win like that. But at least it ended."]},
-      bond:    {label:"You covered {A}'s back and fought as one against {R}'s ambush.", b:["A|You covered my back with danger everywhere, {H}. After that, I'd follow you anywhere.", "T|Back to back. Best fight I've ever had."]},
-      resolve: {label:"You smoked the hall and read the ambush, and took {R} alive.", b:["R|You could have cut me down, {H}, but you took me alive. I've been trying to be worth that ever since.", "T|Reading the fight beat winning it. Mercy was just a bonus."]}
+      power:   {label:"You fought {R} head-on and brought the traitor down.", b:["R|I still feel the last blow you landed in that night fight, {H}. I deserved it. I never thought anyone would beat me so honestly.", "T|I didn't want to win like that. But at least it ended."]},
+      bond:    {label:"You covered {A}'s back against {R}'s ambush.", b:["A|You covered my back against that ambush with danger everywhere, {H}. After that night, I'd follow you anywhere.", "T|Back to back. Best fight I've ever had."]},
+      resolve: {label:"You smoked the hall, read the ambush and took {R} alive.", b:["R|You could have cut me down in that ambush, {H}, but you took me alive. I've been trying to be worth that ever since.", "T|Reading the fight beat winning it. Mercy was just a bonus."]}
     },
     "Live Concert": {
-      power:   {label:"You carried the whole song yourself when {R}'s mic died.", b:["R|You carried everything when I fell silent, {H}. I was grateful, and I was jealous. Both. Don't tell anyone.", "T|Some wins hurt a little. I know that now."]},
-      bond:    {label:"You shared your mic with {R} and started the chorus together.", b:["R|You shared the spotlight when you could have shone alone, {H}. I'd do the same for you now. Just say the word.", "A|Awww. Team moment. Someone get a photo."]},
-      resolve: {label:"You reset the rhythm and cued the band into the bridge, saving the show.", b:["M|You reset the whole room when it fell apart, {H}. That's what separates the good from the great.", "T|I just listened until I found the rhythm. It never lies."]}
+      power:   {label:"You carried the whole song when {R}'s mic died.", b:["R|You carried the whole song when my mic died on stage, {H}. I was grateful, and I was jealous. Both. Don't tell anyone.", "T|Some wins hurt a little. I know that now."]},
+      bond:    {label:"You shared your mic with {R} and started the chorus.", b:["R|You shared your mic when mine died on stage, {H}, when you could have shone alone. I'd do the same for you now. Just say the word.", "A|Awww. Team moment. Someone get a photo."]},
+      resolve: {label:"You reset the rhythm and cued the band into the bridge.", b:["M|You reset the whole room and cued the band back in when the concert fell apart, {H}. That's what separates the good from the great.", "T|I just listened until I found the rhythm. It never lies."]}
     },
     "Full Bloom": {
-      power:   {label:"You shielded the field from {R}'s fire with your power, and held your ground.", b:["R|You held firm against everything I threw, {H}. Not much stops me. Don't make me regret respecting that.", "T|Strong enough to hold the line. Wise enough to use it kindly."]},
-      bond:    {label:"You asked {A} to speak and make peace with the field.", b:["A|You trusted me to talk while everything fell apart, {H}. Nobody had ever believed my voice would change anything.", "T|Everyone has a voice that can change the day."]},
-      resolve: {label:"You showed {R}, step by step, that the flowers were no threat.", b:["R|You showed me the truth one step at a time, {H}, and never made me feel stupid. I don't forget that.", "T|Patience. Turns out it works better than force."]}
+      power:   {label:"You shielded the field from {R}'s fire.", b:["R|You held firm against all the fire I threw at that field, {H}. Not much stops me. Don't make me regret respecting that.", "T|Strong enough to hold the line. Wise enough to use it kindly."]},
+      bond:    {label:"You asked {A} to speak and make peace with the field.", b:["A|You trusted me to talk to the flowers while the field burned, {H}. Nobody had ever believed my voice would change anything.", "T|Everyone has a voice that can change the day."]},
+      resolve: {label:"You showed {R}, step by step, the flowers were no threat.", b:["R|You showed me the flowers weren't a threat one step at a time, {H}, and never made me feel stupid. I don't forget that.", "T|Patience. Turns out it works better than force."]}
     },
     "First Contact": {
-      power:   {label:"You raised the shields and took {R}'s shot yourself, to protect the alien.", b:["R|You took the hit meant for someone else, {H}, with no hesitation. I think about it more than I'd like to admit.", "T|It wasn't bravery. I just couldn't let it land on someone who trusted me."]},
-      bond:    {label:"You stood with {A} and the alien, hands open, as {R}'s patrol locked on.", b:["A|We stood there with empty hands, {H}, and everyone aimed at us. Weirdest, best moment of my life.", "T|Open hands are the loudest way to say you trust someone."]},
-      resolve: {label:"You broadcast the alien's warning to the whole fleet instead of fighting.", b:["M|You told the whole fleet the truth when you could have hidden it, {H}. That's why people listen when you speak now.", "T|I only said what was true. Turns out that's rare."]}
+      power:   {label:"You raised the shields and took {R}'s shot yourself.", b:["R|You took the shot I fired at the alien, {H}, with no hesitation. I think about it more than I'd like to admit.", "T|It wasn't bravery. I just couldn't let it land on someone who trusted me."]},
+      bond:    {label:"You stood with {A} and the alien, hands open.", b:["A|We stood there with empty hands beside the alien, {H}, while a whole patrol aimed at us. Weirdest, best moment of my life.", "T|Open hands are the loudest way to say you trust someone."]},
+      resolve: {label:"You broadcast the alien's warning to the whole fleet.", b:["M|You told the whole fleet the alien's warning when you could have hidden it, {H}. That's why people listen when you speak now.", "T|I only said what was true. Turns out that's rare."]}
     },
     "The Tournament": {
-      power:   {label:"You finished the semifinal to reach the final, while {R} lay poisoned.", b:["R|You kept going while I was collapsing, {H}. Help reached me late. Don't expect me to forget it.", "T|The goal mattered. But what did I really win?"]},
-      bond:    {label:"You stopped the semifinal to save {R}, and gave up the title.", b:["R|You stopped everything for me, {H}. I owe you a debt, and I always pay my debts, even to you.", "A|Rival or not, that's one loyal person you've got there."]},
-      resolve: {label:"You hunted down the antidote before anyone else fell, and the match waited.", b:["M|You went looking for a cure while everyone screamed, {H}. A clear head under pressure. People noticed.", "T|Winning is nothing next to nobody getting hurt."]}
+      power:   {label:"You finished the semifinal while {R} lay poisoned.", b:["R|You kept fighting the semifinal while I was collapsing from poison, {H}. Help reached me late. Don't expect me to forget it.", "T|The goal mattered. But what did I really win?"]},
+      bond:    {label:"You stopped the semifinal to save {R} and gave up the title.", b:["R|You stopped the semifinal to save me from the poison, {H}, and threw away the title. I owe you a debt, and I always pay my debts.", "A|Rival or not, that's one loyal person you've got there."]},
+      resolve: {label:"You hunted down the antidote before anyone else fell.", b:["M|You went looking for the antidote while the whole arena screamed, {H}. A clear head under pressure. People noticed.", "T|Winning is nothing next to nobody getting hurt."]}
     },
     "The Missing Friend": {
-      power:   {label:"You broke {A}'s chains first, before facing {R}'s trap.", b:["A|You freed me before anything else, {H}. I still hear it in my sleep. Thank you.", "R|I haven't forgotten either. You didn't even look at me until it was done. I get it now."]},
-      bond:    {label:"You talked {R} out of the trap, and won them over.", b:["R|You talked me down when you could have fought me, {H}. So here it is: if you ever need a favor, I'm your person.", "T|People turn around when someone actually listens."]},
-      resolve: {label:"You found out who was forcing {R}, and freed them from it.", b:["R|You didn't blame me, {H}. You went after whoever was pulling my strings. I've been free ever since.", "A|Told you. They weren't a bad person. Just cornered."]}
+      power:   {label:"You broke {A}'s chains before facing {R}'s trap.", b:["A|You broke my chains before you did anything else, {H}. I still hear them in my sleep. Thank you.", "R|I haven't forgotten either. You didn't even look at me until my trap was done. I get it now."]},
+      bond:    {label:"You talked {R} out of the trap and won them over.", b:["R|You talked me out of that trap when you could have fought me, {H}. So here it is: if you ever need a favor, I'm your person.", "T|People turn around when someone actually listens."]},
+      resolve: {label:"You found out who was forcing {R} and freed them.", b:["R|You didn't blame me for the trap, {H}. You went after whoever was pulling my strings. I've been free ever since.", "A|Told you. They weren't a bad person. Just cornered."]}
     },
     "The Traitor": {
-      bond:    {label:"You helped {X} rescue their sister, and forgave the betrayal.", b:["A|I was furious at the traitor back then, {H}, but you gave them a chance. That's why I'm still here.", "T|Everyone deserves one chance. I hope I'd get mine."]},
-      power:   {label:"You went after {F} yourself, alone, for the group's sake.", b:["A|You went after them alone, {H}. Please never do that again. We're supposed to be a team.", "T|Alone was faster. But they're right."]},
-      resolve: {label:"You turned {X}'s secret into a trap and fed {F} lies.", b:["M|You turned a traitor into a weapon, {H}. Clever. But clever has a price, and the others still watch you carefully.", "T|I won that round, but trust takes much longer to rebuild."]}
+      bond:    {label:"You helped {X} rescue their sister and forgave them.", b:["A|I was furious at the traitor in our group, {H}, but you forgave them and helped save their sister. That's why I'm still here.", "T|Everyone deserves one chance. I hope I'd get mine."]},
+      power:   {label:"You went after the enemy alone for the group's sake.", b:["A|You went after the traitor's masters alone, {H}. Please never do that again. We're supposed to be a team.", "T|Alone was faster. But they're right."]},
+      resolve: {label:"You turned {X}'s secret into a trap and fed lies back.", b:["M|You turned the traitor's secret into a trap, {H}, and fed the enemy lies. Clever. But clever has a price, and the others still watch you carefully.", "T|I won that round, but trust takes much longer to rebuild."]}
     },
     "Training Camp": {
-      bond:    {label:"You stayed with {R} at the grave, and said nothing.", b:["R|You stayed with me when I was at my lowest and didn't say a word, {H}. Nobody had ever done that. Thank you.", "T|Sometimes quiet is the kindest thing you can say."]},
-      resolve: {label:"You promised {R} you would get stronger together, and meant it.", b:["R|You promised we'd get stronger together, {H}. I'm holding you to it. Starting tomorrow, before sunrise.", "A|Oh no. Dawn training. Thanks a lot, {H}."]},
-      power:   {label:"You challenged {R} to a spar to take their mind off the grave.", b:["R|That fight you forced on me, {H}? Best thing that happened to me that week. Rematch?", "T|Fighting away the sadness worked. Barely."]}
+      bond:    {label:"You stayed with {R} at the grave and said nothing.", b:["R|You stayed beside me at the grave and didn't say a word, {H}. Nobody had ever done that. Thank you.", "T|Sometimes quiet is the kindest thing you can say."]},
+      resolve: {label:"You promised to get stronger together, and meant it.", b:["R|You promised we'd both get stronger together at that camp, {H}. I'm holding you to it. Starting tomorrow, before sunrise.", "A|Oh no. Dawn training. Thanks a lot, {H}."]},
+      power:   {label:"You challenged {R} to a spar to ease the grief.", b:["R|That spar you forced on me at the grave, {H}? Best thing that happened to me that week. Rematch?", "T|Fighting away the sadness worked. Barely."]}
     },
     "The Festival": {
-      power:   {label:"You held the main gate against {F} while the festival burned.", b:["A|You held the line alone that night, {H}. People still bring it up. Your name carries weight now.", "T|A line is just a line. I was only holding on."]},
-      bond:    {label:"You got the kids and families out first, and let the gate fall.", b:["A|The people you got out safely sent a thank-you for you, {H}. A small one. It's mostly drawings.", "T|Drawings are better than any medal."]},
-      resolve: {label:"You hunted the sender of the signal while the festival fell apart.", b:["M|You went for the source of the trouble and not the cheers, {H}. That's thinking beyond the fight.", "T|Find the hand behind the blow. That's the only way it ends."]}
+      power:   {label:"You held the main gate while the festival burned.", b:["A|You held the festival gate alone while it burned, {H}. People still bring it up. Your name carries weight now.", "T|A line is just a line. I was only holding on."]},
+      bond:    {label:"You got the families out first and let the gate fall.", b:["A|The families you got out of the burning festival sent a thank-you, {H}. A small one. It's mostly drawings.", "T|Drawings are better than any medal."]},
+      resolve: {label:"You hunted the sender of the signal as the festival fell apart.", b:["M|You went after whoever sent the signal while the festival burned, not after the cheers, {H}. That's thinking beyond the fight.", "T|Find the hand behind the blow. That's the only way it ends."]}
     },
     "The Heist": {
-      power:   {label:"You grabbed {O} and ran back for {R}, risking both at once.", b:["R|You grabbed the prize and still came back for me, {H}. Greedy and loyal. I like that in a partner.", "T|I wasn't going to pick. I wanted both."]},
-      bond:    {label:"You left {O} behind to save {R}, and chose a friend over the prize.", b:["R|You dropped the whole prize to come get me, {H}. I'd never say it out loud, but I owe you everything.", "A|They'll say it eventually. Give it a week."]},
-      resolve: {label:"You trusted {R} to hold the line and finished the job.", b:["R|You trusted me to hold them off, {H}, and I did. That kind of faith is rare. I won't let you down.", "T|Trusting was the hardest part. And the best."]}
+      power:   {label:"You grabbed the prize and ran back for {R}.", b:["R|You grabbed the prize and still came back for me during the heist, {H}. Greedy and loyal. I like that in a partner.", "T|I wasn't going to pick. I wanted both."]},
+      bond:    {label:"You left the prize behind to save {R}.", b:["R|You dropped the whole prize to come and get me in that heist, {H}. I'd never say it out loud, but I owe you everything.", "A|They'll say it eventually. Give it a week."]},
+      resolve: {label:"You trusted {R} to hold the line and finished the job.", b:["R|You trusted me to hold the guards off during the heist, {H}, and I did. That kind of faith is rare. I won't let you down.", "T|Trusting was the hardest part. And the best."]}
     }
   };
 
