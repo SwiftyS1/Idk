@@ -17,11 +17,7 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 - Accessibility: larger text option, high-contrast mode.
 
 ## Proposed
-- P-002 Save codes + phone top-bar fix.
-- P-003 Season finales + endings shelf (builds on P-002).
-- P-004 Daily letter (builds on P-003).
-- P-005 More story chains: 36 total, one per world (builds on P-004).
-- P-006 Lasting choices: storyline climax choices come back 1-3 episodes later (builds on P-005).
+(none pending)
 
 ## Small fixes found along the way
 - Check the bond banner position on landscape phones (artist).
@@ -32,5 +28,6 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 - Full Bloom part 5 says 'far across the field' even when the scene is indoors (writer).
 
 ## Done (approved by the owner)
+- P-006 Lasting choices, P-005 More story chains, P-004 Daily letter, P-003 Season finales + endings shelf, P-002 Save codes + phone top-bar fix (approved together via "approve P-006", 2026-11-30).
 - P-001 Bond moments: backstory interludes at bond 3/6/9 for the ally, rival and mentor (approved 2026-11-30).
 - Story engine, 12 worlds, story chains, anime line-art characters and character customization, music and sound effects (all built in the original session).

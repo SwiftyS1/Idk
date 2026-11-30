@@ -14,14 +14,14 @@
 
 | # | Idea | Why | Effort |
 |---|---|---|---|
-| 1 | Season finales + endings shelf | gives every 6 episodes a goal and a payoff | M |
-| 2 | Lasting consequences (story flags) | choices that come back make the AI story feel real | M |
+| 1 | ✅ Season finales + endings shelf (P-003) | gives every 6 episodes a goal and a payoff | M |
+| 2 | ✅ Lasting consequences (P-006) | choices that come back make the AI story feel real | M |
 | 3 | Battle clash mini-game | turns fights from reading into playing | M |
 | 4 | Opening/ending credits per season | instant "this is a real anime" feeling | S |
 | 5 | Emotion stickers on portraits (sweat drop, anger mark, sparkles) | cheap, very anime, adds life to every line | S |
 | 6 | Dialogue tones (calm / angry / joking) | more personal choices with no new content | M |
 | 7 | Promises tracker | ties choices to bonds; great for bond moments | S |
-| 8 | Daily letter (no streaks) | a gentle reason to come back | S |
+| 8 | ✅ Daily letter (P-004) | a gentle reason to come back | S |
 | 9 | Rewind last choice (once per episode) | removes regret, great for kids | S |
 | 10 | Content settings (scary/battle intensity) | safer for younger players | S |
 | 11 | Duo attacks with high-bond characters | rewards bond moments in battle | M |

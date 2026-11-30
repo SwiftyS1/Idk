@@ -19,7 +19,7 @@ Template for each entry (newest first):
 
 ---
 
-## P-006 · Lasting choices · PENDING
+## P-006 · Lasting choices · APPROVED (2026-11-30, by the owner)
 - Date: 2026-11-30
 - Branch: `proposal/p-006-lasting-choices`
 - Builds on: P-005 (pending). Approving P-006 also approves P-005, P-004, P-003 and P-002.
@@ -66,7 +66,7 @@ Template for each entry (newest first):
 - Accepted on purpose: a toast can briefly sit over the open Menu (the earlier decision, so notes like "Look saved" stay readable).
 - Not tested: real Claude-written callbacks (mocked only), how the chime sounds, real phones.
 
-## P-005 · More story chains · PENDING
+## P-005 · More story chains · APPROVED (2026-11-30, by the owner, via approve P-006)
 - Date: 2026-11-30
 - Branch: `proposal/p-005-more-chains`
 - Builds on: P-004 (pending). Approving P-005 also approves P-004, P-003 and P-002.
@@ -119,7 +119,7 @@ Template for each entry (newest first):
   - one magical-girl line says "far across the field" even if the scene is indoors.
 - Not tested: real Claude-written storylines (mocked only), real phones, every place and object combination.
 
-## P-004 · Daily letter · PENDING
+## P-004 · Daily letter · APPROVED (2026-11-30, by the owner, via approve P-006)
 - Date: 2026-11-30
 - Branch: `proposal/p-004-daily-letter`
 - Builds on: P-003 (pending), which builds on P-002. Approving P-004 also approves P-003 and P-002.
@@ -165,7 +165,7 @@ Template for each entry (newest first):
   - "taught" and "Whatever" can each appear twice in one letter.
 - Not tested: real phones and Safari, landscape phones, how the letter sound actually sounds, a real midnight rollover with the card open (date changes were simulated), and a screen reader.
 
-## P-003 · Season finales + endings shelf · PENDING
+## P-003 · Season finales + endings shelf · APPROVED (2026-11-30, by the owner, via approve P-006)
 - Date: 2026-11-30
 - Branch: `proposal/p-003-season-endings`
 - Builds on: P-002 (pending), so approving P-003 also approves P-002 Save codes.
@@ -204,7 +204,7 @@ Template for each entry (newest first):
 - Not tested: real Claude calls (mocked only), how the finale music sounds, real phones, Safari (the sticky button's band always shows there), season 2's finale played through.
 - Decision noted: the toast stays above the Menu on purpose, so "Look saved" is readable on phones; it ignores taps (a deliberate exception to L20).
 
-## P-002 · Save codes + phone top-bar fix · PENDING
+## P-002 · Save codes + phone top-bar fix · APPROVED (2026-11-30, by the owner, via approve P-006)
 - Date: 2026-11-30
 - Branch: `proposal/p-002-save-codes`
 - Builds on: P-001 (approved)
