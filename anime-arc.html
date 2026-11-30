@@ -787,7 +787,14 @@ function sanitizeSave(s){
     lastPlayed: clampN(s.lastPlayed,0,9e15,0),
     edited: s.edited === true,
     letter: sanitizeLetter(s.letter),
+    epChain: sanitizeEpChain(s.epChain),
   };
+}
+/* P-005: the stored chain of the current episode. Only a real chain title (or "" for an episode without one) on a whole ep. */
+function sanitizeEpChain(c){
+  if(!c || typeof c!=="object" || !Number.isInteger(c.ep) || c.ep < 1 || c.ep > 999 || typeof c.t!=="string") return null;
+  if(c.t === "") return {ep:c.ep, t:""};
+  try{ return Engine.isChainTitle(c.t) ? {ep:c.ep, t:c.t} : null; }catch(e){ return null; }
 }
 
 /* ---------- Claude ---------- */
@@ -2282,12 +2289,47 @@ const Engine = (() => {
   }
 
   /* An "event card": a premise the live writer can build on, so Claude's scenes vary as much as the built-in ones. */
-  /* Roughly two of every three episodes after the first are a five-part story chain. */
+  /* Roughly two of every three episodes after the first are a five-part story chain (the same gate as before P-005, so a
+     series keeps its chain/non-chain pattern). P-005: the pool is every general chain plus the series' world chains (the
+     writer's WORLD_CHAINS may be missing, so check before use). A fixed shuffle of the pool, seeded by the series, is walked
+     one step per chain episode, so no chain repeats until the whole pool has been told; the world chain sits in one of the
+     first three chain slots, so it lands early in season 1. Deterministic from the series and ep, so prefetch, the Claude
+     event card and the built-in scene always agree. */
+  const LEGACY_CHAINS = 18;   // CHAINS had 18 entries before P-005; old mid-episode saves keep their chain by the old rule
+  const worldChains = () => typeof WORLD_CHAINS !== "undefined" && Array.isArray(WORLD_CHAINS)
+    ? WORLD_CHAINS.filter(c => c && typeof c.t === "string" && Array.isArray(c.parts) && c.parts.length) : [];
+  const chainByTitle = t => (typeof t === "string" && t && (CHAINS.find(c => c.t === t) || worldChains().find(c => c.t === t))) || null;
+  const isChainEp = (seed, ep) => ep >= 2 && rng(seed * 97 + ep * 131)() <= .68;
+  const inWorld = (c, w) => Array.isArray(c.w) ? c.w.includes(w) : c.w === w;
+  function chainOrder(s){
+    const seed = seriesSeed(s), r = rng((seed ^ 0x5ca1ab1e) >>> 0);
+    const gen = CHAINS.slice();
+    for(let i = gen.length - 1; i > 0; i--){ const j = Math.floor(r() * (i + 1)); [gen[i], gen[j]] = [gen[j], gen[i]]; }
+    const own = worldChains().filter(c => inWorld(c, s.world));
+    const at = Math.min(seed % 3, gen.length);
+    gen.splice(at, 0, ...own);
+    return gen;
+  }
+  function chainRule(s){
+    const seed = seriesSeed(s);
+    if(!isChainEp(seed, s.ep)) return null;
+    // An episode already under way in a save from before P-005 (no stored pick): keep the storyline it started with.
+    if(s.sceneInEp > 0) return CHAINS[(seed + s.ep * 5) % Math.min(LEGACY_CHAINS, CHAINS.length)];
+    let n = 0;
+    for(let e = 2; e < s.ep; e++) if(isChainEp(seed, e)) n++;
+    const order = chainOrder(s);
+    return order[n % order.length];
+  }
+  /* The episode's chain: the one stored when its first scene committed (s.epChain, from the logic), else the rule. */
   function chainFor(s){
     if(s.ep < 2) return null;
-    const er = rng(seriesSeed(s) * 97 + s.ep * 131);
-    if(er() > .68) return null;
-    return CHAINS[(seriesSeed(s) + s.ep * 5) % CHAINS.length];
+    const st = s.epChain && typeof s.epChain === "object" && s.epChain.ep === s.ep ? s.epChain : null;
+    if(st){
+      if(st.t === "") return null;
+      const c = chainByTitle(st.t);
+      if(c) return c;
+    }
+    return chainRule(s);
   }
   function chainCtx(s){ return ctxFor(s, rng(seriesSeed(s) * 13 + s.ep * 101)); }
   function asI(action){
@@ -2428,7 +2470,7 @@ const Engine = (() => {
     const perWorld = Object.values(W).map(w => w.locs.length * w.objs.length * 3 * 2);
     return (EVENTS.length + FINALES.length + OPENERS.length * EVENTS.length) * TWISTS.length * perWorld.reduce((a,b)=>a+b, 0);
   };
-  return {scene, eventCard, combos, roles, letter, hasBondScene, bondTheme, seasonEndingText, hasSeasonEnding: id => !!seasonEndingTpl(id), hasSeasonOpeners: () => seasonOpeners().length > 0, counts:{events:EVENTS.length, finales:FINALES.length, twists:TWISTS.length, openers:OPENERS.length, chains:CHAINS.length, worlds:Object.keys(W).length}};
+  return {scene, eventCard, combos, roles, letter, chainTitle: s => { const c = chainFor(s); return c ? c.t : ""; }, isChainTitle: t => !!chainByTitle(t), hasBondScene, bondTheme, seasonEndingText, hasSeasonEnding: id => !!seasonEndingTpl(id), hasSeasonOpeners: () => seasonOpeners().length > 0, counts:{events:EVENTS.length, finales:FINALES.length, twists:TWISTS.length, openers:OPENERS.length, chains:CHAINS.length, worldChains:worldChains().length, worlds:Object.keys(W).length}};
 })();
 
 /* ---------- scene generation ---------- */
@@ -2544,6 +2586,9 @@ function commitScene(sc, proj, action, tag, opts){
   sc.seasonEnd = !!se; sc.endingId = se ? se.id : ""; sc.endingReasons = se ? strList(se.reasons,3,60) : [];
   if(!bd && proj.seasonOpen && state.sceneInEp===0 && !sc.episodeTitle) sc.episodeTitle = `Season ${proj.seasonOpen}`;
   if(sc.episodeTitle && state.sceneInEp===0) state.memory.push(`— Episode ${state.ep}: ${sc.episodeTitle} —`);
+  // P-005: remember this episode's story chain once its first real scene has arrived (L05), so adding chains later never
+  // swaps the storyline of an episode under way. An old save mid-episode stores the chain the legacy rule gives it.
+  if(!bd && !(state.epChain && state.epChain.ep === state.ep)) state.epChain = {ep: state.ep, t: Engine.chainTitle(proj)};
   dedupeChoices(sc);
   if(tag) state.picks[tag]++; else if(!opts.system) state.picks.custom++;
   const bonds = applyScene(sc);
@@ -3532,7 +3577,7 @@ $("startBtn").onclick = () => {
     bible:{summary:"", facts:[], threads:[]}, recent:[], picks:{power:0,bond:0,resolve:0,custom:0},
     ep:1, sceneInEp:0, beatIdx:0, scene:null, sceneNo:0, sinceBond:99, scenesWritten:0,
     engine: prev.engine || (sampleFn ? "fast" : "builtin"), textSpeed: prev.textSpeed || "normal", prefetch: prev.prefetch!==false,
-    lastPlayed:0, edited:false, letter:sanitizeLetter(null),
+    lastPlayed:0, edited:false, letter:sanitizeLetter(null), epChain:null,
   };
   if(!meta.worlds.includes(sel.world)){ meta.worlds.push(sel.world); saveMeta(); }
   $("setup").hidden = true;

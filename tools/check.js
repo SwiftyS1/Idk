@@ -28,12 +28,38 @@ const ENDING_ORDER = ["soulbound","rival_pact","mentor_legacy","lone_blaze","qui
 try {
   const ej = js.slice(js.indexOf("/* ---------- built-in story engine"), js.indexOf("/* ---------- scene generation"));
   const clean = (x, n) => String(x ?? "").slice(0, n), PALETTE = ["#ffffff"], SCENES_PER_EP = 5;
-  const D = eval("(()=>{" + ej.replace("const Engine = (() => {", "").split("  function rng(seed)")[0] + ";return {W,EVENTS,FINALES,OPENERS,TWISTS,CHAINS,BS:typeof BOND_SCENES!=='undefined'?BOND_SCENES:null,BT:typeof BOND_THEMES!=='undefined'?BOND_THEMES:null,SE:typeof SEASON_ENDINGS!=='undefined'?SEASON_ENDINGS:null,SO:typeof SEASON_OPENERS!=='undefined'?SEASON_OPENERS:null,LT:typeof LETTERS!=='undefined'?LETTERS:undefined,LR:typeof LETTER_REPLIES!=='undefined'?LETTER_REPLIES:undefined,LK:typeof LETTER_KEEPSAKES!=='undefined'?LETTER_KEEPSAKES:undefined};})()");
+  const D = eval("(()=>{" + ej.replace("const Engine = (() => {", "").split("  function rng(seed)")[0] + ";return {W,EVENTS,FINALES,OPENERS,TWISTS,CHAINS,BS:typeof BOND_SCENES!=='undefined'?BOND_SCENES:null,BT:typeof BOND_THEMES!=='undefined'?BOND_THEMES:null,SE:typeof SEASON_ENDINGS!=='undefined'?SEASON_ENDINGS:null,SO:typeof SEASON_OPENERS!=='undefined'?SEASON_OPENERS:null,LT:typeof LETTERS!=='undefined'?LETTERS:undefined,LR:typeof LETTER_REPLIES!=='undefined'?LETTER_REPLIES:undefined,LK:typeof LETTER_KEEPSAKES!=='undefined'?LETTER_KEEPSAKES:undefined,WC:typeof WORLD_CHAINS!=='undefined'?WORLD_CHAINS:undefined};})()");
   const bad = [];
   const beatOk = l => /^[NHTARMXQ]\|/.test(l);
   D.EVENTS.forEach(e => { if(e.c.map(c=>c[1]).sort().join() !== "bond,power,resolve") bad.push("event tags: " + e.t); if(!e.b.every(beatOk)) bad.push("event beat: " + e.t); if(!e.m) bad.push("event memory: " + e.t); });
   D.FINALES.forEach((f,i) => { if(!f.b.every(beatOk)) bad.push("finale " + i); });
-  (D.CHAINS||[]).forEach(c => { if(c.parts.length !== 5) bad.push("chain length: " + c.t); c.parts.forEach((p,i) => { if(i<4 && p.c.map(x=>x[1]).sort().join() !== "bond,power,resolve") bad.push(`chain ${c.t} part ${i+1} tags`); if(!p.b.every(beatOk)) bad.push(`chain ${c.t} part ${i+1} beat`); }); });
+  const chainOk = (c, where) => {
+    if(!c || typeof c.t !== "string" || !c.t.trim()) { bad.push(where + " chain without a title"); return; }
+    if(!Array.isArray(c.parts) || c.parts.length !== 5){ bad.push("chain length: " + c.t); return; }
+    c.parts.forEach((p,i) => {
+      if(!p || !Array.isArray(p.b) || !p.b.length || !p.b.every(beatOk)) bad.push(`chain ${c.t} part ${i+1} beat`);
+      if(i<4 && (!p || !Array.isArray(p.c) || p.c.map(x=>x[1]).sort().join() !== "bond,power,resolve")) bad.push(`chain ${c.t} part ${i+1} tags`);
+      if(!p || typeof p.m !== "string" || !p.m.trim()) bad.push(`chain ${c.t} part ${i+1} memory`);
+    });
+  };
+  (D.CHAINS||[]).forEach(c => chainOk(c, "general"));
+  // P-005: world chains (optional until the writers' data merges, but never malformed once present).
+  let wcNote = "no WORLD_CHAINS yet";
+  if(D.WC !== undefined){
+    if(!Array.isArray(D.WC)) bad.push("WORLD_CHAINS is not an array");
+    else {
+      const per = {};
+      D.WC.forEach((c, i) => {
+        chainOk(c, "world #" + (i+1));
+        const ws = c && (Array.isArray(c.w) ? c.w : [c.w]);
+        if(!ws || !ws.length || !ws.every(w => typeof w === "string" && D.W[w])) bad.push(`world chain ${c && c.t}: w must be a world key`);
+        else ws.forEach(w => { per[w] = (per[w] || 0) + 1; if(per[w] > 1) bad.push(`world ${w} has ${per[w]} world chains`); });
+      });
+      wcNote = `${D.WC.length} world chains for ${Object.keys(per).length}/${Object.keys(D.W).length} worlds`;
+    }
+  }
+  const titles = [...(D.CHAINS||[]), ...(Array.isArray(D.WC) ? D.WC : [])].map(c => c && c.t);
+  titles.forEach((t, i) => { if(titles.indexOf(t) !== i) bad.push("duplicate chain title: " + t); });
   for(const [k,w] of Object.entries(D.W)) for(const f of ["locs","objs","factions","threats","allies","rivals","mentors","extras"]) if(!w[f] || !w[f].length) bad.push(`world ${k} missing ${f}`);
   const worldIds = [...js.matchAll(/\{id:"([a-z]+)", name:"[^"]+", blurb:"[^"]*", desc:/g)].map(m=>m[1]);
   worldIds.forEach(id => { if(!D.W[id]) bad.push("world in picker but not in engine: " + id); });
@@ -76,7 +102,7 @@ try {
     seasonNote = `${se.length} season endings, ${so.length} season openers`;
   }
   if(D.LT !== undefined || D.LR !== undefined || D.LK !== undefined) LETTER_DATA = {LT:D.LT, LR:D.LR, LK:D.LK};
-  ok("L09 story content well-formed", !bad.length, bad.slice(0,8).join("; ") || `${D.EVENTS.length} events, ${(D.CHAINS||[]).length} chains, ${Object.keys(D.W).length} worlds, ${bondNote}, ${seasonNote}`);
+  ok("L09 story content well-formed", !bad.length, bad.slice(0,8).join("; ") || `${D.EVENTS.length} events, ${(D.CHAINS||[]).length} chains, ${wcNote}, ${Object.keys(D.W).length} worlds, ${bondNote}, ${seasonNote}`);
 } catch(e){ ok("L09 story content well-formed", false, e.message); }
 
 /* L10: run the real engine in node. Bond growth is deterministic, and every bond-moment scene builds cleanly in every world. */
@@ -395,6 +421,70 @@ try {
   });
   ok("R18a daily letter engine (<= 5 lines of <= 160, deterministic)", !bad.length, bad.slice(0,5).join("; ") || notes.join("; ") + "; $ and {EPT} literal; malformed data rejected");
 } catch(e){ ok("R18a daily letter engine (<= 5 lines of <= 160, deterministic)", false, e.message); }
+
+/* R19a (P-005): story chain selection. The pool is every general chain plus the series' world chain, walked through a seeded
+   shuffle: no chain repeats within a season, the world chain shows up early, every chain is reachable, and every part of
+   every chain builds within 10 beats with no unfilled slot. Before the writers' WORLD_CHAINS merges, a node-only stub stands in. */
+try {
+  if(!ENG) throw new Error("the engine did not load (see L10)");
+  const src = js.slice(js.indexOf("const Engine = (() => {"), js.indexOf("/* ---------- scene generation"));
+  const real = /\bconst WORLD_CHAINS\s*=/.test(src);
+  const cleanF = (x, n) => String(x ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+  const mkEng = code => new Function("hash", "clean", "PALETTE", "SCENES_PER_EP", "BOND_ROLES", code + "\nreturn Engine;")(hash, cleanF, ["#ffffff"], 5, ["A","R","M"]);
+  const stub = "  const WORLD_CHAINS = Object.keys(W).map(w => ({t:'Stub chain ' + w, w, parts: CHAINS[0].parts}));\n";
+  const code = real ? src : src.replace("  function rng(seed)", stub + "  function rng(seed)");
+  const E = mkEng(code);
+  // The data itself, read from inside the engine (the IIFE returns early here).
+  const data = mkEng(code.replace("  function rng(seed)", "  return {CHAINS, WC: WORLD_CHAINS};\n  function rng(seed)"));
+  const worlds = [...js.matchAll(/\{id:"([a-z]+)", name:"[^"]+", blurb:"[^"]*", desc:/g)].map(m=>m[1]), bad = [];
+  const general = data.CHAINS.map(c => c.t), seen = new Set(), wcOf = w => data.WC.filter(c => Array.isArray(c.w) ? c.w.includes(w) : c.w === w).map(c => c.t);
+  let early = 0, withWc = 0, picks = 0, legacyOk = 0;
+  for(const world of worlds) for(let sd = 0; sd < 30; sd++){
+    const who = {series:"Chain Check " + sd, hero:{name:["Tess","Kai","Ren"][sd % 3]}, world};
+    const seedN = hash(who.series + "|" + who.hero.name + "|" + world), own = wcOf(world);
+    const bySeason = {};
+    let found = 0;
+    for(let ep = 1; ep <= 24; ep++){
+      const t = E.chainTitle(Object.assign({}, who, {ep, sceneInEp:0}));
+      if(t !== E.chainTitle(Object.assign({}, who, {ep, sceneInEp:0}))) bad.push(`${world} ${sd} ep ${ep}: not deterministic`);
+      // The chain/non-chain pattern is the pre-P-005 one, and an old mid-episode save gets the legacy pick.
+      const old = E.chainTitle(Object.assign({}, who, {ep, sceneInEp:2}));
+      if(!!old !== !!t) bad.push(`${world} ${sd} ep ${ep}: chain gate changed`);
+      if(old && old !== general[(seedN + ep * 5) % 18]) bad.push(`${world} ${sd} ep ${ep}: legacy pick ${old}`); else if(old) legacyOk++;
+      // A stored pick wins over the rule, and "" means no chain.
+      if(E.chainTitle(Object.assign({}, who, {ep, sceneInEp:3, epChain:{ep, t:general[3]}})) !== (ep < 2 ? "" : general[3])) bad.push(`${world} ep ${ep}: stored pick ignored`);
+      if(E.chainTitle(Object.assign({}, who, {ep, sceneInEp:3, epChain:{ep, t:""}})) !== "") bad.push(`${world} ep ${ep}: stored "no chain" ignored`);
+      if(!t) continue;
+      picks++; seen.add(t);
+      const sn = Math.ceil(ep / 6);
+      (bySeason[sn] = bySeason[sn] || []).push(t);
+      if(own.includes(t) && ep <= 12) found = 1;
+    }
+    for(const [sn, ts] of Object.entries(bySeason)) if(new Set(ts).size !== ts.length) bad.push(`${world} seed ${sd} season ${sn} repeats: ${ts.join(", ")}`);
+    if(own.length){ withWc++; early += found; }
+  }
+  if(withWc && early < 0.9 * withWc) bad.push(`world chain within 12 eps for only ${early}/${withWc} series`);
+  const missing = [...general, ...data.WC.map(c => c.t)].filter(t => !seen.has(t));
+  if(missing.length) bad.push("never picked: " + missing.join(", "));
+  // Every part of every chain builds in every world it can appear in (general: all; world: its own), fresh and known cast,
+  // with and without an action, and as a season opener's first scene.
+  let built = 0;
+  for(const world of worlds) for(const t of [...general, ...wcOf(world)]) for(let k = 0; k < 5; k++) for(const v of [0, 1, 2]){
+    const ep = v === 2 ? 7 : 3 + v;
+    const s = {series:"Chain Build " + v, hero:{name:"Tess", power:"wind magic"}, world, ep, sceneInEp:k, sceneNo: ep * 5 + k, epChain:{ep, t},
+      stats:{power:5,bond:5,resolve:5}, cast: v ? [{name:"Someone"}] : [], scene:{location:"X", beats:[]}, seasonOpen: v === 2 && k === 0 ? 2 : 0};
+    const sc = E.scene(s, v === 1 ? "" : "I act", v === 1 ? undefined : ["power","bond","resolve"][k % 3]); built++;
+    const txt = JSON.stringify([sc.beats, sc.choices, sc.memory, sc.episodeTitle, sc.keyChoice]);
+    if(sc.beats.length > 10) bad.push(`${world} "${t}" part ${k+1}: ${sc.beats.length} beats`);
+    if(/\{[A-Z]+\}/.test(txt)) bad.push(`${world} "${t}" part ${k+1}: unfilled slot`);
+    if(k === 0 && sc.episodeTitle !== t) bad.push(`${world} "${t}": episode title "${sc.episodeTitle}"`);
+    if(k < 4 && sc.choices.map(c => c.tag).sort().join() !== "bond,power,resolve") bad.push(`${world} "${t}" part ${k+1}: choice tags`);
+    if(k === 4 && !sc.keyChoice.includes(t)) bad.push(`${world} "${t}": last part keyChoice "${sc.keyChoice}"`);
+    if(bad.length > 20) break;
+  }
+  ok("R19a story chain selection and build", !bad.length, bad.slice(0,6).join("; ") ||
+    `${real ? "" : "STUB WORLD_CHAINS (writers' data not merged yet); "}${picks} picks over ${worlds.length} worlds x 30 series x 24 eps, no repeat within a season; world chain by ep 12 in ${early}/${withWc}; ${seen.size} chains reached; ${legacyOk} legacy picks match; ${built} chain scenes built within 10 beats`);
+} catch(e){ ok("R19a story chain selection and build", false, e.message); }
 
 /* ---------- runtime checks ---------- */
 const MOCK = (delay) => `window.__calls=0;window.__prompts=[];window.claude={use:async n=>n==='sample'?Object.assign(async()=>({text:''}),{json:async(p,o)=>{window.__calls++;window.__prompts.push(p);await new Promise((r,j)=>{const t=setTimeout(r,${delay});o&&o.signal&&o.signal.addEventListener('abort',()=>{clearTimeout(t);j({code:'cancelled'})})});const fin=p.includes('FINAL scene');return {episodeTitle:p.includes('FIRST scene')?'Ep':'',location:'Rooftop',time:'dusk',mood:fin?'battle':'calm',beats:[{speaker:'Narrator',text:'Beat one.'},{speaker:'Rin',text:'Beat two!'}],choices:[{text:'A',tag:'power'},{text:'B',tag:'bond'},{text:'C',tag:'resolve'}],special:{text:'Big',tag:'power',min:3},newCharacters:[{name:'Rin',role:'Rival',color:'#ff0000'}],bondChanges:{Rin:2,rin:2,RIN:2},memory:'m',episodeEnd:fin,nextEpisodeTitle:fin?'Next':'',keyChoice:fin?'k':''}}}):null};`;
@@ -1066,6 +1156,60 @@ async function runtime(){
         }
         ok("R18g letter while a scene loads and at an end card: never a dead button", !bad.length && !p.errs.length && !q.errs.length, (bad.slice(0,5).join("; ") + ((p.errs.length || q.errs.length) ? " errors " + [...p.errs, ...q.errs].join(" | ") : "")) || `loading: opened, 1 reply line, scene ${st0.sceneNo} -> ${st.sceneNo}; ${note}`);
         await q.close(); }
+    }
+    // R19b (P-005): an OLD save mid-episode (sceneInEp 2, no epChain) keeps its legacy chain for the rest of the episode;
+    // the next episode uses the new rule, and the pick is stored in the save. A forged stored pick is dropped (L06).
+    if(!ENG) ok("R19b old mid-episode save keeps its chain", false, "the engine did not load (see L10)");
+    else { const who = {series:"Legacy Chain", hero:{name:"Tess", power:"wind"}, world:"academy"};
+      const T = (ep, k, extra) => ENG.chainTitle(Object.assign({}, who, {ep, sceneInEp:k}, extra || {}));
+      let E = 0;
+      for(let e = 2; e < 60 && !E; e++) if(e % 6 && (e + 1) % 6 !== 1 && T(e, 2) && T(e + 1, 0) && T(e, 2) !== T(e, 0)) E = e;
+      if(!E) ok("R19b old mid-episode save keeps its chain", false, "no suitable episode found for the test series");
+      else { const legacy = T(E, 2), next = T(E + 1, 0), bad = [];
+        const p = await page(seed(story(who.series, {ep:E, sceneInEp:2, sceneNo:E * 5 + 2, sinceBond:0})));
+        await p.click("#continueBtn"); await ready(p);
+        let st = await readKey(p, SK);
+        if(st.epChain) bad.push("seeded save already has epChain " + JSON.stringify(st.epChain));
+        let first = true;
+        for(let i = 0; i < 8 && !(st.scene && st.scene.episodeEnd); i++){
+          await advanceTo(p, ".choice:not(.locked)");
+          const ch = p.locator(".choice:not(.locked)").first(), n0 = st.sceneNo;
+          const text = st.scene.choices[0].text, tag = st.scene.choices[0].tag;   // the first unlocked button is choices[0]
+          await ch.click();
+          for(let j = 0; j < 50; j++){ st = await readKey(p, SK); if(st.sceneNo > n0) break; await p.waitForTimeout(100); }
+          if(first){
+            first = false;
+            // The part just written is part 3 of the legacy chain: its memory line is the one the engine builds for that chain.
+            const base = Object.assign({}, who, {ep:E, sceneInEp:2, sceneNo:n0, stats:{power:5,bond:5,resolve:5}, cast:[], scene:{location:"Yard", beats:[]}});
+            const want = ENG.scene(base, text, tag || "power").memory;
+            const other = ENG.scene(Object.assign({}, base, {epChain:{ep:E, t:T(E, 0)}}), text, tag || "power").memory;
+            const got = st.memory.filter(m => m.startsWith(`E${E}: `)).pop() || "";
+            if(!got.startsWith(`E${E}: ` + want.slice(0, 40))) bad.push(`part 3 memory "${got}", legacy chain gives "${want}" (choice "${text}")`);
+            if(want === other) bad.push("test can't tell the chains apart");
+            if(!st.epChain || st.epChain.ep !== E || st.epChain.t !== legacy) bad.push("stored epChain " + JSON.stringify(st.epChain) + ", want " + legacy);
+          }
+        }
+        if(!st.scene || !st.scene.episodeEnd || !String(st.scene.keyChoice).includes(legacy)) bad.push(`episode end keyChoice "${st.scene && st.scene.keyChoice}", want ${legacy}`);
+        if(!(await advanceTo(p, ".endcard", 60))) bad.push("no end card");
+        await p.locator(".endcard button").first().click().catch(()=>{}); await p.waitForTimeout(150);
+        await advanceTo(p, ".choice:not(.locked)");
+        const n1 = st.sceneNo;
+        await p.locator(".choice:not(.locked)").first().click();
+        for(let j = 0; j < 50; j++){ st = await readKey(p, SK); if(st.sceneNo > n1) break; await p.waitForTimeout(100); }
+        await ready(p);
+        st = await readKey(p, SK);
+        if(st.ep !== E + 1 || st.scene.episodeTitle !== next || !st.epChain || st.epChain.ep !== E + 1 || st.epChain.t !== next) bad.push(`next ep ${st.ep} "${st.scene.episodeTitle}" epChain ${JSON.stringify(st.epChain)}, want "${next}"`);
+        const q = await page(seed(story("Forged Chain", {ep:E, sceneInEp:2, sceneNo:E * 5 + 2, sinceBond:0, epChain:{ep:E, t:"<img src=x onerror=window.__pwned=1>"}})));
+        await q.click("#continueBtn"); await ready(q);
+        // After one scene the save holds the pick the rule gives (the legacy one, mid-episode), never the forged title.
+        await advanceTo(q, ".choice:not(.locked)");
+        await q.locator(".choice:not(.locked)").first().click();
+        let qs = null;
+        for(let j = 0; j < 50; j++){ qs = await readKey(q, SK); if(qs.sceneNo > E * 5 + 2) break; await q.waitForTimeout(100); }
+        const fWant = ENG.chainTitle({series:"Forged Chain", hero:{name:"Tess"}, world:"academy", ep:E, sceneInEp:2});
+        if(!qs || !qs.epChain || qs.epChain.ep !== E || qs.epChain.t !== fWant || await q.evaluate(() => window.__pwned)) bad.push(`forged epChain: saved ${JSON.stringify(qs && qs.epChain)}, want "${fWant}"`);
+        ok("R19b old mid-episode save keeps its chain", !bad.length && !p.errs.length && !q.errs.length, bad.slice(0,5).join("; ") + ((p.errs.length || q.errs.length) ? " errors " + [...p.errs, ...q.errs].join(" | ") : "") || `ep ${E}: legacy "${legacy}" kept to the end (new rule would give "${T(E, 0)}"); ep ${E+1}: "${next}" stored`);
+        await p.close(); await q.close(); }
     }
   } catch(e){ ok("R99 runtime harness", false, e.message); }
   await b.close(); srv.close();
