@@ -23,12 +23,12 @@ ok("L08 no narration/tts code (removed by request)", !/use\("tts"\)|speechSynthe
 
 /* Engine data validation */
 const hash = x => { let h = 0; for(const c of String(x)) h = (h*31 + c.charCodeAt(0))|0; return Math.abs(h); };
-let HAS_BOND_DATA = false, HAS_SEASON_DATA = false;
+let HAS_BOND_DATA = false, HAS_SEASON_DATA = false, LETTER_DATA = null;
 const ENDING_ORDER = ["soulbound","rival_pact","mentor_legacy","lone_blaze","quiet_calm","dawn"];
 try {
   const ej = js.slice(js.indexOf("/* ---------- built-in story engine"), js.indexOf("/* ---------- scene generation"));
   const clean = (x, n) => String(x ?? "").slice(0, n), PALETTE = ["#ffffff"], SCENES_PER_EP = 5;
-  const D = eval("(()=>{" + ej.replace("const Engine = (() => {", "").split("  function rng(seed)")[0] + ";return {W,EVENTS,FINALES,OPENERS,TWISTS,CHAINS,BS:typeof BOND_SCENES!=='undefined'?BOND_SCENES:null,BT:typeof BOND_THEMES!=='undefined'?BOND_THEMES:null,SE:typeof SEASON_ENDINGS!=='undefined'?SEASON_ENDINGS:null,SO:typeof SEASON_OPENERS!=='undefined'?SEASON_OPENERS:null};})()");
+  const D = eval("(()=>{" + ej.replace("const Engine = (() => {", "").split("  function rng(seed)")[0] + ";return {W,EVENTS,FINALES,OPENERS,TWISTS,CHAINS,BS:typeof BOND_SCENES!=='undefined'?BOND_SCENES:null,BT:typeof BOND_THEMES!=='undefined'?BOND_THEMES:null,SE:typeof SEASON_ENDINGS!=='undefined'?SEASON_ENDINGS:null,SO:typeof SEASON_OPENERS!=='undefined'?SEASON_OPENERS:null,LT:typeof LETTERS!=='undefined'?LETTERS:undefined,LR:typeof LETTER_REPLIES!=='undefined'?LETTER_REPLIES:undefined,LK:typeof LETTER_KEEPSAKES!=='undefined'?LETTER_KEEPSAKES:undefined};})()");
   const bad = [];
   const beatOk = l => /^[NHTARMXQ]\|/.test(l);
   D.EVENTS.forEach(e => { if(e.c.map(c=>c[1]).sort().join() !== "bond,power,resolve") bad.push("event tags: " + e.t); if(!e.b.every(beatOk)) bad.push("event beat: " + e.t); if(!e.m) bad.push("event memory: " + e.t); });
@@ -75,6 +75,7 @@ try {
     so.forEach((o, i) => { if(!o || !Array.isArray(o.b) || !o.b.length || !o.b.every(beatOk)) bad.push(`season opener ${i+1} beats`); if(!o || typeof o.mood !== "string") bad.push(`season opener ${i+1} mood`); });
     seasonNote = `${se.length} season endings, ${so.length} season openers`;
   }
+  if(D.LT !== undefined || D.LR !== undefined || D.LK !== undefined) LETTER_DATA = {LT:D.LT, LR:D.LR, LK:D.LK};
   ok("L09 story content well-formed", !bad.length, bad.slice(0,8).join("; ") || `${D.EVENTS.length} events, ${(D.CHAINS||[]).length} chains, ${Object.keys(D.W).length} worlds, ${bondNote}, ${seasonNote}`);
 } catch(e){ ok("L09 story content well-formed", false, e.message); }
 
@@ -282,6 +283,75 @@ else try {
   if(twin.newCharacters.some(c => c.name === A)) bad.push("the hero's own name was introduced as a new face");
   ok("R15d finale intro lines only for new faces", !bad.length, bad.slice(0,5).join("; ") || `${n} finales across ${worlds.length} worlds: no known face re-introduced`);
 } catch(e){ ok("R15d finale intro lines only for new faces", false, e.message); }
+
+/* R18a (P-004): daily letters. Engine.letter with the writer's LETTERS / LETTER_REPLIES / LETTER_KEEPSAKES: <= 5 lines of
+   <= 160 characters, no unfilled slot, the same letter for the same day, 3 different replies, one keepsake per tier 1-3.
+   Malformed data FAILS. Without the writer's data, the engine must return null (no letter), and a test stub (set as a
+   global, which the engine's typeof guards fall back to) proves the function itself. */
+const LETTER_STUB = (() => {
+  const L = {}, R = {}, K = {};
+  for(const k of ["A","R","M"]){
+    L[k] = {open:[`Dear {H},`, `Hi {H}!`], body:[0,1,2,3].map(t => [`Tier ${t} note from {${k}} near {L}.`, `Tier ${t}, I found {O} today.`]), ref:[`I keep thinking about "{EPT}".`], close:[`Take care.`, `Write soon.`], sign:[`— {${k}}`]};
+    R[k] = [1,2,3,4,5,6].map(i => `Reply ${k}${i}, thanks!`);
+    K[k] = [1,2,3].map(t => `A tier ${t} keepsake from {${k}}`);
+  }
+  return {LT:L, LR:R, LK:K};
+})();
+const letterSweep = (data, label) => {
+  const bad = [], worlds = ["academy","neon","ninja"].filter(w => js.includes(`{id:"${w}"`));
+  const shape = [];
+  for(const k of ["A","R","M"]){
+    const L = data.LT && data.LT[k], strs = (a, n) => Array.isArray(a) && a.length >= (n || 1) && a.every(x => typeof x === "string" && x.trim());
+    if(!L || typeof L !== "object"){ shape.push(`LETTERS.${k} missing`); continue; }
+    for(const f of ["open","ref","close","sign"]) if(!strs(L[f])) shape.push(`LETTERS.${k}.${f} must be a list of strings`);
+    if(!Array.isArray(L.body) || L.body.length !== 4 || !L.body.every(t => strs(t))) shape.push(`LETTERS.${k}.body needs 4 tiers of strings`);
+    if(!strs(data.LR && data.LR[k], 6)) shape.push(`LETTER_REPLIES.${k} needs 6+ strings`);
+    if(!Array.isArray(data.LK && data.LK[k]) || data.LK[k].length !== 3 || !strs(data.LK[k])) shape.push(`LETTER_KEEPSAKES.${k} needs 3 strings`);
+    if(L && Array.isArray(L.ref) && L.ref.length && !L.ref.every(x => String(x).includes("{EPT}"))) shape.push(`LETTERS.${k}.ref lines should use {EPT}`);
+    const all = JSON.stringify([L, data.LR && data.LR[k], data.LK && data.LK[k]]);
+    if(/[<>]/.test(all)) shape.push(`LETTERS ${k}: no < or > in letter text`);
+    const slots = [...all.matchAll(/\{([A-Z]+)\}/g)].map(m => m[1]).filter(x => !["H","A","R","M","L","O","EPT"].includes(x));
+    if(slots.length) shape.push(`LETTERS ${k}: unknown slot {${slots[0]}}`);
+  }
+  if(shape.length) return shape;
+  let n = 0;
+  for(const world of worlds) for(const role of ["A","R","M"]) for(let tier = 0; tier <= 3; tier++) for(let d = 0; d < 30; d++){
+    const day = `2026-${String(1 + d % 12).padStart(2,"0")}-${String(1 + d).padStart(2,"0")}`;
+    const s = {series:"Letter Check", hero:{name:"Tess", power:"wind magic"}, world, ep:3, sceneInEp:2, sceneNo:12, stats:{power:5,bond:5,resolve:5}, cast:[], scene:{},
+      memory: d % 2 ? ["E1: x", "— Episode 2: The Long Night —", "E2: y"] : ["E1: x"]};
+    const a = ENG.letter(s, role, tier, day), b = ENG.letter(s, role, tier, day); n++;
+    const id = `${label} ${world} ${role}${tier} ${day}`;
+    if(!a){ bad.push(id + ": no letter"); continue; }
+    if(JSON.stringify(a) !== JSON.stringify(b)) bad.push(id + ": not deterministic");
+    if(!Array.isArray(a.lines) || a.lines.length < 3 || a.lines.length > 5 || !a.lines.every(l => typeof l === "string" && l && l.length <= 160)) bad.push(id + ": lines " + JSON.stringify(a.lines).slice(0, 80));
+    if(d % 2 && a.lines.length !== 4) bad.push(id + ": no reference line although an episode title exists");
+    if(!(d % 2) && a.lines.length !== 3) bad.push(id + ": reference line without an episode title");
+    if(typeof a.sign !== "string" || !a.sign || a.sign.length > 40) bad.push(id + ": sign");
+    if(!Array.isArray(a.replies) || a.replies.length !== 3 || new Set(a.replies).size !== 3 || !a.replies.every(r => r.length <= 80)) bad.push(id + ": replies " + JSON.stringify(a.replies));
+    if(tier === 0 ? a.keepsake !== "" : !(typeof a.keepsake === "string" && a.keepsake && a.keepsake.length <= 90)) bad.push(id + ": keepsake " + JSON.stringify(a.keepsake));
+    if(/\{[A-Z]+\}/.test(JSON.stringify(a))) bad.push(id + ": unfilled slot");
+    if(bad.length > 5) break;
+  }
+  // The series' real friend (roleCast) signs instead of the engine's pick.
+  const rc = ENG.letter({series:"Letter Check", hero:{name:"Tess", power:"wind"}, world:"academy", ep:1, sceneNo:5, cast:[], memory:[], roleCast:{A:{name:"Mioka Testa", role:"best friend"}}}, "A", 2, "2026-03-03");
+  if(rc && !JSON.stringify(rc).includes("Mioka Testa")) bad.push(label + ": roleCast name not used");
+  if(!bad.length) bad.n = n;
+  return bad;
+};
+try {
+  if(!ENG) throw new Error("the engine did not load (see L10)");
+  if(typeof ENG.letter !== "function") throw new Error("Engine.letter is missing");
+  const notes = [], bad = [];
+  if(LETTER_DATA){
+    const r = letterSweep(LETTER_DATA, "data"); bad.push(...r); if(!r.length) notes.push(`writer data: ${r.n} letters`);
+  } else {
+    if(ENG.letter({series:"X", hero:{name:"T", power:"p"}, world:"academy", memory:[]}, "A", 1, "2026-01-01") !== null) bad.push("without LETTERS the engine must return null");
+    for(const [k, v] of Object.entries({LETTERS:LETTER_STUB.LT, LETTER_REPLIES:LETTER_STUB.LR, LETTER_KEEPSAKES:LETTER_STUB.LK})) globalThis[k] = v;
+    try { const r = letterSweep(LETTER_STUB, "stub"); bad.push(...r); if(!r.length) notes.push(`no writer data yet; engine proven with a test stub (${r.n} letters)`); }
+    finally { delete globalThis.LETTERS; delete globalThis.LETTER_REPLIES; delete globalThis.LETTER_KEEPSAKES; }
+  }
+  ok("R18a daily letter engine (<= 5 lines of <= 160, deterministic)", !bad.length, bad.slice(0,5).join("; ") || notes.join("; "));
+} catch(e){ ok("R18a daily letter engine (<= 5 lines of <= 160, deterministic)", false, e.message); }
 
 /* ---------- runtime checks ---------- */
 const MOCK = (delay) => `window.__calls=0;window.__prompts=[];window.claude={use:async n=>n==='sample'?Object.assign(async()=>({text:''}),{json:async(p,o)=>{window.__calls++;window.__prompts.push(p);await new Promise((r,j)=>{const t=setTimeout(r,${delay});o&&o.signal&&o.signal.addEventListener('abort',()=>{clearTimeout(t);j({code:'cancelled'})})});const fin=p.includes('FINAL scene');return {episodeTitle:p.includes('FIRST scene')?'Ep':'',location:'Rooftop',time:'dusk',mood:fin?'battle':'calm',beats:[{speaker:'Narrator',text:'Beat one.'},{speaker:'Rin',text:'Beat two!'}],choices:[{text:'A',tag:'power'},{text:'B',tag:'bond'},{text:'C',tag:'resolve'}],special:{text:'Big',tag:'power',min:3},newCharacters:[{name:'Rin',role:'Rival',color:'#ff0000'}],bondChanges:{Rin:2,rin:2,RIN:2},memory:'m',episodeEnd:fin,nextEpisodeTitle:fin?'Next':'',keyChoice:fin?'k':''}}}):null};`;
@@ -708,6 +778,185 @@ async function runtime(){
         }
         ok("R17 season card header clears the HUD (320/360/375)", !bad.length, bad.join("; ") || "3 widths clear");
       }
+    }
+    // R18 (P-004) daily letter. Without the writer's data the test stub is set as a page global: the engine's typeof guards
+    // fall back to it, and real data (a const inside the engine) would shadow it. The day is moved with a Date shift read from
+    // localStorage "__dayShift", so a reload can jump days (L15: a real state, not a sleep).
+    {
+      const stub = LETTER_DATA ? "" : `window.LETTERS=${JSON.stringify(LETTER_STUB.LT)};window.LETTER_REPLIES=${JSON.stringify(LETTER_STUB.LR)};window.LETTER_KEEPSAKES=${JSON.stringify(LETTER_STUB.LK)};`;
+      const shift = `(()=>{const D=Date;let o=0;try{o=(Number(localStorage.getItem("__dayShift"))||0)*864e5;}catch(e){}
+        class F extends D{constructor(...a){ if(a.length) super(...a); else super(D.now()+o); } static now(){ return D.now()+o; }} window.Date=F;})();`;
+      const dataNote = LETTER_DATA ? "writer data" : "test stub data";
+      const who = {series:"Letter Test", hero:{name:"Tess", power:"wind"}, world:"academy"}, names = ENG ? ENG.roles(who) : {A:"Hana", R:"Ren", M:"Mori"};
+      const lsave = extra => Object.assign(story("Letter Test", {sceneNo:7, cast:[{name:names.A, role:"childhood friend", color:"#ff8fb5", bond:3, tier:1}, {name:names.R, role:"rival", color:"#6ee7ff", bond:1, tier:0}]}), extra || {});
+      const snap = st => JSON.stringify({stats:st.stats, cast:st.cast.map(c => [c.name, c.bond, c.tier, c.status]), ep:st.ep, sceneInEp:st.sceneInEp, sinceBond:st.sinceBond, sceneNo:st.sceneNo, beatIdx:st.beatIdx});
+      const resume = async p => {
+        await p.click("#continueBtn");
+        for(let i = 0; i < 60; i++){
+          if(await p.locator(".endcard").count()) await p.locator(".endcard button").first().click().catch(()=>{});
+          else if(await p.locator(".titlecard").count()) await p.click(".titlecard").catch(()=>{});
+          else if((await p.textContent("#line")).length) return true;
+          await p.waitForTimeout(80);
+        }
+        return false;
+      };
+      const hasDot = p => p.evaluate(() => document.getElementById("menuBtn").classList.contains("hasletter"));
+      const openFromMenu = async p => { await p.click("#menuBtn"); await p.waitForTimeout(100); if(!(await p.isVisible("#letterBtn"))) return false; await p.click("#letterBtn"); await p.waitForTimeout(100); return p.isVisible("#letterCard"); };
+      const today = p => p.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; });
+
+      // R18b: play a fresh built-in story to scene 3+, read the letter, reply with a triple tap; nothing but the letter changes.
+      { const p = await page(stub + shift), bad = [];
+        await p.fill("#heroName","Tester"); await p.click("#startBtn"); await ready(p);
+        let st = null, dot = false;
+        for(let i = 0; i < 8; i++){ await pump(p, 1); st = await readKey(p, SK); dot = await hasDot(p); if(st.sceneNo >= 3 && dot) break; }
+        await p.waitForTimeout(1200);   // bond pops and banners finish; the save is what's compared
+        if(!dot) bad.push(`no letter at scene ${st && st.sceneNo}`);
+        if(await p.locator(".endcard,.titlecard").count()) await advanceTo(p, ".choice:not(.locked)", 40);
+        const before = snap(await readKey(p, SK));
+        const opened = await openFromMenu(p);
+        if(!opened) bad.push("letter card did not open");
+        const lines = await p.locator("#letterCard .lbody p").count(), reps = await p.locator("#letterCard .lreply").count(), from = await p.textContent("#letterCard .lfrom");
+        if(lines < 3 || lines > 5) bad.push(`${lines} letter lines`);
+        if(reps !== 3) bad.push(`${reps} reply buttons`);
+        if(await hasDot(p)) bad.push("Menu dot still on after reading");
+        await p.evaluate(() => { const b = [...document.querySelectorAll("#letterCard .lreply")]; b[0].click(); b[0].click(); b[0].click(); b[1] && b[1].click(); });
+        await p.waitForTimeout(100);
+        const sent = await p.isVisible("#letterCard .lsent");
+        const marks = await p.evaluate(() => [...document.querySelectorAll("#letterCard .lreply")].map(b => (b.classList.contains("picked") && b.getAttribute("aria-pressed") === "true" ? "P" : "") + (b.disabled ? "D" : "")).join(","));
+        if(marks !== "P,D,D") bad.push(`reply buttons after a reply: ${marks} (want picked, disabled, disabled)`);
+        await p.click("#letterClose"); await p.waitForTimeout(100);
+        const st2 = await readKey(p, SK), t = await today(p);
+        const memLines = st2.memory.filter(m => m.startsWith("✉")).length;
+        if(snap(st2) !== before) bad.push(`state changed: ${before} -> ${snap(st2)}`);
+        if(memLines !== 1) bad.push(`${memLines} reply memory lines`);
+        if(!sent) bad.push("no 'You wrote back.'");
+        if(!st2.letter || st2.letter.day !== t || !st2.letter.last || !st2.letter.last.reply) bad.push("letter not stored: " + JSON.stringify(st2.letter).slice(0, 120));
+        // Reload: the same day has no new letter, and the Menu offers a re-read with the reply already sent.
+        await p.reload(); await resume(p);
+        const dot2 = await hasDot(p);
+        await p.click("#menuBtn"); await p.waitForTimeout(100);
+        const btn = await p.textContent("#letterBtn");
+        await p.click("#letterBtn"); await p.waitForTimeout(100);
+        const reread = await p.locator("#letterCard .lbody p").count(), sent2 = await p.isVisible("#letterCard .lsent"), reps2 = await p.locator("#letterCard .lreply:visible").count();
+        const st3 = await readKey(p, SK);
+        if(dot2) bad.push("letter available again on the same day");
+        if(!/^✉ Today's letter from /.test(btn)) bad.push(`re-read button "${btn}"`);
+        if(reread !== lines || !sent2 || reps2) bad.push(`re-read: ${reread} lines, sent ${sent2}, ${reps2} reply buttons`);
+        if(st3.memory.filter(m => m.startsWith("✉")).length !== 1) bad.push("re-read added a memory line");
+        ok("R18b letter at scene 3+, no stat change, one reply, once per day", !bad.length && !p.errs.length, (bad.slice(0,5).join("; ") + (p.errs.length ? " errors " + p.errs.join(" | ") : "")) || `${dataNote}: "${from}", ${lines} lines, scene ${st.sceneNo}`);
+        await p.close(); }
+
+      // R18c: a tampered letter field loads cleanly: no injected element, <= 9 keepsakes, plain strings only.
+      { const evil = "<img src=x onerror=window.__pwned=1>";
+        const keeps = Array.from({length:50}, (_, i) => ({role:["A","R","M","X"][i % 4], tier:[1,2,3,0,"2",9][i % 6], text:i % 7 ? evil + i : {toString(){ return evil; }}}));
+        const p = await page(stub + shift + seed(lsave({letter:{day:evil, last:{day:"2026-01-01", from:"<b>" + evil, role:"A", tier:9, lines:[{a:1}, 5, evil, ["x"]], sign:{}, reply:7}, keeps}})));
+        const bad = [];
+        if(!(await resume(p))) bad.push("did not resume");
+        await p.click("#menuBtn"); await p.waitForTimeout(150);
+        const nKeep = await p.locator("#keepList li").count(), imgs = await p.locator("#panel img, #letterCard img").count();
+        const dot = await hasDot(p);
+        await p.click("#letterBtn").catch(()=>{}); await p.waitForTimeout(150);
+        await p.click("#letterClose").catch(()=>{}); await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+        const st = await readKey(p, SK), L = st && st.letter;
+        const pw = await p.evaluate(() => window.__pwned);
+        if(pw || imgs) bad.push(`injected: pwned ${pw}, img ${imgs}`);
+        if(nKeep > 9 || nKeep < 1) bad.push(`${nKeep} keepsakes listed`);
+        if(!dot) bad.push("a garbage day should read as not today (letter available)");
+        if(!L || !/^\d{4}-\d{2}-\d{2}$/.test(L.day) || !Array.isArray(L.keeps) || L.keeps.length > 9 || !L.keeps.every(k => ["A","R","M"].includes(k.role) && [1,2,3].includes(k.tier) && typeof k.text === "string" && k.text.length <= 90)) bad.push("saved letter " + JSON.stringify(L).slice(0, 160));
+        if(L && L.keeps && new Set(L.keeps.map(k => k.role + k.tier)).size !== L.keeps.length) bad.push("duplicate role+tier keepsakes");
+        if(L && L.last && !L.last.lines.every(x => typeof x === "string" && x.length <= 160)) bad.push("non-string letter lines");
+        ok("R18c tampered letter save is harmless", !bad.length && !p.errs.length, (bad.slice(0,5).join("; ") + (p.errs.length ? " errors " + p.errs.join(" | ") : "")) || `${nKeep} keepsakes kept of 50, day reset, no injection`);
+        await p.close(); }
+
+      // R18d: day changes. One letter per day, even after 10 days away; a keepsake once per tier, never per day.
+      { const p = await page(stub + shift + seed(lsave())), bad = [], log = [];
+        const step = async (days, label) => {
+          await p.evaluate(d => localStorage.setItem("__dayShift", String(d)), days);
+          await p.reload(); await resume(p);
+          const dot = await hasDot(p), opened = dot && await openFromMenu(p);
+          if(opened){ await p.keyboard.press("Escape"); await p.waitForTimeout(80); await p.keyboard.press("Escape"); await p.waitForTimeout(80); }
+          const dotAfter = await hasDot(p), st = await readKey(p, SK);
+          log.push(`${label}: ${dot ? "letter" : "none"}, ${st.letter.keeps.length} keeps`);
+          return {dot, opened, dotAfter, st};
+        };
+        const d0 = await step(0, "day 0");
+        if(!d0.dot || !d0.opened || d0.dotAfter) bad.push("day 0: " + JSON.stringify({dot:d0.dot, opened:d0.opened, after:d0.dotAfter}));
+        if(d0.st.letter.keeps.length !== 1 || d0.st.letter.keeps[0].role !== "A" || d0.st.letter.keeps[0].tier !== 1) bad.push("day 0 keepsake " + JSON.stringify(d0.st.letter.keeps));
+        const d0b = await step(0, "day 0 again");
+        if(d0b.dot) bad.push("second letter on day 0");
+        const d1 = await step(1, "day 1");
+        if(!d1.dot || d1.dotAfter) bad.push("day 1 letter");
+        if(d1.st.letter.keeps.length !== 1) bad.push("day 1 added a keepsake for the same tier");
+        const d11 = await step(11, "day 11");
+        if(!d11.dot || d11.dotAfter) bad.push("day 11 (10 days later) letter");
+        const d11b = await step(11, "day 11 again");
+        if(d11b.dot) bad.push("10 days away gave a backlog");
+        // The ally reaches Confidant: the next day's letter brings exactly one new keepsake.
+        await p.evaluate(() => { const s = JSON.parse(localStorage["your-own-arc-v1"]); s.cast[0].bond = 6; localStorage["your-own-arc-v1"] = JSON.stringify(s); localStorage.removeItem("your-own-arc-v1-sum"); });
+        const d12 = await step(12, "day 12");
+        const k = d12.st.letter.keeps;
+        if(k.length !== 2 || !k.some(x => x.role === "A" && x.tier === 2) || d12.st.letter.last.tier !== 2) bad.push("tier 2 keepsake " + JSON.stringify(k));
+        if(d12.st.cast[0].bond !== 6 || d12.st.cast[0].tier !== 1) bad.push("reading changed the bond or tier");
+        const counts = JSON.stringify(d12.st).match(/\b\d+ days?\b/g);
+        if(counts) bad.push("a day count reached the save: " + counts[0]);
+        ok("R18d one letter per day, no backlog, keepsake once per tier", !bad.length && !p.errs.length, (bad.slice(0,5).join("; ") + (p.errs.length ? " errors " + p.errs.join(" | ") : "")) || log.join("; "));
+        await p.close(); }
+
+      // R18f (L25, artist's request): at phone widths with a long series title, the letter's paper starts below the HUD and
+      // Close is on screen. The keepsake toast waits until the card is closed (the card's z-index 14 covers toasts).
+      { const long = "The Extraordinarily Long Chronicle of the Girl Who Rewound", bad = [];
+        for(const w of [320, 360, 375]){
+          const p = await page(stub + shift + seed(lsave({series: long})), w, 640);
+          await resume(p);
+          if(!(await openFromMenu(p))){ bad.push(`${w}px: card did not open`); await p.close(); continue; }
+          await p.waitForFunction(() => document.getElementById("letterCard").getAnimations({subtree:true}).every(a => a.playState !== "running" || (a.effect && a.effect.getTiming().iterations === Infinity)), null, {timeout:5000}).catch(()=>{});
+          const m = await p.evaluate(() => {
+            const card = document.getElementById("letterCard"); card.scrollTop = 0;
+            const hud = document.getElementById("hud"), hb = hud && hud.offsetParent ? Math.round(hud.getBoundingClientRect().bottom) : 0;
+            const paper = card.querySelector(".paper").getBoundingClientRect(), c = document.getElementById("letterClose").getBoundingClientRect();
+            return {paper: Math.round(paper.top), hud: hb, cTop: Math.round(c.top), cBot: Math.round(c.bottom), cL: Math.round(c.left), cR: Math.round(c.right), vh: innerHeight, vw: innerWidth, sw: document.documentElement.scrollWidth};
+          });
+          if(m.paper < m.hud) bad.push(`${w}px: paper top ${m.paper} is under the HUD (bottom ${m.hud})`);
+          if(m.cTop < 0 || m.cBot > m.vh || m.cL < 0 || m.cR > m.vw) bad.push(`${w}px: Close off screen ${JSON.stringify(m)}`);
+          if(m.sw > w) bad.push(`${w}px: sideways scroll ${m.sw}`);
+          const toastOpen = await p.locator(".toast").count();
+          await p.click("#letterClose"); await p.waitForTimeout(100);
+          const toastAfter = await p.locator(".toast").textContent().catch(() => "");
+          if(toastOpen || !/^Keepsake: /.test(toastAfter)) bad.push(`${w}px: keepsake toast open ${toastOpen}, after "${toastAfter}"`);
+          if(p.errs.length) bad.push(`${w}px errors ` + p.errs.join(" | "));
+          await p.close();
+        }
+        ok("R18f letter card clears the HUD, Close on screen (320/360/375)", !bad.length, bad.slice(0,5).join("; ") || "3 widths clear; keepsake toast after close");
+      }
+
+      // R18e: the card is a blocking modal. Escape closes it and returns focus to #letterBtn; Enter/Space and taps behind it
+      // never advance the story; Escape again closes the Menu and focus goes back to #dlg (L10).
+      { const p = await page(stub + shift + seed(lsave())), bad = [];
+        await resume(p);
+        const line0 = await p.textContent("#line"), b0 = (await readKey(p, SK)).beatIdx;
+        if(!(await openFromMenu(p))) bad.push("card did not open");
+        await p.evaluate(() => document.activeElement && document.activeElement.blur());
+        for(const k of ["Enter", " ", "Enter", "1", "ArrowRight"]) await p.keyboard.press(k);
+        const box = await p.locator("#dlg").boundingBox();
+        await p.mouse.click(box.x + box.width/2, box.y + box.height/2); await p.waitForTimeout(150);
+        const stillOpen = await p.isVisible("#letterCard"), replied = !!(await readKey(p, SK)).letter.last.reply;
+        await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+        const closed = !(await p.isVisible("#letterCard")), panelOpen = await p.isVisible("#panel"), f1 = await p.evaluate(() => document.activeElement && document.activeElement.id);
+        // Tab stays inside the card.
+        await p.click("#letterBtn"); await p.waitForTimeout(100);
+        let escaped = false;
+        for(let i = 0; i < 6; i++){ await p.keyboard.press("Tab"); if(!(await p.evaluate(() => !!document.activeElement.closest("#letterCard")))) escaped = true; }
+        await p.keyboard.press("Escape"); await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+        const f2 = await p.evaluate(() => document.activeElement && document.activeElement.id), panel2 = await p.isVisible("#panel");
+        const st = await readKey(p, SK), line1 = await p.textContent("#line");
+        if(!stillOpen) bad.push("keys or a tap behind the card closed it");
+        if(replied) bad.push("Enter/Space sent a reply without focus on a reply button");
+        if(st.beatIdx !== b0 || line1 !== line0) bad.push(`story advanced behind the card: beat ${b0} -> ${st.beatIdx}`);
+        if(!closed || !panelOpen || f1 !== "letterBtn") bad.push(`Escape: closed ${closed}, panel ${panelOpen}, focus ${f1}`);
+        if(escaped) bad.push("Tab left the card");
+        if(panel2 || f2 !== "dlg") bad.push(`second Escape: panel ${panel2}, focus ${f2}`);
+        ok("R18e letter card blocks input; Escape and focus behave", !bad.length && !p.errs.length, (bad.slice(0,5).join("; ") + (p.errs.length ? " errors " + p.errs.join(" | ") : "")) || "Enter/Space/1/tap ignored, Escape -> #letterBtn, Escape -> #dlg");
+        await p.close(); }
     }
   } catch(e){ ok("R99 runtime harness", false, e.message); }
   await b.close(); srv.close();
