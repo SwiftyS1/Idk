@@ -1690,6 +1690,110 @@ const Engine = (() => {
       "N|Right on cue, a stranger from {F} appears at {L}, looking for {H} by name."]},
   ];
 
+  /* ---------- daily letters (P-004): one optional note from the closest cast member ---------- */
+  const LETTERS = {
+    A: {
+      open:[`Hey {H},`, `{H}!`, `Dear {H},`, `Psst, {H},`, `Hi {H},`],
+      body:[
+        [ `I figured I would write instead of just waving across the room. Hope things are going okay.`,
+          `Someone said you were around {L} earlier. Small place, big stories.`,
+          `I have been meaning to say hi properly. So, hi. This is me saying it.`,
+          `Not much to report on my end. I just wanted to send something nice into the world.` ],
+        [ `I saved you a seat, in case you showed up. Silly, but true.`,
+          `You make this whole mess feel lighter, and I wanted you to know that.`,
+          `I keep a list of things that made me laugh this week, and half of them involve you.`,
+          `If things feel rough, remember you have a friend rooting for you loudly.` ],
+        [ `Honestly, I trust you more than almost anyone. I do not say that often, so please keep it safe.`,
+          `Sometimes I think about how we met, and I still cannot believe how lucky that was.`,
+          `Whatever you are carrying right now, you do not have to carry it alone. I mean that.`,
+          `I told {M} you are the reason I have not given up on things. They just smiled.` ],
+        [ `You are the person I would pick to stand beside me, no matter how the story ends.`,
+          `I used to think I had to be brave alone. Then you turned up, and I do not think that anymore.`,
+          `Whatever comes next, I am already glad I got to share this stretch of the road with you.`,
+          `There is a quiet kind of courage in how you keep going, and I see it. Always.` ]
+      ],
+      ref:[ `I am still thinking about "{EPT}". That was something, was it not?`,
+            `Every time someone mentions "{EPT}", I get a grin I cannot hide.`,
+            `After "{EPT}", I needed a minute. You probably did too. Proud of you anyway.`,
+            `"{EPT}" is going straight onto my list of favourite memories.` ],
+      close:[ `Eat something good, okay?`, `No need to write back, but I would love it if you did.`,
+              `Be kind to yourself today.`, `Save me a spot next to you whenever you can.`,
+              `Keep an eye out for {O}. You never know.` ],
+      sign:[ `— {A}`, `Your friend, {A}`, `Always on your side, {A}` ]
+    },
+    R: {
+      open:[`{H}.`, `Hey, {H}.`, `Listen up, {H}.`, `{H}, you there?`, `Look, {H}.`],
+      body:[
+        [ `I am not great at letters. This will be short.`,
+          `Do not get used to this. I just happened to have a spare piece of paper.`,
+          `Someone said you were near {L}. I was not looking for you. Just noting it.`,
+          `Do not read too much into this. I wanted to see if you would actually read it.` ],
+        [ `You are not bad. Do not let it go to your head, but you are not bad.`,
+          `I have been training harder lately. If you are not, you will fall behind. Just saying.`,
+          `I will beat you someday. Until then, I would rather it was you across from me than anyone else.`,
+          `Fine, I admit it. Racing you is the most fun I have had in a while.` ],
+        [ `You are the only person I respect enough to compete with. That is the highest praise I have got.`,
+          `I will be honest: you earned your place here, and I am a little annoyed by how much I like that.`,
+          `When things get rough, I find myself wondering what you would do. It usually helps.`,
+          `If you ever need someone to push you, you know where to find me. I will be hard to miss.` ],
+        [ `We are rivals, and that is the truth. But I would stand in front of anything for you, and I wanted that written down.`,
+          `You make me better. I will deny I said that if you repeat it. It is still true.`,
+          `Whatever happens next, I want you at the finish line with me. Nobody else counts.`,
+          `You never gave up on me, even when I was a mess. I will not forget that.` ]
+      ],
+      ref:[ `And "{EPT}"? Do not think I did not notice what you pulled off.`,
+            `I keep replaying "{EPT}". Fine, you were good. I am saying it once.`,
+            `After "{EPT}", I decided I need to get stronger. Thanks for that, I suppose.`,
+            `"{EPT}" was decent. I would have done it faster, but still.` ],
+      close:[ `Try not to lose before I get my turn.`, `Eat properly. I need you in shape for our next match.`,
+              `Write back if you want. Or do not. I will read it either way.`, `If you spot {O}, tell me first.`,
+              `Keep your guard up.` ],
+      sign:[ `— {R}`, `Your rival, {R}`, `Do not lose, {R}` ]
+    },
+    M: {
+      open:[`{H},`, `Dear {H},`, `Ah, {H},`, `To {H},`, `Greetings, {H},`],
+      body:[
+        [ `I thought a short note might reach you where a lecture would not. Do take your time reading it.`,
+          `The tea has gone cold, as usual, so I am writing to you instead. I hope you are well.`,
+          `I walked past {L} today and thought it might be worth your attention. Nothing urgent.`,
+          `There is no lesson in this letter. Think of it as a greeting from a friendly old face.` ],
+        [ `I have been watching you grow. It is quieter than you would expect, and a good deal more interesting.`,
+          `Most advice is only useful when asked for. So here is none, only a kind word.`,
+          `Rest is part of training. I mention it because you are very bad at remembering.`,
+          `I was young once, and I made all the mistakes. You are doing rather better than I did.` ],
+        [ `I rarely say this aloud, so I am putting it on paper: I am proud to have taught you.`,
+          `You ask better questions than I ever did. That is how I know you will go far.`,
+          `If doubt visits you, offer it a seat and carry on anyway. It tends to leave on its own.`,
+          `I once believed teaching was about giving answers. You have taught me otherwise.` ],
+        [ `You are no longer only my student. You are the one I would trust with what I could not finish.`,
+          `Strength fades and stories end, but what you have learned keeps going. That is a comforting thought.`,
+          `I have taught many people. Few have taught me anything. You are one of them.`,
+          `Whatever road you choose, I will be standing at the start of it, quietly pleased.` ]
+      ],
+      ref:[ `I have been turning over "{EPT}" in my mind. There was wisdom in how you handled it.`,
+            `"{EPT}" taught me something, and I am too old to pretend otherwise.`,
+            `After "{EPT}", a pot of tea and a long silence seemed the right response.`,
+            `I heard about "{EPT}". Well done. Yes, I mean that.` ],
+      close:[ `Drink some water and sleep well.`, `Should you find {O}, do handle it gently.`,
+              `Write back whenever it suits you. I am in no hurry.`, `Take a slow walk. You may be surprised what you notice.`,
+              `Mind your step, and mind your heart.` ],
+      sign:[ `— {M}`, `Yours, {M}`, `With quiet pride, {M}` ]
+    }
+  };
+  const LETTER_REPLIES = {
+    A:[ `Thanks, {A}. That made me smile.`, `You always know what to say.`, `Right back at you, friend.`,
+        `I will save you a seat too.`, `You made me smile, {A}. Thank you.`, `Count me in, whatever comes.`, `Okay, okay, I will eat something good.` ],
+    R:[ `Nice try, {R}. I am still winning.`, `Noted. See you on the field.`, `Ha, you do care.`,
+        `Keep up, {R}. I am not slowing down.`, `Same to you, rival.`, `I will tell you first if I find it.`, `Race you next time.` ],
+    M:[ `Thank you, {M}. I will take it to heart.`, `Your tea is on me next time.`, `I will rest. I promise.`,
+        `That means more than you know.`, `I learned from the best, {M}.`, `A slow walk it is.`, `Thank you for believing in me.` ]
+  };
+  const LETTER_KEEPSAKES = {
+    A:[ `A friendship bracelet {A} tied from loose thread`, `A pressed flower from {L}, tucked in a letter`, `A little drawing {A} made of the two of you` ],
+    R:[ `A scuffed training token {R} pretends not to miss`, `A scribbled score sheet with your name on top`, `A dented medal {R} says is "just spare"` ],
+    M:[ `A tea leaf {M} kept in a tiny paper envelope`, `A worn bookmark from {M}'s own student years`, `A short poem {M} wrote and folded in four` ]
+  };
+
   function rng(seed){ let a = seed >>> 0 || 1; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   const pickR = (r, a) => a[Math.floor(r() * a.length)];
   function seriesSeed(s){ return hash(s.series + "|" + s.hero.name + "|" + s.world); }
