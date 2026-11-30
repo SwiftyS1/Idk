@@ -142,3 +142,15 @@ Format: **ID. Title** · what happened · root cause · rule · how it's checked
 - Root cause: the open function returned early on a guard (`letterBlocked`), but the button's visibility didn't use the same guard.
 - Rule: any button gated by a guard must show a disabled state with a short reason, or do its job, whenever the guard applies. Prefer allowing harmless actions (reading never changes the story) over blocking them.
 - Check: R18g (opens the letter while a mocked Claude scene loads, and at an end card).
+
+**L27. Slots that start a sentence or take a verb**
+- What (P-005 QA): new chains put slots where they read badly once filled. A mentor slot holding "the Lighthouse Keeper" started a sentence ("...at dusk. the Lighthouse Keeper presses..."). A plural faction took a singular verb ("the Cloudwalkers is behind it"). A typed power read oddly mid-sentence ("with I can fly").
+- Root cause: writers checked lines against one or two worlds' slot values. Some names start with "the", some factions are plural, and powers are player-typed.
+- Rule: slots go in noun positions mid-sentence. They never start a sentence or a quote, and never act as a verb's subject. {P} never goes inside a sentence. Build new content in ALL 12 worlds before reading it. The engine also capitalises sentence starts after filling, as a safety net.
+- Check: R19 sweep (no lowercase letter at a sentence start, and no lowercase speaker label, across every chain × world × seeds).
+
+**L28. Two features claiming the same episode**
+- What (P-005 QA): a story chain could land on a season finale episode. The finale replaced the chain's part 5, so the storyline never resolved.
+- Root cause: season finales (P-003) and chain selection were built separately, and nothing checked that both could fall on the same episode.
+- Rule: when a feature takes over an episode or scene slot, list every other feature that can claim that slot and decide which one wins in code. Then add a check that they never collide.
+- Check: R19a (no chain is picked on a finale episode).
