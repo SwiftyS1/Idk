@@ -662,6 +662,40 @@ try {
     `${ECHO_STUB_NOTE}${tot.scenes} scenes over ${worlds.length} worlds x 20 series x 18 eps: ${tot.recs} recorded, ${tot.plays} played; eps later ${Object.entries(hist).map(([d, n]) => `${d}:${n}`).join(" ")}; ${tot.late} plays after 3 eps (no eligible scene sooner); ${det} reruns identical`);
 } catch(e){ ok("R20a lasting choices: record, payoff timing, eligibility", false, e.message); }
 
+/* R20e (P-006, L29): every echo label, filled as echoRecord fills it, fits the cap without being cut. All chains x 3 tags x
+   every world the chain can run in x 6 seeds, plus one fill with each world's longest slot values (the worst case). A label
+   over the cap would be cut with "…", so: full fill <= cap and the shown label never ends with "…". Labels and the filled
+   echo beats must not repeat a word ("the the"). Uses Engine.echoFill / echoWorlds (the real fill, no copy of it). */
+try {
+  if(!ENG) throw new Error("the engine did not load (see L10)");
+  const src = js.slice(js.indexOf("const Engine = (() => {"), js.indexOf("/* ---------- scene generation"));
+  const cleanF = (x, n) => String(x ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+  const E = new Function("hash", "clean", "PALETTE", "SCENES_PER_EP", "BOND_ROLES", withEchoStub(src) + "\nreturn Engine;")(hash, cleanF, ["#ffffff"], 5, ["A","R","M"]);
+  if(typeof E.echoFill !== "function" || typeof E.echoWorlds !== "function") throw new Error("Engine.echoFill / echoWorlds missing");
+  const titles = E.chainTitles(), CAP = E.echoLabelMax, REP = /\b(\w+) \1\b/i;
+  const over = [], cut = [], rep = [], missing = [];
+  let fills = 0, worst = {n:0, t:""};
+  for(const t of titles) for(const tag of ["power","bond","resolve"]){
+    const ws = E.echoWorlds(t);
+    if(!ws.length) missing.push(`${t}: no worlds`);
+    for(const w of ws) for(let sd = 0; sd <= 6; sd++){
+      const f = E.echoFill(t, tag, w, sd, sd === 6);
+      if(!f){ missing.push(`${t}/${tag}`); break; }
+      fills++;
+      if(f.full.length > worst.n) worst = {n:f.full.length, t:`${t}/${tag}/${w}`};
+      const where = `${t}/${tag}/${w}${sd === 6 ? "/longest" : "#" + sd}`;
+      if(f.full.length > CAP) over.push(`${where} ${f.full.length}: "${f.full}"`);
+      if(f.label.endsWith("\u2026") || f.label.length > CAP) cut.push(where);
+      [f.label, ...f.beats].forEach(l => { const m = REP.exec(l); if(m) rep.push(`${where} "${m[0]}" in "${l.slice(0, 70)}"`); });
+    }
+  }
+  const uniq = a => [...new Set(a)];
+  const bad = [...uniq(missing).map(x => "no echo data: " + x), ...over.slice(0, 4), ...uniq(rep).slice(0, 4)];
+  ok("R20e echo labels fit the cap uncut, no repeated words (L29)", !bad.length && !cut.length,
+    bad.length || cut.length ? `${over.length} of ${fills} fills over ${CAP} (${cut.length} cut with "\u2026"), ${uniq(rep).length} repeated words, ${uniq(missing).length} missing; ` + bad.slice(0, 6).join("; ")
+      : `${ECHO_STUB_NOTE}${titles.length} chains x 3 tags x their worlds x (6 seeds + longest slots): ${fills} fills, longest ${worst.n}/${CAP} (${worst.t}), none cut, no repeated words`);
+} catch(e){ ok("R20e echo labels fit the cap uncut, no repeated words (L29)", false, e.message); }
+
 /* ---------- runtime checks ---------- */
 const MOCK = (delay) => `window.__calls=0;window.__prompts=[];window.claude={use:async n=>n==='sample'?Object.assign(async()=>({text:''}),{json:async(p,o)=>{window.__calls++;window.__prompts.push(p);await new Promise((r,j)=>{const t=setTimeout(r,${delay});o&&o.signal&&o.signal.addEventListener('abort',()=>{clearTimeout(t);j({code:'cancelled'})})});const fin=p.includes('FINAL scene');return {episodeTitle:p.includes('FIRST scene')?'Ep':'',location:'Rooftop',time:'dusk',mood:fin?'battle':'calm',beats:[{speaker:'Narrator',text:'Beat one.'},{speaker:'Rin',text:'Beat two!'}],choices:[{text:'A',tag:'power'},{text:'B',tag:'bond'},{text:'C',tag:'resolve'}],special:{text:'Big',tag:'power',min:3},newCharacters:[{name:'Rin',role:'Rival',color:'#ff0000'}],bondChanges:{Rin:2,rin:2,RIN:2},memory:'m',episodeEnd:fin,nextEpisodeTitle:fin?'Next':'',keyChoice:fin?'k':''}}}):null};`;
 
@@ -1407,6 +1441,7 @@ async function runtime(){
        badge toast can replace one 900 ms later. */
     { const TOASTS = `window.__toasts=[];new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes)if(n.classList&&n.classList.contains("toast"))window.__toasts.push({cls:n.className,text:n.textContent});}).observe(document,{childList:true,subtree:true});`;
       const epage = init => page(init, 390, 844, ECHO_URL);
+      const waitToast = async (p, pred) => { let ts = []; for(let j = 0; j < 90; j++){ ts = await p.evaluate(() => window.__toasts); if(ts.some(pred)) break; await p.waitForTimeout(100); } return ts; };
       const waitScene = async (p, n0) => { let st = null; for(let j = 0; j < 60; j++){ st = await readKey(p, SK); if(st && st.sceneNo > n0) break; await p.waitForTimeout(100); } return st; };
       const who = {series:"Echo Test", hero:{name:"Tess", power:"wind"}, world:"academy"};
       const T = ep => ENG ? ENG.chainTitle(Object.assign({}, who, {ep, sceneInEp:0})) : "";
@@ -1436,7 +1471,7 @@ async function runtime(){
         if(!st.echoes || st.echoes.length !== 1) bad.push("echoes after part 4 choice: " + JSON.stringify(st.echoes));
         const ec = (st.echoes || [])[0] || {};
         if(ec.t !== title || ec.tag !== tag || ec.ep !== E || ec.used !== false || !ec.label) bad.push("recorded echo " + JSON.stringify(ec));
-        let toasts = await p.evaluate(() => window.__toasts);
+        let toasts = await waitToast(p, t => /\becho\b/.test(t.cls) && t.text === "\u21ba This choice will be remembered.");
         if(!toasts.some(t => /\becho\b/.test(t.cls) && t.text === "↺ This choice will be remembered.")) bad.push("no remembered toast: " + JSON.stringify(toasts));
         // Reload mid-way (part 5 on screen): still one echo, not used.
         await p.reload(); await p.waitForTimeout(300);
@@ -1465,7 +1500,7 @@ async function runtime(){
           if(!(paid.scene.echoN >= 2)) bad.push("scene echoN " + paid.scene.echoN);
           if(!sawEcho || !sawLine || paid.beatIdx !== 0) bad.push(`#dlg.echo ${sawEcho} on the first echo line ${sawLine}`);
           if(paid.memory.filter(m => m === "↺ " + ec.label).length !== 1) bad.push("memory line missing");
-          toasts = await p.evaluate(() => window.__toasts);
+          toasts = await waitToast(p, t => /\becho\b/.test(t.cls) && t.text === `\u21ba Your choice in \u201c${title}\u201d mattered.`);
           if(!toasts.some(t => /\becho\b/.test(t.cls) && t.text === `↺ Your choice in “${title}” mattered.`)) bad.push("no mattered toast: " + JSON.stringify(toasts.slice(-3)));
           // Reload in the middle of the payoff scene: no second play, no second memory line.
           await p.reload(); await p.waitForTimeout(300);
@@ -1483,13 +1518,49 @@ async function runtime(){
           // Menu: the list shows the echo that came back.
           await p.click("#menuBtn"); await p.waitForTimeout(200);
           const m = await p.evaluate(() => ({hidden: document.getElementById("echoWrap").hidden, items: [...document.querySelectorAll("#echoList li")].map(li => ({text: li.textContent, back: !!li.querySelector(".echoback")}))}));
-          if(m.hidden || m.items.length !== 1 || !m.items[0].back || !m.items[0].text.startsWith(ec.label)) bad.push("menu list " + JSON.stringify(m));
+          const memLabel = (paid.memory.find(x => x.startsWith("\u21ba ")) || "").slice(2);
+          if(m.hidden || m.items.length !== 1 || !m.items[0].back || m.items[0].text !== ec.label + " came back" || memLabel !== ec.label) bad.push(`menu list ${JSON.stringify(m)} vs memory "${memLabel}"`);
           await p.click("#closePanel");
         }
         ok("R20b lasting choice recorded and paid off in the game", !bad.length && !p.errs.length, (bad.slice(0, 5).join("; ") + (p.errs.length ? " errors " + p.errs.join(" | ") : "")) ||
           `${ECHO_STUB_NOTE}"${title}" ep ${E} part 4 (${tag}, triple-clicked): 1 echo, toast; came back in ep ${E + 1} with #dlg.echo, toast, memory line, Menu entry; reloads mid-way: no double record or play`);
         await p.close();
       }
+
+      /* R20f (L30): toasts queue. (1) An echo toast, then a badge toast 300 ms later: both show, in order, never together,
+         and the echo stays at least 2 s. (2) An echo toast followed by 5 quick non-echo toasts and a second echo: the queue
+         keeps at most 3 waiting, drops the oldest non-echo ones, and never drops an echo. Uses the game's own toast(). */
+      { const LOG = `window.__arcTest={};window.__tl=[];new MutationObserver(ms=>{const now=performance.now();for(const m of ms){for(const n of m.addedNodes)if(n.classList&&n.classList.contains("toast"))window.__tl.push({ev:"add",text:n.textContent,echo:n.classList.contains("echo"),t:now,n:document.querySelectorAll(".toast").length});for(const n of m.removedNodes)if(n.classList&&n.classList.contains("toast"))window.__tl.push({ev:"rm",text:n.textContent,t:now});}}).observe(document,{childList:true,subtree:true});`;
+        const bad = [];
+        const [p, q] = await Promise.all([page(LOG), page(LOG)]);
+        await Promise.all([p, q].map(x => x.waitForFunction(() => window.__arcTest && typeof window.__arcTest.toast === "function" && document.getElementById("app"), null, {timeout:5000}).catch(() => bad.push("toast() not found"))));
+        await Promise.all([p, q].map(x => x.evaluate(() => { window.__tl.length = 0; document.querySelectorAll(".toast").forEach(t => t.remove()); })));
+        const ECHO = "\u21ba Your choice in \u201cTest\u201d mattered.";
+        await p.evaluate(m => { const T = window.__arcTest.toast; T(m, "echo"); setTimeout(() => T("Badge unlocked: Pilot Episode"), 300); }, ECHO);
+        await q.evaluate(m => { const T = window.__arcTest.toast; T(m, "echo"); for(let i = 1; i <= 5; i++) T("Note " + i); T(m + " 2", "echo"); }, ECHO);
+        await p.waitForTimeout(250);
+        const early = await p.evaluate(() => [...document.querySelectorAll(".toast")].map(t => t.textContent));
+        await p.waitForTimeout(6800);
+        const a = await p.evaluate(() => ({tl: window.__tl, left: document.querySelectorAll(".toast").length}));
+        const adds = a.tl.filter(e => e.ev === "add"), eAdd = adds.find(e => e.text === ECHO), bAdd = adds.find(e => /^Badge unlocked/.test(e.text));
+        const eRm = a.tl.find(e => e.ev === "rm" && e.text === ECHO);
+        if(early.length !== 1 || early[0] !== ECHO) bad.push("at 250 ms: " + JSON.stringify(early));
+        if(!eAdd || !eAdd.echo || !bAdd) bad.push("not both shown: " + JSON.stringify(adds.map(e => e.text)));
+        else {
+          if(bAdd.t < eAdd.t) bad.push("badge shown before the echo");
+          if(!eRm || eRm.t - eAdd.t < 2000) bad.push(`echo on screen ${eRm ? Math.round(eRm.t - eAdd.t) : "?"} ms`);
+          if(adds.some(e => e.n > 1)) bad.push("two toasts on screen at once");
+          if(a.left) bad.push(`${a.left} toast(s) still on screen after 7 s`);
+        }
+        await q.waitForTimeout(Math.max(0, 14000 - 7050));
+        const b2 = await q.evaluate(() => window.__tl.filter(e => e.ev === "add").map(e => e.text));
+        const want = [ECHO, "Note 4", "Note 5", ECHO + " 2"];
+        if(JSON.stringify(b2.slice(0, 1)) !== JSON.stringify([ECHO]) || !b2.includes(ECHO + " 2") || b2.filter(t => /^Note/.test(t)).length > 3) bad.push("queue order " + JSON.stringify(b2));
+        else if(JSON.stringify(b2) !== JSON.stringify(want)) bad.push(`queue shown ${JSON.stringify(b2)}, want ${JSON.stringify(want)}`);
+        const errs = [...p.errs, ...q.errs];
+        ok("R20f toasts queue: echo stays >= 2 s, badge follows, echoes never dropped (L30)", !bad.length && !errs.length, (bad.slice(0, 5).join("; ") + (errs.length ? " errors " + errs.join(" | ") : "")) ||
+          `echo ${Math.round(eRm.t - eAdd.t)} ms, then badge ${Math.round(bAdd.t - eAdd.t)} ms after it; one toast at a time; burst of 5 kept the last ${b2.length - 2} + both echoes`);
+        await p.close(); await q.close(); }
 
       // R20c: a tampered echoes value loads cleanly (<= 12, no injected element, only real titles); an old save gets [].
       { const bad = [], titles = [];
