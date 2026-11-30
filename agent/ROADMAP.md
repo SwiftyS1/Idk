@@ -17,7 +17,7 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 - Accessibility: larger text option, high-contrast mode.
 
 ## Proposed
-(none pending)
+- P-007 Battle clash mini-game (master priority #3).
 
 ## Small fixes found along the way
 - Check the bond banner position on landscape phones (artist).
@@ -26,6 +26,8 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 - Older slot lines with long threat names ({T}'s plan, {T}'s song) read oddly; rewrite (writer).
 - Menu cast card shows a lowercase 'the ...' name on old saves; capitalise for display (engineer).
 - Full Bloom part 5 says 'far across the field' even when the scene is indoors (writer).
+
+- Clash outcome lines feel generic in the kitchen and idol worlds; add world-flavoured variants (writer).
 
 ## Done (approved by the owner)
 - P-006 Lasting choices, P-005 More story chains, P-004 Daily letter, P-003 Season finales + endings shelf, P-002 Save codes + phone top-bar fix (approved together via "approve P-006", 2026-11-30).

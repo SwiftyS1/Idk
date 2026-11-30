@@ -19,6 +19,51 @@ Template for each entry (newest first):
 
 ---
 
+## P-007 · Battle clash · PENDING
+- Date: 2026-11-30
+- Branch: `proposal/p-007-battle-clash`
+- Builds on: approved version (P-006 and earlier).
+- Preview: https://claude.ai/artifact/9xzSZEcChrHNVjKB4HPvAg (private; separate save from the live game)
+- What changed:
+  - **"Clash!" timing mini-game.** In the first battle scene of an episode, before the choices, 3 quick rounds appear. A marker sweeps across a bar, and you tap (or press Space) when it is inside the glowing zone.
+  - **Your stats help.** The zone is 24% of the bar plus your highest stat, up to 40%. It is +6% wider and slower when the device asks for reduced motion.
+  - **Grades S, A, B, C.** There is no fail state; C is a kind near-miss. A short outcome line matches the grade (33 handwritten lines). An S gives +1 extra to the stat of your next choice.
+  - **Easy to opt out.** There is a Skip button, Escape skips, and Auto and Skip modes skip it. The Menu has a "Battle clashes" on/off switch. A skip is logged as "skipped", with no grade line, no bonus, and nothing told to Claude.
+  - **Fair.**
+    - At most one clash per episode.
+    - Triple taps count once.
+    - A reload resumes the clash where you were, so there are no free retries.
+    - Opening the Menu or a letter pauses it.
+    - It never starts over a title card, end card, bond moment or a "your choice mattered" note.
+  - **First clash ever.** A big, bright, gently pulsing hint explains what to do.
+  - **Look and sound.** A dark battle overlay with speed lines, a gold burst on a hit, a red shake on a miss (colour only with reduced motion), and a stamp-style grade. Three new sounds: hit, miss and perfect.
+  - **Claude mode.** The next scene's prompt says how the clash went.
+- Why: master priority #3 (battle clash mini-game). Research: quick-time-event criticism, Paper Mario action commands, the Undertale attack bar, Celeste assist mode, and phone tap-target guidelines (`agent/RESEARCH.md`). Changes from the research:
+  - wider zones;
+  - once per episode;
+  - a first-time hint;
+  - performance.now timing;
+  - neutral skip wording.
+- Team: researcher, writer (33 outcome lines), engineer (logic, saves, input, prefetch-safe S bonus, 8 new checks), artist (overlay, grade stamps, 3 sounds), QA (4-persona playtest, then re-test).
+- Lead fixes: styled the first-clash hint, which the engineer's `.first` class needed but nobody had styled.
+- Fix rounds: 1.
+- Checks: `node tools/check.js` gives **64/64**. New checks:
+  - R21a: rules, zone widths, once per episode;
+  - R21b: S with triple taps, the bonus once (including with prefetch), a reload resuming mid-clash;
+  - R21c: every skip path, no input leaks, no prompt mention after a skip;
+  - R21d: tampered fields;
+  - R21e: the first-clash hint is styled.
+  - Older checks auto-skip clashes so they don't stall in battle scenes.
+- QA:
+  - The first pass found 3 low-severity issues, all fixed and re-tested (PASS):
+    - the first-clash hint wasn't styled;
+    - reloading gave free retries;
+    - skipping was logged as a played B and told Claude.
+  - Passed in the first pass: mashing, Menu mid-clash, a double-clicked choice, tampering, the stat cap, custom moves, 5-episode runs with no collisions, and 320 px with no sideways scroll.
+- Lessons added: L31 (a hook added for another role must be checked as consumed).
+- Known nit: the outcome lines use combat words (sparks, stance) that feel generic in the cooking and idol worlds. Noted for a writer pass.
+- Not tested: real phones and touch latency, how the sounds sound, a real season-finale card right after a clash, live Claude calls.
+
 ## P-006 · Lasting choices · APPROVED (2026-11-30, by the owner)
 - Date: 2026-11-30
 - Branch: `proposal/p-006-lasting-choices`
