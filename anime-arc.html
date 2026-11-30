@@ -694,9 +694,9 @@ function sanitizeSave(s){
   try{ scene = normalizeScene(s.scene); }catch(e){ return null; }
   scene.recapShown = !!(s.scene && s.scene.recapShown);
   scene.interlude = !!(s.scene && s.scene.interlude === true);
-  // Season finale marks: only a whitelisted ending on an episode-ending scene counts.
+  // Season finale marks: only a whitelisted ending on an episode-ending scene of a season finale episode counts.
   const eid = s.scene && s.scene.seasonEnd === true && ENDING_IDS.includes(s.scene.endingId) ? s.scene.endingId : "";
-  scene.seasonEnd = !!eid && scene.episodeEnd && !scene.interlude;
+  scene.seasonEnd = !!eid && scene.episodeEnd && !scene.interlude && isSeasonFinaleEp(clampN(s.ep,1,999,1));
   scene.endingId = scene.seasonEnd ? eid : "";
   scene.endingReasons = scene.seasonEnd ? strList(s.scene.endingReasons,3,60) : [];
   const st = s.stats && typeof s.stats==="object" ? s.stats : {};
@@ -745,6 +745,11 @@ function project(tag, special){
   // Seasons: decided by the engine from the projected stats, so the choice just made counts toward the ending.
   s.seasonEnding = null; s.seasonOpen = 0; s.prevEnding = "";
   if(!s.bondDue && s.scene && isSeasonFinaleEp(s.ep) && s.sceneInEp + 1 >= SCENES_PER_EP){
+    // The finale stars the ally, rival and mentor the ending was decided on (bondCast), not the engine's own picks,
+    // so a friend the story named differently is never re-introduced as a stranger (see Engine roleTable).
+    const bc = bondCast(s);
+    s.roleCast = {};
+    for(const k of BOND_ROLES) if(bc[k]) s.roleCast[k] = {name:bc[k].name, role:bc[k].role};
     const e = pickEnding(s), info = endingInfo(e.id);
     s.seasonEnding = {id:e.id, name:info.name, tone:info.tone, reasons:e.reasons, season:seasonOf(s.ep)};
   }
@@ -804,22 +809,31 @@ function endingInfo(id){
   const w = (typeof Engine !== "undefined" && Engine.seasonEndingText) ? Engine.seasonEndingText(mine.id) : null;
   return {id:mine.id, ic:mine.ic, name:clean(w&&w.name,40)||mine.name, tone:clean(w&&w.tone,140)||mine.tone, hint:clean(w&&w.hint,90)||mine.hint};
 }
-/* Rules in priority order; the first match wins. Tiers are the bond-moment tiers of the series' ally, rival and mentor. */
+/* A cast name short enough for a reason chip: cut at a word boundary near 18 characters, with an ellipsis. */
+function shortName(n){
+  const t = clean(n, 30);
+  if(t.length <= 18) return t;
+  const cut = t.slice(0, 18), sp = cut.lastIndexOf(" ");
+  return (sp >= 8 ? cut.slice(0, sp) : cut).replace(/[\s.,:;!?-]+$/, "") + "…";
+}
+/* Rules in priority order; the first match wins. Tiers are the bond-moment tiers of the series' ally, rival and mentor.
+   Each reason names the number and says in plain words what it meant, so the player can see which rule fired. */
 function pickEnding(s){
   const st = s && s.stats || {}, bc = s && Array.isArray(s.cast) ? bondCast(s) : {};
   const p = clampN(st.power,0,20,0), b = clampN(st.bond,0,20,0), r = clampN(st.resolve,0,20,0);
   const tier = k => bc[k] ? clampN(bc[k].tier,0,3,0) : 0;
-  const who = (k, label) => `${label} ${clean(bc[k] && bc[k].name,30) || "unknown"}: ${TIER_NAMES[tier(k)]}`;
+  const nm = (k, label) => shortName(bc[k] && bc[k].name) || `Your ${label.toLowerCase()}`;
+  const top = [["Power", p], ["Bonds", b], ["Resolve", r]].reduce((a, x) => x[1] > a[1] ? x : a);
   const rules = [
-    ["soulbound",     b >= 14 && tier("A") === 3, () => [who("A","Ally"), `Bonds ${b}`]],
-    ["rival_pact",    tier("R") >= 2 && p >= 12,  () => [who("R","Rival"), `Power ${p}`]],
-    ["mentor_legacy", tier("M") >= 2 && r >= 12,  () => [who("M","Mentor"), `Resolve ${r}`]],
-    ["lone_blaze",    p >= 14 && b <= 8,          () => [`Power ${p}`, `Bonds ${b}`]],
-    ["quiet_calm",    r >= 14,                    () => [`Resolve ${r}`, `Power ${p}`, `Bonds ${b}`]],
-    ["dawn",          true,                       () => [`Power ${p}`, `Bonds ${b}`, `Resolve ${r}`]],
+    ["soulbound",     b >= 14 && tier("A") === 3, () => [`${nm("A","Ally")}: ${TIER_NAMES[tier("A")]}, your closest bond`, `Bonds ${b}: you let people in`]],
+    ["rival_pact",    tier("R") >= 2 && p >= 12,  () => [`${nm("R","Rival")}: ${TIER_NAMES[tier("R")]}, your rival respects you`, `Power ${p}: you kept up with them`]],
+    ["mentor_legacy", tier("M") >= 2 && r >= 12,  () => [`${nm("M","Mentor")}: ${TIER_NAMES[tier("M")]}, you took their lessons in`, `Resolve ${r}: you stayed steady`]],
+    ["lone_blaze",    p >= 14 && b <= 8,          () => [`Power ${p}: you got strong fast`, `Bonds ${b}: you kept everyone at a distance`]],
+    ["quiet_calm",    r >= 14,                    () => [`Resolve ${r}: you stood firm again and again`, r >= p && r >= b ? "Patience was your strongest side" : "You stayed steady when it mattered"]],
+    ["dawn",          true,                       () => ["No single path stood out this season", `Your strongest side: ${top[0]} ${top[1]}`]],
   ];
   const [id, , why] = rules.find(x => x[1]);
-  return {id, reasons: why()};
+  return {id, reasons: why().map(x => clean(x, 60))};
 }
 /* The endings shelf lives outside the save (like badges), so it survives new stories and imported codes. Untrusted on load (L06). */
 function loadEndings(){
@@ -1717,10 +1731,21 @@ const Engine = (() => {
     const e = all.find(x => x && x.id === id);
     return e ? {name: clean(e.name, 40), tone: clean(e.tone, 140), hint: clean(e.hint, 90)} : null;
   }
+  /* Who plays ally, rival and mentor. The engine's own picks, unless the logic passed the series' real ones (s.roleCast,
+     from bondCast): a story whose friend was introduced under another name (Claude mode, an imported code) keeps that
+     friend, so a finale or bond moment never brings in the engine's ally as a stranger. */
+  function roleTable(s, c){
+    const t = {A:c.A, R:c.R, M:c.M}, rc = s.roleCast && typeof s.roleCast === "object" ? s.roleCast : {};
+    for(const k of ["A","R","M"]){
+      const n = rc[k] && clean(rc[k].name, 30);
+      if(n) t[k] = [n, clean(rc[k].role, 100) || c[k][1]];
+    }
+    return t;
+  }
   function ctxFor(s, r){
-    const w = W[s.world] || W.academy, c = castFor(s);
+    const w = W[s.world] || W.academy, c = castFor(s), RT = roleTable(s, c);
     const X = c.extras[Math.floor(r() * Math.min(c.extras.length, 2 + Math.floor(s.ep / 2)))];
-    return {w, c, H:s.hero.name, A:c.A[0], R:c.R[0], M:c.M[0], X:X[0], Xrole:X[1],
+    return {w, c, RT, H:s.hero.name, A:RT.A[0], R:RT.R[0], M:RT.M[0], X:X[0], Xrole:X[1],
       L:pickR(r, w.locs), O:pickR(r, w.objs), F:pickR(r, w.factions), T:w.threats[seriesSeed(s) % w.threats.length], P:s.hero.power.replace(/[.!]+$/,"")};
   }
   const fill = (str, x) => String(str).replace(/\{(H|A|R|M|X|L|O|F|T|P|C|ATMO)\}/g, (_, k) => x[k] || "");
@@ -1730,7 +1755,8 @@ const Engine = (() => {
     return {N:"Narrator", H:x.H, T:`${x.H} (thoughts)`, A:x.A, R:x.R, M:x.M, X:x.X, Q:"???"}[code] || "Narrator";
   }
   function roleOf(name, x){
-    if(name===x.A) return x.c.A; if(name===x.R) return x.c.R; if(name===x.M) return x.c.M; if(name===x.X) return [x.X, x.Xrole]; return null;
+    for(const k of ["A","R","M"]) if(name===x[k]) return x.RT[k][0]===name ? x.RT[k] : [name, x.RT[k][1]];
+    if(name===x.X) return [x.X, x.Xrole]; return null;
   }
 
   /* An "event card": a premise the live writer can build on, so Claude's scenes vary as much as the built-in ones. */
@@ -1767,10 +1793,12 @@ const Engine = (() => {
   function fitBeats(raw, x, seen0){
     const build = list => {
       const beats = [], newChars = [], seen = new Set(seen0);
+      seen.add(String(x.H).toLowerCase());   // the hero is never introduced, even if they share a cast name
       for(const {l} of list){
         const code = l[0], text = fill(l.slice(2), x), sp = speaker(code, x);
         const role = roleOf(sp, x);
-        if(role && !seen.has(sp.toLowerCase())){
+        // Only someone really missing from the cast gets an intro line (case-insensitive, by speaker and by intro name).
+        if(role && !seen.has(sp.toLowerCase()) && !seen.has(String(role[0]).toLowerCase())){
           seen.add(sp.toLowerCase());
           newChars.push({name: role[0], role: role[1]});
           beats.push({speaker:"Narrator", text: `${role[0]}: ${role[1]}.`});
@@ -2017,6 +2045,7 @@ function commitScene(sc, proj, action, tag, opts){
   if(se){
     recordEnding({id:se.id, series:state.series, world:state.world, season:se.season, at:Date.now()});
     state.memory.push(`— Season ${se.season} ending: ${endingInfo(se.id).name} —`);
+    award("season");   // only here: a finale the engine decided, never a season mark read back from a save
   }
   checkBadges();
   save(); saveMeta();
@@ -2050,7 +2079,6 @@ function checkBadges(){
   if(state.cast.length>=5) award("ensemble");
   if(state.picks.custom>=5) award("offscript");
   if(meta.worlds.length>=3) award("hopper");
-  if(state.scene && state.scene.seasonEnd) award("season");
 }
 
 /* ---------- audio: one mixer with a music bus and an effects bus (WebAudio, no files; starts after the first tap) ---------- */
@@ -3240,7 +3268,7 @@ function openPanel(showLog){
     const box = document.createElement("div"); box.className = "ending" + (last ? "" : " locked");
     const ic = document.createElement("div"); ic.className="ic"; ic.textContent = last ? info.ic : "?";
     const n = document.createElement("b"); n.textContent = last ? info.name : "???";
-    const h = document.createElement("small"); h.textContent = last ? `${info.tone} Found in “${last.series}”, Season ${last.season}.` : info.hint;
+    const h = document.createElement("small"); h.textContent = last ? `${info.tone} · Found in “${last.series}”, Season ${last.season}` : info.hint;
     box.append(ic, n, h); el.append(box);
   });
   const nFound = new Set(found.map(e=>e.id)).size;
