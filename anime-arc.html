@@ -1068,7 +1068,8 @@ const CREDITS_FALLBACK = {op:"Brave New Arc", ed:"Until the Next Season", tag:"{
 function sanitizeCredits(c, ep){
   const season = seasonOf(ep);
   if(!c || typeof c !== "object" || Array.isArray(c)) return {op: season, ed: season - 1};
-  return {op: clampN(c.op, 0, season, season), ed: clampN(c.ed, 0, season, season - 1)};
+  const num = v => typeof v === "number" ? v : NaN;   // Number([1]) is 1 and Number("2") is 2: only real numbers count
+  return {op: clampN(num(c.op), 0, season, season), ed: clampN(num(c.ed), 0, season, season - 1)};
 }
 function creditsOf(s){ return s && s.credits && typeof s.credits === "object" ? s.credits : sanitizeCredits(null, s ? s.ep : 1); }
 /* OP: before the first line of episode 1 and of each season opener (7, 13, ...), once per season. */
@@ -3272,6 +3273,8 @@ async function runScene(action, tag, opts = {}){
   if(echoNote) toast(echoNote.kind === "pay" ? `↺ Your choice in “${echoNote.t}” mattered.` : "↺ This choice will be remembered.", "echo");
   echoNote = null;
   renderScene(true);
+  // L10: a card closed while the text box was still hidden (a new story's credits / title card) left focus on <body>.
+  if((!document.activeElement || document.activeElement === document.body) && $("panel").hidden && $("letterCard").hidden) $("dlg").focus({preventScroll:true});
   startPrefetch();
 }
 
@@ -4634,6 +4637,7 @@ async function resumeSaved(){
     if(creditsOpDue(state)) await playCredits("op");   // P-008: a reload during an unfinished OP plays it again
     if(state.beatIdx >= state.scene.beats.length) state.scene.recapShown = true;
     renderScene(false);
+    if((!document.activeElement || document.activeElement === document.body) && $("panel").hidden && $("letterCard").hidden) $("dlg").focus({preventScroll:true});   // L10, after a resumed OP
     startPrefetch();
   }catch(err){ console.error(err); toast("Your save had a problem. Start a new story from the Menu."); }
 }

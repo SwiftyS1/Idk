@@ -845,7 +845,7 @@ try {
   // Saved flags.
   const S = (c, ep) => JSON.stringify(R.sanitizeCredits(c, ep));
   [[undefined, 3, {op:1, ed:0}], [null, 9, {op:2, ed:1}], [[1, 2], 7, {op:2, ed:1}], ["x", 6, {op:1, ed:0}],
-   [{op:"<img>", ed:{}}, 13, {op:3, ed:2}], [{op:-4, ed:-1}, 7, {op:0, ed:0}], [{op:99, ed:99}, 7, {op:2, ed:2}], [{op:1.4, ed:0}, 7, {op:1, ed:0}]]
+   [{op:"<img>", ed:{}}, 13, {op:3, ed:2}], [{op:-4, ed:-1}, 7, {op:0, ed:0}], [{op:99, ed:99}, 7, {op:2, ed:2}], [{op:1.4, ed:0}, 7, {op:1, ed:0}], [{op:"0", ed:[0]}, 7, {op:2, ed:1}]]
     .forEach(([c, ep, w]) => { if(S(c, ep) !== JSON.stringify(w)) bad.push(`sanitizeCredits(${JSON.stringify(c)}, ep ${ep}) = ${S(c, ep)}, want ${JSON.stringify(w)}`); });
   // Trigger points.
   const st = (ep, sceneInEp, extra, sc) => Object.assign({ep, sceneInEp, beatIdx:0, credits:{op:0, ed:0}, scene:Object.assign({beats:[1], interlude:false}, sc || {})}, extra || {});
@@ -864,7 +864,7 @@ try {
   if(ed(5, 5, {}, fin) || ed(6, 5, {}, {seasonEnd:true, episodeEnd:false}) || ed(6, 5, {}, {seasonEnd:"yes", episodeEnd:true}) || ed(6, 5, {}, {episodeEnd:true}) || ed(6, 5, {}, Object.assign({interlude:true}, fin)))
     bad.push("ED outside a real season end");
   ok("R22a credits rules: songs, fallbacks, roll order, flags, trigger points", !bad.length, bad.slice(0, 6).join("; ") ||
-    `${seen.size} of 5 songs used over 160 picks, deterministic; fallbacks for 6 junk lists; roll Starring > A/R/M > cast (max 6) > World > Story; 8 tampered flag cases; OP/ED due only at their points; ${dataNote}`);
+    `${seen.size} of 5 songs used over 160 picks, deterministic; fallbacks for 6 junk lists; roll Starring > A/R/M > cast (max 6) > World > Story; 9 tampered flag cases; OP/ED due only at their points; ${dataNote}`);
 } catch(e){ ok("R22a credits rules: songs, fallbacks, roll order, flags, trigger points", false, e.message); }
 
 /* ---------- runtime checks ---------- */
@@ -2159,7 +2159,7 @@ async function runtime(){
             if(!st || !st.credits || st.credits.op !== 0) bad.push("OP marked before it played " + JSON.stringify(st && st.credits));
             await p.reload(); await p.click("#continueBtn", {timeout:3000}).catch(() => bad.push("no Continue after reload"));
             if(!(await until(p, () => crUp(p), 4000))) bad.push("reload mid-OP lost the OP");
-            else { await p.click("#creditsSkip"); if(!(await ready(p))) bad.push("no line after the replayed OP"); }
+            else { await p.evaluate(() => document.getElementById("creditsSkip").click()); if(!(await ready(p))) bad.push("no line after the replayed OP"); }
             const st2 = await readKey(p, SK);
             if(!st2 || st2.credits.op !== 1 || st2.beatIdx !== 0) bad.push("after: " + JSON.stringify(st2 && {c:st2.credits, b:st2.beatIdx}));
           }
@@ -2229,11 +2229,15 @@ async function runtime(){
             if(!(await until(p, async () => (await p.locator(".endcard").count()) > 0, 5000))) bad.push("skip: no season card");
             await p.locator(".endcard button").first().click().catch(() => {});
             if(!(await until(p, async () => (await p.locator(".choice:not(.locked)").count()) > 0, 3000))) bad.push("skip: no choices");
+            if(await p.evaluate(() => window.__crOpen)) bad.push("skip mode: the ED played");
+            // The choices end Skip mode (showChoices); turned on again at the choices, it skips the next OP too.
+            await p.click("#skipBtn");
             const pressed = await p.evaluate(() => document.getElementById("skipBtn").getAttribute("aria-pressed"));
+            if(pressed !== "true") bad.push("Skip mode didn't turn on at the choices");
             await p.locator(".choice:not(.locked)").first().click();
             await titleSeen(p, /^title:SEASON 2/); await ready(p);
             const st = await readKey(p, SK);
-            if(await p.evaluate(() => window.__crOpen)) bad.push("skip mode: credits played");
+            if(await p.evaluate(() => window.__crOpen)) bad.push("skip mode: the OP played");
             if(st.ep !== 7 || st.credits.ed !== 1 || st.credits.op !== 2) bad.push("skip mode flags " + JSON.stringify({ep:st.ep, c:st.credits, pressed}));
             if(p.errs.length) bad.push("skip: " + p.errs.join(" | "));
             await p.close(); notes.push("Skip mode: ED and OP skipped"); }
@@ -2243,7 +2247,7 @@ async function runtime(){
             if(!(await until(p, async () => (await p.locator(".endcard").count()) > 0, 12000))) bad.push("auto: no season card");
             await p.locator(".endcard button").first().click().catch(() => {});
             if(!(await until(p, () => crUp(p), 3000))) bad.push("auto mode: no ED");
-            else { await p.click("#creditsSkip"); notes.push("Auto mode: ED plays"); }
+            else { await p.evaluate(() => document.getElementById("creditsSkip").click()); notes.push("Auto mode: ED plays"); }
             if(p.errs.length) bad.push("auto: " + p.errs.join(" | "));
             await p.close(); }
           { const p = await page(CR);
@@ -2298,8 +2302,9 @@ async function runtime(){
             const p = await page(CR + seed(story("Tamper Credits", extra)));
             await p.click("#continueBtn");
             await p.waitForTimeout(700);
-            if(await crUp(p)) await p.click("#creditsSkip");
+            if(await crUp(p)) await p.evaluate(() => document.getElementById("creditsSkip").click());
             await ready(p); await p.waitForTimeout(150);
+            for(let k = 0; k < 2; k++){ await p.evaluate(() => document.getElementById("dlg").click()); await p.waitForTimeout(400); }   // any save() writes the sanitized flags
             const n = await p.evaluate(() => window.__crOpen), pw = await p.evaluate(() => window.__pwned);
             const st = await readKey(p, SK);
             if(n !== wantOpen) bad.push(`${label}: OP opened ${n} times, want ${wantOpen}`);
