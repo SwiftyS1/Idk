@@ -19,6 +19,59 @@ Template for each entry (newest first):
 
 ---
 
+## P-005 · More story chains · PENDING
+- Date: 2026-11-30
+- Branch: `proposal/p-005-more-chains`
+- Builds on: P-004 (pending). Approving P-005 also approves P-004, P-003 and P-002.
+- Preview: https://claude.ai/artifact/7VALwGqX3aSqz2EStZCecZ (private; separate save from the live game)
+- What changed:
+  - **36 storylines instead of 18.** These are five-part stories that run a whole episode.
+  - **12 world storylines, one per world, only in that world:** Last Job (neon), Culture Festival Duel (academy), First Hunt (wardens), Wind Map (sky), Guild Rank-Up (isekai), First Sortie (mecha), Last Stop (train), Final Course (kitchen), Night Infiltration (ninja), Live Concert (idol), Full Bloom (bloom), First Contact (space).
+  - **6 new storylines for every world:** The Transfer Student, The Time Loop, The Secret Club, The Lost Signal, The Last Day, The Rumor.
+  - **Better variety:**
+    - storylines are shuffled per series and never repeat within a season;
+    - each world's own storyline shows up early, around ep 2–10 in testing;
+    - about 2 in 3 episodes are still storylines, as before.
+  - **Season finales no longer cut a storyline off.** A finale episode never starts one, so every storyline gets its ending. This was an older bug that more storylines made more likely.
+  - **Capital letters.** Sentences and speaker names always start with a capital, even when a name is "the Librarian" or "the Lighthouse Keeper". This applies in scenes, the backlog, intro lines and daily letters.
+  - **Saves are safe.** A save in the middle of an episode keeps its current storyline to the end; the new mix starts from the next episode.
+- Why: roadmap Next up ("More story chains: aim for 30+, including world-specific chains"). Research: kishōtenketsu and three-act structure, and genre staples per world (`agent/RESEARCH.md`).
+- Team:
+  - researcher: brief;
+  - writer A: 12 world storylines, then a fix round;
+  - writer B: 6 general storylines, then a fix round;
+  - engineer: storyline picking, save continuity, finale fix, capitalisation, 3 new checks, plus a fix to a flaky test;
+  - QA: a 4-persona playtest, then 2 re-tests.
+- Lead fixes:
+  - softened a Secret Club line (a note "pinned with a knife" became a note slipped under the door);
+  - rewrote 3 slot lines QA found in round 2. Two were older lines: "'the Void Pirates knows.'" and "Follow the the Net Police agent". The third was a clunky line in The Rumor.
+- Fix rounds: 2.
+- Checks: `node tools/check.js` passes **50/50**, 3 runs in a row after the test fix. New checks:
+  - L09: world storylines are well-formed;
+  - R19a: picking is stable, no repeats in a season, the world storyline comes early, no storyline on a finale, old saves are kept, and every scene stays within 10 lines;
+  - R19b: an old save mid-episode keeps its storyline;
+  - R19c: no lowercase sentence starts or speaker labels across 9,000 scenes and letters.
+- QA:
+  - The first pass found these, all fixed and re-tested (PASS):
+    - the season finale cut-off;
+    - lowercase "the Lighthouse Keeper" at sentence starts and in speaker labels;
+    - plural group names with singular verbs;
+    - places that contradicted the scene;
+    - a sentence fragment in The Time Loop;
+    - a weak Secret Club ending;
+    - a typed power read mid-sentence.
+  - Round 2's three line fixes were re-tested across all 12 worlds (PASS).
+  - Regressions passed: daily letter, bond moments, save codes, Claude-mode prompt names the same storyline.
+- Lessons added:
+  - L27 (slots that start a sentence or take a verb);
+  - L28 (two features claiming the same episode);
+  - L15 sharpened (fixed-point taps behind an animating card).
+- Known small issues (not fixed, on the to-do list):
+  - some older lines read oddly with long threat names, e.g. "{T}'s plan" becomes "the Sinking that's speeding up's plan";
+  - on an old save, a "the ..." character name shows lowercase on the Menu's cast card;
+  - one magical-girl line says "far across the field" even if the scene is indoors.
+- Not tested: real Claude-written storylines (mocked only), real phones, every place and object combination.
+
 ## P-004 · Daily letter · PENDING
 - Date: 2026-11-30
 - Branch: `proposal/p-004-daily-letter`
