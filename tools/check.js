@@ -131,7 +131,8 @@ try {
       if(/\{[A-Z]+\}/.test(txt)) bad.push(`${world} ${role}${tier}: unfilled slot`);
       if(sc.episodeEnd || sc.episodeTitle) bad.push(`${world} ${role}${tier}: interlude ends or titles an episode`);
       if(sc.choices.map(c=>c.tag).sort().join() !== "bond,power,resolve") bad.push(`${world} ${role}${tier}: choice tags`);
-      if(!sc.beats.some(b => b.speaker === names[role])) bad.push(`${world} ${role}${tier}: ${names[role]} never speaks`);
+      // Labels are capitalised for display ("the Librarian" speaks as "The Librarian"); the game matches speakers case-insensitively.
+      if(!sc.beats.some(b => b.speaker.toLowerCase() === names[role].toLowerCase())) bad.push(`${world} ${role}${tier}: ${names[role]} never speaks`);
     }
   }
   ok("L10 bond engine (growth + interlude scenes)", !bad.length, bad.slice(0,6).join("; ") || (HAS_BOND_DATA ? `${worlds.length} worlds x 9 bond moments built` : "growth checked; bond scenes not present yet, so interlude building was not exercised"));
@@ -438,7 +439,7 @@ try {
   const data = mkEng(code.replace("  function rng(seed)", "  return {CHAINS, WC: WORLD_CHAINS};\n  function rng(seed)"));
   const worlds = [...js.matchAll(/\{id:"([a-z]+)", name:"[^"]+", blurb:"[^"]*", desc:/g)].map(m=>m[1]), bad = [];
   const general = data.CHAINS.map(c => c.t), seen = new Set(), wcOf = w => data.WC.filter(c => Array.isArray(c.w) ? c.w.includes(w) : c.w === w).map(c => c.t);
-  let early = 0, withWc = 0, picks = 0, legacyOk = 0;
+  let early = 0, withWc = 0, picks = 0, legacyOk = 0, finSkips = 0;
   for(const world of worlds) for(let sd = 0; sd < 30; sd++){
     const who = {series:"Chain Check " + sd, hero:{name:["Tess","Kai","Ren"][sd % 3]}, world};
     const seedN = hash(who.series + "|" + who.hero.name + "|" + world), own = wcOf(world);
@@ -448,11 +449,17 @@ try {
       const t = E.chainTitle(Object.assign({}, who, {ep, sceneInEp:0}));
       if(t !== E.chainTitle(Object.assign({}, who, {ep, sceneInEp:0}))) bad.push(`${world} ${sd} ep ${ep}: not deterministic`);
       // The chain/non-chain pattern is the pre-P-005 one, and an old mid-episode save gets the legacy pick.
-      const old = E.chainTitle(Object.assign({}, who, {ep, sceneInEp:2}));
-      if(!!old !== !!t) bad.push(`${world} ${sd} ep ${ep}: chain gate changed`);
-      if(old && old !== general[(seedN + ep * 5) % 18]) bad.push(`${world} ${sd} ep ${ep}: legacy pick ${old}`); else if(old) legacyOk++;
-      // A stored pick wins over the rule, and "" means no chain.
-      if(E.chainTitle(Object.assign({}, who, {ep, sceneInEp:3, epChain:{ep, t:general[3]}})) !== (ep < 2 ? "" : general[3])) bad.push(`${world} ep ${ep}: stored pick ignored`);
+      // Season finale episodes (ep % 6 === 0) never pick a chain under the new rule (its part 5 would be lost to the season
+      // ending); the legacy path (old mid-episode save) is untouched.
+      const old = E.chainTitle(Object.assign({}, who, {ep, sceneInEp:2})), fin = ep % 6 === 0, leg = general[(seedN + ep * 5) % 18];
+      if(fin){ if(t) bad.push(`${world} ${sd} ep ${ep}: chain "${t}" on a season finale`); else if(old) finSkips++; }
+      else if(!!old !== !!t) bad.push(`${world} ${sd} ep ${ep}: chain gate changed`);
+      if(old && old !== leg) bad.push(`${world} ${sd} ep ${ep}: legacy pick ${old}`); else if(old) legacyOk++;
+      // A stored pick wins over the rule, and "" means no chain. On a finale ep a stored chain is ignored (forged save),
+      // except the legacy pick an old mid-episode save stores on its next scene.
+      const other = general.find(g => g !== leg);
+      if(E.chainTitle(Object.assign({}, who, {ep, sceneInEp:3, epChain:{ep, t:other}})) !== (ep < 2 || fin ? "" : other)) bad.push(`${world} ep ${ep}: stored pick ${fin ? "not ignored on a finale" : "ignored"}`);
+      if(fin && old && E.chainTitle(Object.assign({}, who, {ep, sceneInEp:3, epChain:{ep, t:old}})) !== old) bad.push(`${world} ep ${ep}: legacy chain lost mid-finale`);
       if(E.chainTitle(Object.assign({}, who, {ep, sceneInEp:3, epChain:{ep, t:""}})) !== "") bad.push(`${world} ep ${ep}: stored "no chain" ignored`);
       if(!t) continue;
       picks++; seen.add(t);
@@ -483,8 +490,51 @@ try {
     if(bad.length > 20) break;
   }
   ok("R19a story chain selection and build", !bad.length, bad.slice(0,6).join("; ") ||
-    `${real ? "" : "STUB WORLD_CHAINS (writers' data not merged yet); "}${picks} picks over ${worlds.length} worlds x 30 series x 24 eps, no repeat within a season; world chain by ep 12 in ${early}/${withWc}; ${seen.size} chains reached; ${legacyOk} legacy picks match; ${built} chain scenes built within 10 beats`);
+    `${real ? "" : "STUB WORLD_CHAINS (writers' data not merged yet); "}${picks} picks over ${worlds.length} worlds x 30 series x 24 eps, no repeat within a season, none on ${finSkips} gated finale eps; world chain by ep 12 in ${early}/${withWc}; ${seen.size} chains reached; ${legacyOk} legacy picks match; ${built} chain scenes built within 10 beats`);
 } catch(e){ ok("R19a story chain selection and build", false, e.message); }
+
+/* R19c (P-005 fix 1): sentence starts and speaker labels are capitalised after slot filling. Cast names like "the Librarian"
+   can land at a sentence start. Every chain (CHAINS + WORLD_CHAINS) in every world it runs in, x 6 seeds (half with a
+   lowercase roleCast so the case is always covered), every part: no lowercase letter at a sentence start in beat text, and
+   no lowercase speaker label. Also the daily letter. Allow-list: abbreviations ("a.m. the") that capSent deliberately skips. */
+try {
+  if(!ENG) throw new Error("the engine did not load (see L10)");
+  const src = js.slice(js.indexOf("const Engine = (() => {"), js.indexOf("/* ---------- scene generation"));
+  const cleanF = (x, n) => String(x ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+  const mkEng = code => new Function("hash", "clean", "PALETTE", "SCENES_PER_EP", "BOND_ROLES", code + "\nreturn Engine;")(hash, cleanF, ["#ffffff"], 5, ["A","R","M"]);
+  const real = /\bconst WORLD_CHAINS\s*=/.test(src);
+  const code = real ? src : src.replace("  function rng(seed)", "  const WORLD_CHAINS = [];\n  function rng(seed)");
+  const E = mkEng(code), data = mkEng(code.replace("  function rng(seed)", "  return {CHAINS, WC: WORLD_CHAINS};\n  function rng(seed)"));
+  const worlds = [...js.matchAll(/\{id:"([a-z]+)", name:"[^"]+", blurb:"[^"]*", desc:/g)].map(m=>m[1]), bad = [];
+  const SENT = /(^|[.!?]["\u201d']? +)[a-z]/, ALLOW = /\b(?:[a-z]\.){2,} [a-z]|\b(?:vs|e\.g|i\.e)\. [a-z]/;
+  const lowerCast = {A:{name:"the Radio Voice", role:"a voice on the radio"}, R:{name:"the Lighthouse Keeper", role:"keeps the light"}, M:{name:"the Librarian", role:"keeps the old books"}};
+  let n = 0, lines = 0;
+  const test = (label, txt) => { lines++; if(SENT.test(txt) && !ALLOW.test(txt)) bad.push(`${label}: "${txt.slice(0, 90)}"`); };
+  for(const world of worlds){
+    const chains = [...data.CHAINS, ...data.WC.filter(c => Array.isArray(c.w) ? c.w.includes(world) : c.w === world)];
+    for(const ch of chains) for(let sd = 0; sd < 6; sd++) for(let k = 0; k < 5; k++){
+      const ep = 3 + (sd % 2);
+      const s = {series:"Caps Check " + sd, hero:{name:"Tess", power:"wind magic"}, world, ep, sceneInEp:k, sceneNo: ep * 5 + k + sd, epChain:{ep, t:ch.t},
+        stats:{power:5,bond:5,resolve:5}, cast: [], scene:{location:"X", beats:[]}, roleCast: sd % 2 ? lowerCast : undefined};
+      const sc = E.scene(s, "I act", ["power","bond","resolve"][k % 3]); n++;
+      sc.beats.forEach((b, i) => { test(`${world} "${ch.t}" ${sd} p${k+1} beat ${i}`, b.text); if(/^[a-z]/.test(b.speaker)) bad.push(`${world} "${ch.t}" speaker "${b.speaker}"`); });
+      sc.choices.forEach(c => test(`${world} "${ch.t}" choice`, c.text));
+      if(bad.length > 12) break;
+    }
+  }
+  // Intro lines for a lowercase cast name read "The Librarian: ...", and the stored new-character name keeps its case.
+  const intro = E.scene({series:"Caps Intro", hero:{name:"Tess", power:"wind"}, world:"academy", ep:3, sceneInEp:1, sceneNo:16, epChain:{ep:3, t:data.CHAINS[0].t},
+    stats:{power:5,bond:5,resolve:5}, cast:[], scene:{location:"X", beats:[]}, roleCast: lowerCast}, "I act", "bond");
+  if(intro.newCharacters.some(c => /^[A-Z]/.test(c.name) && /^the /i.test(c.name))) bad.push("stored new-character name was capitalised");
+  // The daily letter (real data if merged) with a lowercase sender name.
+  let letters = 0;
+  for(const role of ["A","R","M"]) for(let tier = 0; tier <= 3; tier++) for(let d = 1; d <= 6; d++){
+    const a = E.letter({series:"Caps Letter", hero:{name:"Tess", power:"wind"}, world:worlds[d % worlds.length], ep:4, sceneNo:20, cast:[], memory:["— Episode 3: Night —"], roleCast:lowerCast}, role, tier, "2026-05-0" + d);
+    if(!a) continue; letters++;
+    [...a.lines, ...a.replies, a.keepsake].forEach(l => test(`letter ${role}${tier}`, l));
+  }
+  ok("R19c sentence starts and speaker labels capitalised", !bad.length, bad.slice(0,5).join("; ") || `${n} chain scenes and ${letters} letters, ${lines} lines checked`);
+} catch(e){ ok("R19c sentence starts and speaker labels capitalised", false, e.message); }
 
 /* ---------- runtime checks ---------- */
 const MOCK = (delay) => `window.__calls=0;window.__prompts=[];window.claude={use:async n=>n==='sample'?Object.assign(async()=>({text:''}),{json:async(p,o)=>{window.__calls++;window.__prompts.push(p);await new Promise((r,j)=>{const t=setTimeout(r,${delay});o&&o.signal&&o.signal.addEventListener('abort',()=>{clearTimeout(t);j({code:'cancelled'})})});const fin=p.includes('FINAL scene');return {episodeTitle:p.includes('FIRST scene')?'Ep':'',location:'Rooftop',time:'dusk',mood:fin?'battle':'calm',beats:[{speaker:'Narrator',text:'Beat one.'},{speaker:'Rin',text:'Beat two!'}],choices:[{text:'A',tag:'power'},{text:'B',tag:'bond'},{text:'C',tag:'resolve'}],special:{text:'Big',tag:'power',min:3},newCharacters:[{name:'Rin',role:'Rival',color:'#ff0000'}],bondChanges:{Rin:2,rin:2,RIN:2},memory:'m',episodeEnd:fin,nextEpisodeTitle:fin?'Next':'',keyChoice:fin?'k':''}}}):null};`;

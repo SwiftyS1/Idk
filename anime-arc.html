@@ -2235,6 +2235,14 @@ const Engine = (() => {
   }
   const fill = (str, x) => String(str).replace(/\{(H|A|R|M|X|L|O|F|T|P|C|ATMO)\}/g, (_, k) => x[k] || "");
   const cap1 = t => t ? t[0].toUpperCase() + t.slice(1) : t;
+  /* Capitalise a lowercase letter that starts a sentence after slot filling (a slot like "the Librarian" can land there):
+     at the start, or after . ! ? (then an optional closing quote) and spaces. Not after an abbreviation such as "a.m." or a
+     single letter, nor after "vs." / "e.g." / "i.e.". */
+  const ABBR = /^(?:[A-Za-z]\.)*[A-Za-z]$|^(?:vs|e\.g|i\.e|approx)$/i;
+  const capSent = t => String(t).replace(/(^|[.!?]+["\u201d\u2019']?[ ]+)(["\u201c\u2018']?)([a-z])/g, (m, p, q, c, off, all) => {
+    if(p && p[0] === "." && p[1] !== "." && ABBR.test((/(\S*)$/.exec(all.slice(0, off)) || ["",""])[1])) return m;
+    return p + q + c.toUpperCase();
+  });
 
   /* Daily letter (P-004): the writer's LETTERS / LETTER_REPLIES / LETTER_KEEPSAKES may be missing or malformed, so check
      before use. The logic picks the sender and tier; the engine only writes the letter, the same one for the same series,
@@ -2266,7 +2274,7 @@ const Engine = (() => {
     const x = Object.assign({}, ctxFor(s, r), {EPT: lastEpTitle(s)});
     // One pass with a function replacement: a "$&" in an episode title stays literal, and slot text inside a filled value
     // (a hero named "{EPT}") is never scanned again (L08 spirit).
-    const f = (str, n) => clean(String(str).replace(/\{(EPT|H|A|R|M|X|L|O|F|T|P|C|ATMO)\}/g, (_, k) => x[k] || ""), n);
+    const f = (str, n) => capSent(clean(String(str).replace(/\{(EPT|H|A|R|M|X|L|O|F|T|P|C|ATMO)\}/g, (_, k) => x[k] || ""), n));
     const lines = [f(pickR(r, L.open), 160), f(pickR(r, body), 160)];
     if(x.EPT && strArr(L.ref)) lines.push(f(pickR(r, L.ref), 160));
     lines.push(f(pickR(r, close), 160));
@@ -2300,6 +2308,12 @@ const Engine = (() => {
     ? WORLD_CHAINS.filter(c => c && typeof c.t === "string" && Array.isArray(c.parts) && c.parts.length) : [];
   const chainByTitle = t => (typeof t === "string" && t && (CHAINS.find(c => c.t === t) || worldChains().find(c => c.t === t))) || null;
   const isChainEp = (seed, ep) => ep >= 2 && rng(seed * 97 + ep * 131)() <= .68;
+  // Season finale episodes never start a chain under the P-005 rule: the season ending replaces the episode's last scene,
+  // so a chain there would lose its part 5. Same test as the logic's isSeasonFinaleEp (SEASON_LEN is outside the engine,
+  // and absent when tools/check.js loads the engine alone).
+  const FIN_EVERY = typeof SEASON_LEN !== "undefined" ? SEASON_LEN : 6;
+  const isFinaleEp = ep => ep % FIN_EVERY === 0;
+  const legacyPick = s => CHAINS[(seriesSeed(s) + s.ep * 5) % Math.min(LEGACY_CHAINS, CHAINS.length)];
   const inWorld = (c, w) => Array.isArray(c.w) ? c.w.includes(w) : c.w === w;
   function chainOrder(s){
     const seed = seriesSeed(s), r = rng((seed ^ 0x5ca1ab1e) >>> 0);
@@ -2314,9 +2328,10 @@ const Engine = (() => {
     const seed = seriesSeed(s);
     if(!isChainEp(seed, s.ep)) return null;
     // An episode already under way in a save from before P-005 (no stored pick): keep the storyline it started with.
-    if(s.sceneInEp > 0) return CHAINS[(seed + s.ep * 5) % Math.min(LEGACY_CHAINS, CHAINS.length)];
+    if(s.sceneInEp > 0) return legacyPick(s);
+    if(isFinaleEp(s.ep)) return null;
     let n = 0;
-    for(let e = 2; e < s.ep; e++) if(isChainEp(seed, e)) n++;
+    for(let e = 2; e < s.ep; e++) if(isChainEp(seed, e) && !isFinaleEp(e)) n++;
     const order = chainOrder(s);
     return order[n % order.length];
   }
@@ -2326,6 +2341,9 @@ const Engine = (() => {
     const st = s.epChain && typeof s.epChain === "object" && s.epChain.ep === s.ep ? s.epChain : null;
     if(st){
       if(st.t === "") return null;
+      // A finale episode never runs a chain under the new rule, so a stored chain there is only kept when it is the legacy
+      // pick an old mid-episode save stored on its next scene (that path stays as it was); anything else is ignored.
+      if(isFinaleEp(s.ep)) return isChainEp(seriesSeed(s), s.ep) && legacyPick(s).t === st.t ? legacyPick(s) : null;
       const c = chainByTitle(st.t);
       if(c) return c;
     }
@@ -2365,9 +2383,11 @@ const Engine = (() => {
         if(role && !seen.has(sp.toLowerCase()) && !seen.has(String(role[0]).toLowerCase())){
           seen.add(sp.toLowerCase());
           newChars.push({name: role[0], role: role[1]});
-          beats.push({speaker:"Narrator", text: `${role[0]}: ${role[1]}.`});
+          beats.push({speaker:"Narrator", text: capSent(`${cap1(role[0])}: ${role[1]}.`)});
         }
-        beats.push({speaker: sp, text: cap1(text)});
+        // The label is capitalised for display; the stored cast name (newChars) keeps its own case, and the game matches
+        // speakers to the cast case-insensitively.
+        beats.push({speaker: cap1(sp), text: capSent(text)});
       }
       return {beats, newChars};
     };
@@ -2437,7 +2457,7 @@ const Engine = (() => {
     const body = tpl.follow || tpl;
     const choices = last && !bd
       ? [{text:"See what happens next", tag:"resolve"}]
-      : (body.c || EVENTS[0].c).map(([t, g]) => ({text: cap1(fill(t, x)), tag: g}));
+      : (body.c || EVENTS[0].c).map(([t, g]) => ({text: capSent(fill(t, x)), tag: g}));
     const st = pickR(r, ["power","bond","resolve"]);
     const special = last || bd ? null : {text: fill(pickR(r, SPECIAL[st]), x), tag: st, min: 3 + Math.floor(r() * 7) + Math.floor(s.ep / 2)};
     const bondChanges = {};
@@ -2449,7 +2469,7 @@ const Engine = (() => {
       episodeTitle: "", location: cap1(x.L.replace(/^(a|an|the) /i, "")), time: pickR(r, ["day","dusk","night"]),
       mood: tpl.mood || "calm", beats, choices, special: null,
       newCharacters: newChars.map(c => ({name: c.name, role: c.role, color: PALETTE[(hash(c.name)) % PALETTE.length]})),
-      bondChanges, memory: cap1(fill(tpl.m || "{H} and {" + bd.role + "} shared a quiet moment.", x)),
+      bondChanges, memory: capSent(fill(tpl.m || "{H} and {" + bd.role + "} shared a quiet moment.", x)),
       episodeEnd: false, nextEpisodeTitle: "", keyChoice: "", reveal: cap1(fill(tpl.reveal || "", x)),
     };
     return {
@@ -2460,7 +2480,7 @@ const Engine = (() => {
       beats, choices, special,
       newCharacters: newChars.map((c, i) => ({name: c.name, role: c.role, color: PALETTE[(hash(c.name)) % PALETTE.length]})),
       bondChanges,
-      memory: cap1(fill(body.m || tpl.m || "The story moved on at {L}.", x)),
+      memory: capSent(fill(body.m || tpl.m || "The story moved on at {L}.", x)),
       episodeEnd: last,
       nextEpisodeTitle: last ? `${pickR(r, ADJ)} ${pickR(r, NOUN)}` : "",
       keyChoice: seTpl ? `Season ${Math.ceil(s.ep / 6)} ended with ${clean(s.seasonEnding.name, 40) || "a new dawn"}.` : last ? (chain ? `Storyline complete: ${chain.t}. Part of ${arc}.` : `This episode was part of ${arc}.`) : "",
@@ -2947,6 +2967,7 @@ function pushBacklog(speaker, text){
 }
 
 let lastSpeaker = "";
+const capFirst = t => { t = String(t || ""); return t ? t[0].toUpperCase() + t.slice(1) : t; };
 function showLine(speaker, text){
   const info = speakerInfo(speaker);
   pushBacklog(info.kind==="mono" ? `${info.name} (thoughts)` : info.name, text);
@@ -2954,7 +2975,8 @@ function showLine(speaker, text){
   plate.className = "name" + (info.kind==="narr" ? " narr" : "");
   plate.style.background = info.kind==="narr" ? "" : (info.kind==="mono" ? "#1f5f73" : info.color);
   plate.style.color = info.kind==="narr" ? "" : (isLight(info.color) && info.kind!=="mono" ? "#1a1230" : "#fff");
-  $("speaker").textContent = info.kind==="mono" ? `${info.name} · thinking` : info.name;
+  const label = capFirst(info.name);   // "the Librarian" shows as "The Librarian"; the cast keeps its stored name
+  $("speaker").textContent = info.kind==="mono" ? `${label} · thinking` : label;
   const p = $("line");
   p.className = info.kind==="narr" ? "narr" : info.kind==="mono" ? "mono" : "";
   p.dataset.full = text;
@@ -3824,7 +3846,7 @@ function openPanel(showLog){
     cl.append(m);
   });
   const bl = $("backlogList"); bl.replaceChildren();
-  state.backlog.slice(-30).forEach(l=>{ const li=document.createElement("li"); const b=document.createElement("b"); b.textContent = l.speaker+": "; li.append(b, document.createTextNode(l.text)); bl.append(li); });
+  state.backlog.slice(-30).forEach(l=>{ const li=document.createElement("li"); const b=document.createElement("b"); b.textContent = capFirst(l.speaker)+": "; li.append(b, document.createTextNode(l.text)); bl.append(li); });
   $("backlogWrap").hidden = !state.backlog.length;
   const bg = $("badgeList"); bg.replaceChildren();
   BADGES.forEach(bd=>{
