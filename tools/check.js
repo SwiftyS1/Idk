@@ -696,6 +696,84 @@ try {
       : `${ECHO_STUB_NOTE}${titles.length} chains x 3 tags x their worlds x (6 seeds + longest slots): ${fills} fills, longest ${worst.n}/${CAP} (${worst.t}), none cut, no repeated words`);
 } catch(e){ ok("R20e echo labels fit the cap uncut, no repeated words (L29)", false, e.message); }
 
+/* R21a (P-007): battle clash rules in node. The pure block (/* ---------- battle clash rules ... end battle clash rules)
+   is evaluated as written: grades, zone widths (24 + highest stat, cap 40; reduced motion +6, cap 46), the marker sweep,
+   and the frequency rule over 1000 scenes (at most one clash per episode, only in a battle scene that is not a bond-moment
+   interlude, always the episode's first such scene, deterministic, and a reload never adds a second). Then the outcome line:
+   Engine.clashLine in all 12 worlds x 4 grades x 8 scenes: filled, <= 200, no slot left, no lowercase sentence start,
+   the same line for the same scene; the writer's CLASH_LINES (if merged) must be {S,A,B,C} lists of usable strings. */
+try {
+  const a = js.indexOf("/* ---------- battle clash rules"), z = js.indexOf("/* ---------- end battle clash rules");
+  if(a < 0 || z < 0) throw new Error("battle clash rules block not found");
+  const clampN = (v, lo, hi, d) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
+  const R = new Function("clampN", "TAGS", js.slice(a, z) + "\nreturn {CLASH_ROUNDS, CLASH_SWEEP, CLASH_SWEEP_RM, CLASH_GRADES, clashZoneWidth, clashGrade, clashPos, clashHit, clashDueFor};")(clampN, ["power","bond","resolve"]);
+  const bad = [];
+  [[0,"C"],[1,"B"],[2,"A"],[3,"S"],[4,"S"],[-1,"C"],["x","C"]].forEach(([h, g]) => { if(R.clashGrade(h) !== g) bad.push(`grade(${h}) = ${R.clashGrade(h)}, want ${g}`); });
+  const zw = (hi, rm, other) => R.clashZoneWidth({power:other ?? 0, bond:hi, resolve:0}, rm);
+  [[0,24],[1,25],[5,29],[10,34],[16,40],[17,40],[20,40]].forEach(([hi, w]) => {
+    if(zw(hi, false) !== w) bad.push(`zone at highest stat ${hi} = ${zw(hi, false)}, want ${w}`);
+    if(zw(hi, true) !== w + 6) bad.push(`reduced-motion zone at ${hi} = ${zw(hi, true)}, want ${w + 6}`);
+  });
+  if(R.clashZoneWidth({power:99, bond:"<b>", resolve:-4}, true) !== 46) bad.push("tampered stats: zone not capped at 46");
+  if(R.clashZoneWidth(null, false) !== 24) bad.push("missing stats: zone not 24");
+  if(R.CLASH_ROUNDS !== 3 || R.CLASH_SWEEP !== 1600 || R.CLASH_SWEEP_RM !== 2400) bad.push("rounds/sweep constants changed");
+  const S = R.CLASH_SWEEP;
+  [[0,0],[S/4,50],[S/2,100],[3*S/4,50],[S,0],[S*1.5,100]].forEach(([t, p]) => { if(Math.abs(R.clashPos(t, S) - p) > 1e-6) bad.push(`pos(${t}) = ${R.clashPos(t, S)}, want ${p}`); });
+  if(!R.clashHit(30, 20, 24) || R.clashHit(19.9, 20, 24) || R.clashHit(44.1, 20, 24)) bad.push("clashHit edges wrong");
+  // Frequency over 1000 scenes, two identical runs.
+  const lcg = seed => { let x = seed >>> 0 || 1; return () => (x = (Math.imul(x, 1664525) + 1013904223) >>> 0) / 4294967296; };
+  const run = () => {
+    const r = lcg(707), out = [];
+    let ep = 1, k = 0, clashEp = 0;
+    const perEp = {}, firstBattle = {};
+    for(let n = 0; n < 1000; n++){
+      const interlude = k > 0 && r() < .12, mood = r() < .3 ? "battle" : ["calm","tense","mystery"][Math.floor(r() * 3)];
+      const sc = {mood, interlude};
+      const due = R.clashDueFor(clashEp, ep, sc);
+      if(due !== R.clashDueFor(clashEp, ep, sc)) bad.push("clashDueFor not deterministic");
+      if(due){ clashEp = ep; perEp[ep] = (perEp[ep] || 0) + 1; if(mood !== "battle" || interlude) bad.push(`scene ${n}: clash in a ${interlude ? "bond moment" : mood} scene`); }
+      if(due && R.clashDueFor(clashEp, ep, sc)) bad.push(`scene ${n}: a reload/retry would add a second clash`);
+      if(mood === "battle" && !interlude && !(ep in firstBattle)) firstBattle[ep] = due;
+      out.push(due ? 1 : 0);
+      if(!interlude && ++k >= 5){ ep++; k = 0; }
+    }
+    return {out: out.join(""), perEp, firstBattle, eps: ep};
+  };
+  const r1 = run(), r2 = run();
+  if(r1.out !== r2.out) bad.push("two runs differ");
+  Object.entries(r1.perEp).forEach(([e, n]) => { if(n > 1) bad.push(`ep ${e}: ${n} clashes`); });
+  Object.entries(r1.firstBattle).forEach(([e, d]) => { if(!d) bad.push(`ep ${e}: first battle scene had no clash`); });
+  const clashes = r1.out.split("").filter(c => c === "1").length;
+  if(R.clashDueFor("x", 1, {mood:"battle"}) !== true || R.clashDueFor(0, 1, null) !== false) bad.push("clashDueFor bad inputs");
+  // Outcome lines.
+  let lines = 0, lineNote = "";
+  if(!ENG || typeof ENG.clashLine !== "function") bad.push("Engine.clashLine missing");
+  else {
+    const worlds = [...js.matchAll(/\{id:"([a-z]+)", name:"[^"]+", blurb:"[^"]*", desc:/g)].map(m=>m[1]);
+    const SENT = /(^|[.!?]["”']? +)[a-z]/;
+    let fb = 0;
+    for(const world of worlds) for(const g of ["S","A","B","C"]) for(let n = 0; n < 8; n++){
+      const s = {series:"Clash Check " + n, hero:{name:["Tess","Kai","Ren","Haruka"][n % 4], power:"wind magic"}, world, ep:2 + n, sceneInEp:2, sceneNo:10 + n, stats:{power:5,bond:5,resolve:5}, cast:[], scene:{}};
+      const l = ENG.clashLine(s, g, s.sceneNo), l2 = ENG.clashLine(s, g, s.sceneNo);
+      lines++;
+      if(!l || !l.text){ bad.push(`${world}/${g}: no line`); continue; }
+      if(l.fallback) fb++;
+      if(JSON.stringify(l) !== JSON.stringify(l2)) bad.push(`${world}/${g}: line not deterministic`);
+      if(l.text.length > 200 || /\{[A-Z]+\}/.test(l.text) || SENT.test(l.text)) bad.push(`${world}/${g}: bad line "${l.text.slice(0, 70)}"`);
+      if(typeof l.speaker !== "string" || !l.speaker) bad.push(`${world}/${g}: no speaker`);
+    }
+    if(ENG.clashLine({series:"x", hero:{name:"T", power:"p"}, world:"academy", ep:1}, "Z", 1) !== null) bad.push("unknown grade gave a line");
+    lineNote = fb === lines ? "generic fallback lines (CLASH_LINES not merged yet)" : fb ? `${fb} of ${lines} fell back to generic lines` : "writer's CLASH_LINES";
+    if(fb && fb < lines) bad.push(`${fb} of ${lines} lines fell back: some CLASH_LINES grades are missing or malformed`);
+  }
+  if(/\bconst CLASH_LINES\s*=/.test(js)){
+    const m = js.indexOf("const CLASH_LINES");
+    if(!/^const CLASH_LINES\s*=\s*\{/.test(js.slice(m))) bad.push("CLASH_LINES must be an object {S,A,B,C}");
+  }
+  ok("R21a clash rules: grades, zone widths, sweep, once per episode, outcome lines", !bad.length, bad.slice(0, 6).join("; ") ||
+    `grades 3/2/1/0 = S/A/B/C; zone 24..40 (+6 reduced motion, max 46); 1000 scenes over ${r1.eps} eps: ${clashes} clashes, never 2 in an episode, always the first battle scene, deterministic; ${lines} outcome lines OK (${lineNote})`);
+} catch(e){ ok("R21a clash rules: grades, zone widths, sweep, once per episode, outcome lines", false, e.message); }
+
 /* ---------- runtime checks ---------- */
 const MOCK = (delay) => `window.__calls=0;window.__prompts=[];window.claude={use:async n=>n==='sample'?Object.assign(async()=>({text:''}),{json:async(p,o)=>{window.__calls++;window.__prompts.push(p);await new Promise((r,j)=>{const t=setTimeout(r,${delay});o&&o.signal&&o.signal.addEventListener('abort',()=>{clearTimeout(t);j({code:'cancelled'})})});const fin=p.includes('FINAL scene');return {episodeTitle:p.includes('FIRST scene')?'Ep':'',location:'Rooftop',time:'dusk',mood:fin?'battle':'calm',beats:[{speaker:'Narrator',text:'Beat one.'},{speaker:'Rin',text:'Beat two!'}],choices:[{text:'A',tag:'power'},{text:'B',tag:'bond'},{text:'C',tag:'resolve'}],special:{text:'Big',tag:'power',min:3},newCharacters:[{name:'Rin',role:'Rival',color:'#ff0000'}],bondChanges:{Rin:2,rin:2,RIN:2},memory:'m',episodeEnd:fin,nextEpisodeTitle:fin?'Next':'',keyChoice:fin?'k':''}}}):null};`;
 
@@ -710,7 +788,10 @@ async function runtime(){
   const srv = require("http").createServer((q, r) => { r.writeHead(200, {"content-type":"text/html; charset=utf-8", "cache-control":"no-store"}); r.end(q.url.startsWith("/echo-stub.html") ? withEchoStub(fs.readFileSync(FILE, "utf8")) : fs.readFileSync(FILE)); });
   await new Promise(r => srv.listen(0, "127.0.0.1", r));
   const URL = `http://127.0.0.1:${srv.address().port}/anime-arc.html`, ECHO_URL = `http://127.0.0.1:${srv.address().port}/echo-stub.html`;
-  const page = async (init, w=390, h=844, url) => { const p = await b.newPage({viewport:{width:w,height:h}}); p.errs = []; p.on("pageerror", e => p.errs.push(e.message)); p.on("dialog", d => { p.errs.push("DIALOG " + d.message()); d.dismiss(); }); if(init) await p.addInitScript(init); await p.goto(url || URL); return p; };
+  /* P-007: every page skips a battle clash by itself (Skip button, grade B), so the older checks play through battle scenes
+     unchanged and still exercise the clash opening and closing. R21 pages opt out with window.__clashManual. */
+  const CLASH_AUTO = `document.addEventListener("DOMContentLoaded",()=>{if(window.__clashManual)return;const c=document.getElementById("clash");if(!c)return;new MutationObserver(()=>{if(!c.hidden){window.__clashSkips=(window.__clashSkips||0)+1;setTimeout(()=>{const k=document.getElementById("clashSkip");if(!c.hidden&&k)k.click();},0);}}).observe(c,{attributes:true,attributeFilter:["hidden"]});});`;
+  const page = async (init, w=390, h=844, url) => { const p = await b.newPage({viewport:{width:w,height:h}}); p.errs = []; p.on("pageerror", e => p.errs.push(e.message)); p.on("dialog", d => { p.errs.push("DIALOG " + d.message()); d.dismiss(); }); await p.addInitScript(CLASH_AUTO); if(init) await p.addInitScript(init); await p.goto(url || URL); return p; };
   const ready = async (p) => { for(let i=0;i<60;i++){ if(await p.locator(".titlecard").count()) await p.click(".titlecard").catch(()=>{}); if(await p.isVisible("#dlg") && (await p.textContent("#line")).length) return true; await p.waitForTimeout(100); } return false; };
   const pump = async (p, scenes) => {
     for(let n=0; n<scenes; n++){
@@ -1628,6 +1709,238 @@ async function runtime(){
         ok("R20d lasting choices in Claude mode + missing-data fallback", !bad.length && !p.errs.length, (bad.slice(0, 5).join("; ") + (p.errs.length ? " errors " + p.errs.join(" | ") : "")) ||
           `prompt has 3 fenced labels and the callback; marked used on commit${!ECHO_REAL[0] && !ECHO_REAL[1] ? "; built-in with no data: used+skip, not listed" : " (missing-data fallback not exercised: real data present)"}`);
         await p.close(); }
+    }
+
+    /* R21b-d (P-007): the battle clash in the real game. Pages set window.__clashManual (every other check's page skips clashes
+       automatically, see CLASH_AUTO) and window.__arcTest, whose clash() hook reads the open round's zone and the marker's
+       position at that instant, so a test tap lands in or out of the zone on purpose. Taps are clicks on .clash-in. */
+    { const MAN = `window.__clashManual=1;window.__arcTest={};window.__opened=0;window.__dlgClicks=0;document.addEventListener("DOMContentLoaded",()=>{const c=document.getElementById("clash");new MutationObserver(()=>{if(!c.hidden)window.__opened++;}).observe(c,{attributes:true,attributeFilter:["hidden"]});document.getElementById("dlg").addEventListener("click",()=>window.__dlgClicks++);});`;
+      const PREFS = obj => `if(!localStorage.getItem("__seededPrefs")){localStorage.setItem("__seededPrefs","1");localStorage.setItem("your-own-arc-prefs-v1",${JSON.stringify(JSON.stringify(obj))});}`;
+      const battle = extra => story("Clash Test", Object.assign({stats:{power:4,bond:4,resolve:4}, ep:2, sceneInEp:2, sceneNo:7, sinceBond:0, clashEp:2,
+        scene:{location:"Arena", mood:"battle", beats:[{speaker:"Narrator",text:"Steel rings."},{speaker:"Tess",text:"Here I come!"}], choices:[{text:"Strike first",tag:"power"},{text:"Cover Mio",tag:"bond"},{text:"Hold steady",tag:"resolve"}], clash:{grade:""}}}, extra || {}));
+      const isOpen = p => p.evaluate(() => !document.getElementById("clash").hidden);
+      const toClash = async p => { for(let i = 0; i < 80; i++){ if(await isOpen(p)) return true; if(await p.locator(".endcard").count()) await p.locator(".endcard button").first().click().catch(()=>{}); else await p.evaluate(() => document.getElementById("dlg").click()); await p.waitForTimeout(60); } return false; };
+      // One round: wait for it to be live, then click when the marker is in (hit) or well outside (miss) the zone, `times` times
+      // in one go (a double/triple tap). "wait" taps nothing (the round times out). Returns the round index that was played.
+      const round = (p, how, times) => p.evaluate(([how, times]) => new Promise(res => {
+        const t0 = performance.now(), C = () => window.__arcTest.clash();
+        const f = () => {
+          const c = C();
+          if(!c) return res({err:"clash closed"});
+          if(performance.now() - t0 > 9000) return res({err:"no chance to " + how});
+          if(c.locked || c.done){ requestAnimationFrame(f); return; }
+          const r0 = c.round;
+          if(how === "wait"){ const g = () => { const d = C(); if(!d || d.round > r0 || d.done) return res({round:r0}); requestAnimationFrame(g); }; return g(); }
+          const inside = c.pos > c.zl + 3 && c.pos < c.zl + c.zw - 3, outside = c.pos < c.zl - 8 || c.pos > c.zl + c.zw + 8;
+          if(how === "hit" ? inside : outside){ for(let i = 0; i < (times || 1); i++) document.querySelector(".clash-in").click(); return res({round:r0, after:C()}); }
+          requestAnimationFrame(f);
+        };
+        f();
+      }), [how, times || 1]);
+      const pips = p => p.evaluate(() => [...document.querySelectorAll(".clash-pips .pip")].map(x => x.classList.contains("hit") ? "h" : x.classList.contains("miss") ? "m" : "-").join(""));
+      const waitClosed = async p => { for(let i = 0; i < 60; i++){ if(!(await isOpen(p))) return true; await p.waitForTimeout(50); } return false; };
+      const choicesUp = async p => { for(let i = 0; i < 160; i++){ if(await p.locator(".choice:not(.locked)").count()) return true; if(await p.locator(".endcard").count()) await p.locator(".endcard button").first().click().catch(()=>{}); else if(i % 4 === 3) await p.evaluate(() => document.getElementById("dlg").click()); await p.waitForTimeout(50); } return false; };
+      const pickPower = async (p, n0) => { await p.locator(".choice:not(.locked)").first().click({timeout:2000}).catch(()=>{}); for(let j = 0; j < 60; j++){ const st = await readKey(p, SK); if(st && st.sceneNo > n0) return st; await p.waitForTimeout(100); } return readKey(p, SK); };
+      const errs = (...ps) => ps.flatMap(x => x.errs).length ? " errors " + ps.flatMap(x => x.errs).join(" | ") : "";
+
+      // R21b (1) built-in: hit x3 (the first one a triple tap) = S; result shown; choices get focus; S bonus applies once on commit.
+      { const bad = [], p = await page(MAN + seed(battle()));
+        await p.click("#continueBtn"); await ready(p);
+        if(!(await toClash(p))) bad.push("clash never opened");
+        else {
+          if(await p.locator(".choice").count()) bad.push("choices shown under the clash");
+          const first = await p.evaluate(() => document.getElementById("clash").classList.contains("first"));
+          if(!first) bad.push("first clash ever: no .first class for the prominent hint");
+          const r1 = await round(p, "hit", 3);
+          if(r1.err || !r1.after || r1.after.round !== 1 || r1.after.hits !== 1) bad.push("triple tap: " + JSON.stringify(r1));
+          const r2 = await round(p, "hit"), r3 = await round(p, "hit");
+          if(r2.err || r3.err) bad.push("rounds 2/3: " + JSON.stringify([r2, r3]));
+          await p.waitForTimeout(80);
+          const v = await p.evaluate(() => ({res: !document.querySelector(".clash-result").hidden, g: document.querySelector(".clash-result .grade").textContent}));
+          if(!v.res || v.g !== "S") bad.push("result " + JSON.stringify(v));
+          if(await pips(p) !== "hhh") bad.push("pips " + await pips(p));
+          if(!(await waitClosed(p))) bad.push("clash did not close");
+          if(!(await choicesUp(p))) bad.push("no choices after the clash");
+          const foc = await p.evaluate(() => !!(document.activeElement && document.activeElement.closest && document.activeElement.closest("#choiceArea .choice")));
+          if(!foc) bad.push("focus not on the choices");
+          const st = await readKey(p, SK);
+          if(!st.scene.clash || st.scene.clash.grade !== "S") bad.push("saved clash " + JSON.stringify(st.scene.clash));
+          if(st.memory.filter(m => m === "⚔ Clash: S").length !== 1) bad.push("memory line missing");
+          const bl = st.backlog[st.backlog.length - 1] || {};
+          if(bl.speaker !== "⚔ Clash: S" || !bl.text) bad.push("backlog " + JSON.stringify(bl));
+          const prefs = await p.evaluate(() => JSON.parse(localStorage.getItem("your-own-arc-prefs-v1") || "{}"));
+          if(prefs.clashSeen !== true) bad.push("clashSeen not stored");
+          const st2 = await pickPower(p, st.sceneNo);
+          if(st2.sceneNo !== st.sceneNo + 1 || st2.stats.power !== 6 || st2.stats.bond !== 4 || st2.stats.resolve !== 4) bad.push(`after a power pick: ${JSON.stringify(st2.stats)}, want power 6 (1 + S bonus)`);
+          if(st2.scene.clash) bad.push("next scene inherited a clash " + JSON.stringify(st2.scene.clash));
+          // A player who has seen a clash (clashSeen in prefs; each test page is a fresh profile, so it is seeded): no .first.
+          const q = await page(MAN + PREFS({clashSeen:true}) + seed(battle()));
+          await q.click("#continueBtn"); await ready(q); await toClash(q);
+          if(await q.evaluate(() => document.getElementById("clash").classList.contains("first"))) bad.push(".first shown again after clashSeen");
+          await q.close();
+        }
+        ok("R21b clash S: triple tap counts once, grade, outcome line, focus, S bonus once on commit", !bad.length && !p.errs.length, (bad.slice(0, 5).join("; ") + errs(p)) || "hit (triple tap) + hit + hit = S, result shown, ⚔ memory/backlog, focus on choices, power 4 -> 6, no bonus carried on");
+        await p.close(); }
+
+      // R21b (2) miss + hit + no tap = B (the timeout counts as a miss); no bonus.
+      { const bad = [], p = await page(MAN + seed(battle()));
+        await p.click("#continueBtn"); await ready(p);
+        if(!(await toClash(p))) bad.push("clash never opened");
+        else {
+          const a = await round(p, "miss"), b2 = await round(p, "hit"), c = await round(p, "wait");
+          if(a.err || b2.err || c.err) bad.push(JSON.stringify([a, b2, c]));
+          await p.waitForTimeout(80);
+          if(await pips(p) !== "mhm") bad.push("pips " + await pips(p));
+          await waitClosed(p); await choicesUp(p);
+          const st = await readKey(p, SK);
+          if(!st.scene.clash || st.scene.clash.grade !== "B") bad.push("grade " + JSON.stringify(st.scene.clash));
+          const st2 = await pickPower(p, st.sceneNo);
+          if(st2.stats.power !== 5) bad.push("power " + st2.stats.power + ", want 5 (no bonus for B)");
+        }
+        ok("R21b clash B: miss, hit, timeout; no bonus", !bad.length && !p.errs.length, (bad.slice(0, 5).join("; ") + errs(p)) || "miss + hit + no tap (2 sweeps) = B, power 4 -> 5");
+        await p.close(); }
+
+      // R21b (3) reload mid-clash with no grade restarts at round 1; reload while the result shows keeps the stored grade.
+      { const bad = [], p = await page(MAN + seed(battle()));
+        await p.click("#continueBtn"); await ready(p);
+        await toClash(p);
+        await round(p, "hit");
+        // No ready() here: with every line read, the box stays empty behind the clash, and waiting for text would let round 1 time out.
+        await p.reload(); await p.waitForTimeout(300);
+        if(await p.isVisible("#continueBtn")) await p.click("#continueBtn");
+        const st0 = await readKey(p, SK);
+        if(st0.scene.clash.grade !== "") bad.push("grade stored mid-clash: " + st0.scene.clash.grade);
+        if(!(await toClash(p))) bad.push("clash did not restart after the reload");
+        else {
+          const c0 = await p.evaluate(() => window.__arcTest.clash());
+          if(!c0 || c0.round !== 0 || c0.hits !== 0 || await pips(p) !== "---") bad.push("restart not at round 1 " + JSON.stringify(c0));
+          await round(p, "miss"); await round(p, "miss"); await round(p, "miss");
+          await p.waitForTimeout(100);
+          const mid = await readKey(p, SK);
+          if(mid.scene.clash.grade !== "C") bad.push("grade C not stored before the result closes: " + mid.scene.clash.grade);
+          await p.reload(); await p.waitForTimeout(300);
+          if(await p.isVisible("#continueBtn")) await p.click("#continueBtn");
+          await ready(p);
+          await choicesUp(p);
+          const opened = await p.evaluate(() => window.__opened), st = await readKey(p, SK);
+          if(opened) bad.push("clash opened again after the grade was stored");
+          if(st.scene.clash.grade !== "C" || st.memory.filter(m => m.startsWith("⚔ Clash")).length !== 1) bad.push("after reload " + JSON.stringify({g: st.scene.clash, mem: st.memory.filter(m => m.startsWith("⚔"))}));
+        }
+        ok("R21b reload mid-clash: restarts only without a stored grade, never re-rolls", !bad.length && !p.errs.length, (bad.slice(0, 5).join("; ") + errs(p)) || "reload in round 2 -> round 1 again; reload during the C result -> no clash, C kept, one memory line");
+        await p.close(); }
+
+      // R21b (4) Claude mode with Instant choices: prefetch waits for the grade, its prompts carry it, and the prefetched scene
+      // gets the S bonus exactly once (no new call on the pick).
+      { const bad = [], p = await page(MAN + MOCK(50) + seed(battle({engine:"fast", prefetch:true})));
+        await p.click("#continueBtn"); await ready(p);
+        if(!(await toClash(p))) bad.push("clash never opened");
+        else {
+          if(await p.evaluate(() => window.__calls)) bad.push("prefetch started before the clash grade existed");
+          await round(p, "hit"); await round(p, "hit"); await round(p, "hit");
+          await waitClosed(p); await choicesUp(p);
+          let calls = 0;
+          for(let i = 0; i < 40; i++){ calls = await p.evaluate(() => window.__calls); if(calls >= 3) break; await p.waitForTimeout(50); }
+          await p.waitForTimeout(200);
+          const prs = await p.evaluate(() => window.__prompts);
+          if(calls < 3 || !prs.every(x => x.includes("The hero's clash went S."))) bad.push(`prefetch calls ${calls}, prompts with the grade ${prs.filter(x => x.includes("clash went S")).length}`);
+          // The new scene prefetches its own choices, so count prompts for the picked action, not all calls.
+          const st = await readKey(p, SK), mine = () => p.evaluate(() => window.__prompts.filter(x => x.includes("<<<Strike first>>>")).length);
+          const before = await mine();
+          const st2 = await pickPower(p, st.sceneNo);
+          await p.waitForTimeout(150);
+          const after = await mine();
+          if(before !== 1 || after !== before) bad.push(`prompts for the pick: ${before} before, ${after} after (want 1, 1: written by prefetch only)`);
+          if(st2.sceneNo !== st.sceneNo + 1 || st2.stats.power !== 6) bad.push(`prefetched scene: power ${st2.stats.power}, want 6`);
+        }
+        ok("R21b S bonus with a prefetched Claude scene, grade in the prompt", !bad.length && !p.errs.length, (bad.slice(0, 5).join("; ") + errs(p)) || "no prefetch until graded; 3 prefetch prompts say \"The hero's clash went S.\"; pick used prefetch, power 4 -> 6");
+        await p.close(); }
+
+      // R21c: Skip button = B, no bonus; Escape skips; keys and taps behind the clash never reach the story; Menu toggle off
+      // = no clash; Auto and skip modes skip it without opening.
+      { const bad = [], notes = [];
+        { const p = await page(MAN + seed(battle()));
+          await p.click("#continueBtn"); await ready(p); await toClash(p);
+          const st0 = await readKey(p, SK);
+          await p.evaluate(() => { window.__dlgClicks = 0; });   // toClash itself clicked #dlg to read the lines
+          await p.keyboard.press("1"); await p.waitForTimeout(100);
+          await p.evaluate(() => { document.getElementById("clash").click(); });
+          const dl = await p.evaluate(() => window.__dlgClicks);
+          await round(p, "hit");
+          await p.keyboard.press("Enter"); await p.keyboard.press(" "); await p.waitForTimeout(200);
+          const st1 = await readKey(p, SK);
+          if(st1.sceneNo !== st0.sceneNo || st1.beatIdx !== st0.beatIdx) bad.push("a key behind the clash moved the story");
+          if(dl) bad.push("a tap on the clash reached #dlg");
+          await p.evaluate(() => document.getElementById("clashSkip").click());
+          await p.waitForTimeout(80);
+          const g = await p.evaluate(() => document.querySelector(".clash-result .grade").textContent);
+          if(g !== "Skipped") bad.push("skip result text " + g);
+          await waitClosed(p); await choicesUp(p);
+          const st = await readKey(p, SK);
+          if(st.scene.clash.grade !== "B") bad.push("skip grade " + st.scene.clash.grade);
+          const st2 = await pickPower(p, st.sceneNo);
+          if(st2.stats.power !== 5) bad.push("skip gave power " + st2.stats.power);
+          if(p.errs.length) bad.push("errors " + p.errs.join(" | "));
+          await p.close(); notes.push("Skip = B, no bonus; 1/Enter/Space/taps never reach the story"); }
+        { const p = await page(MAN + seed(battle()));
+          await p.click("#continueBtn"); await ready(p); await toClash(p);
+          await p.keyboard.press("Escape"); await waitClosed(p); await choicesUp(p);
+          const st = await readKey(p, SK);
+          if(st.scene.clash.grade !== "B") bad.push("Escape grade " + st.scene.clash.grade);
+          if(!(await p.evaluate(() => !!(document.activeElement && document.activeElement.closest && document.activeElement.closest("#choiceArea .choice"))))) bad.push("Escape: focus not on a choice");
+          if(p.errs.length) bad.push("errors " + p.errs.join(" | "));
+          await p.close(); notes.push("Escape skips"); }
+        { const p = await page(MAN + PREFS({clash:false}) + seed(battle()));
+          await p.click("#continueBtn"); await ready(p);
+          for(let i = 0; i < 6; i++){ await p.evaluate(() => document.getElementById("dlg").click()); await p.waitForTimeout(60); }
+          await choicesUp(p);
+          const st = await readKey(p, SK), opened = await p.evaluate(() => window.__opened);
+          if(opened || st.scene.clash.grade !== "" || st.memory.some(m => m.startsWith("⚔"))) bad.push(`toggle off: opened ${opened}, grade "${st.scene.clash.grade}"`);
+          await p.click("#menuBtn"); await p.waitForTimeout(150);
+          const t = await p.evaluate(() => ({c: document.getElementById("clashToggle").checked, s: document.getElementById("clashState").textContent}));
+          if(t.c || t.s !== "off") bad.push("Menu toggle shows " + JSON.stringify(t));
+          await p.click("#clashToggle");
+          const pr = await p.evaluate(() => JSON.parse(localStorage.getItem("your-own-arc-prefs-v1")));
+          if(pr.clash !== true) bad.push("toggle on not saved");
+          if(p.errs.length) bad.push("errors " + p.errs.join(" | "));
+          await p.close(); notes.push("toggle off: no clash, Menu toggle saves"); }
+        for(const mode of ["autoBtn", "skipBtn"]){
+          const p = await page(MAN + seed(battle()));
+          await p.click("#continueBtn"); await ready(p);
+          await p.click("#" + mode);
+          await choicesUp(p);
+          const st = await readKey(p, SK), opened = await p.evaluate(() => window.__opened);
+          if(opened || st.scene.clash.grade !== "B") bad.push(`${mode}: opened ${opened}, grade "${st.scene.clash.grade}"`);
+          if(p.errs.length) bad.push("errors " + p.errs.join(" | "));
+          await p.close();
+        }
+        notes.push("Auto and Skip modes: B without opening");
+        ok("R21c clash skip paths: Skip, Escape, Menu toggle, Auto/Skip modes, no input leaks", !bad.length, bad.slice(0, 5).join("; ") || notes.join("; "));
+      }
+
+      // R21d: a tampered clash field is sanitized: a forged grade on a calm scene is dropped (no bonus), a junk grade on a battle
+      // scene becomes "not played", HTML never renders, a bad clashEp is reset; an old save without the fields loads cleanly.
+      { const bad = [];
+        const p = await page(MAN + seed(battle({clashEp:"<b>", scene:{location:"Yard", mood:"calm", beats:[{speaker:"Narrator",text:"One."}], choices:[{text:"Push",tag:"power"},{text:"Help",tag:"bond"}], clash:{grade:"S"}}})));
+        await p.click("#continueBtn"); await ready(p);
+        await choicesUp(p);
+        if(await p.evaluate(() => window.__opened)) bad.push("clash opened on a calm scene");
+        const st2 = await pickPower(p, 7);
+        if(st2.stats.power !== 5) bad.push("forged S on a calm scene gave power " + st2.stats.power);
+        if(st2.clashEp !== 0 && st2.clashEp !== st2.ep) bad.push("clashEp " + JSON.stringify(st2.clashEp));
+        const q = await page(MAN + seed(battle({scene:{location:"Arena", mood:"battle", beats:[{speaker:"Narrator",text:"One."}], choices:[{text:"Push",tag:"power"}], clash:{grade:"<img src=x onerror=window.__pwned=1>"}}})));
+        await q.click("#continueBtn"); await ready(q);
+        if(!(await toClash(q))) bad.push("junk grade: clash did not open as unplayed");
+        await q.evaluate(() => document.getElementById("clashSkip").click()); await waitClosed(q); await choicesUp(q);
+        const qs = await readKey(q, SK);
+        if(qs.scene.clash.grade !== "B" || await q.evaluate(() => window.__pwned || document.querySelectorAll("#clash img, #line img").length)) bad.push("junk grade " + JSON.stringify(qs.scene.clash));
+        const r = await page(MAN + seed(battle({scene:{location:"Arena", mood:"battle", interlude:true, beats:[{speaker:"Narrator",text:"One."}], choices:[{text:"Push",tag:"power"}], clash:["S"]}})));
+        await r.click("#continueBtn"); await ready(r);
+        await r.evaluate(() => document.getElementById("dlg").click()); await choicesUp(r);
+        const rs = await readKey(r, SK);
+        if(rs.scene.clash !== null && rs.scene.clash !== undefined) bad.push("array clash on an interlude kept " + JSON.stringify(rs.scene.clash));
+        if(await r.evaluate(() => window.__opened)) bad.push("clash opened in a bond moment");
+        ok("R21d tampered clash fields are sanitized", !bad.length && !p.errs.length && !q.errs.length && !r.errs.length, (bad.slice(0, 5).join("; ") + errs(p, q, r)) || "forged S on calm scene dropped (power +1 only), junk grade -> unplayed, array on interlude dropped, clashEp reset, no injection");
+        await p.close(); await q.close(); await r.close(); }
     }
   } catch(e){ ok("R99 runtime harness", false, e.message); }
   await b.close(); srv.close();
