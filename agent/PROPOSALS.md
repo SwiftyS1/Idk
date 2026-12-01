@@ -19,7 +19,7 @@ Template for each entry (newest first):
 
 ---
 
-## P-008 · Opening and ending credits · PENDING
+## P-008 · Opening and ending credits · APPROVED (2026-12-01, by the owner)
 - Date: 2026-12-01
 - Branch: `proposal/p-008-credits`
 - Builds on: P-007 (pending). Approving P-008 also approves P-007.
@@ -63,7 +63,7 @@ Template for each entry (newest first):
 - Lessons added: L32 (overlays must hold pop-ups), L33 (queue limits must never drop important messages).
 - Not tested: how the two music cues sound, real phones, live Claude mode with credits.
 
-## P-007 · Battle clash · PENDING
+## P-007 · Battle clash · APPROVED (2026-12-01, by the owner, via approve P-008)
 - Date: 2026-11-30
 - Branch: `proposal/p-007-battle-clash`
 - Builds on: approved version (P-006 and earlier).

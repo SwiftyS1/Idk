@@ -16,8 +16,8 @@
 |---|---|---|---|
 | 1 | ✅ Season finales + endings shelf (P-003) | gives every 6 episodes a goal and a payoff | M |
 | 2 | ✅ Lasting consequences (P-006) | choices that come back make the AI story feel real | M |
-| 3 | Battle clash mini-game | turns fights from reading into playing | M |
-| 4 | Opening/ending credits per season | instant "this is a real anime" feeling | S |
+| 3 | ✅ Battle clash mini-game (P-007) | turns fights from reading into playing | M |
+| 4 | ✅ Opening/ending credits per season (P-008) | instant "this is a real anime" feeling | S |
 | 5 | Emotion stickers on portraits (sweat drop, anger mark, sparkles) | cheap, very anime, adds life to every line | S |
 | 6 | Dialogue tones (calm / angry / joking) | more personal choices with no new content | M |
 | 7 | Promises tracker | ties choices to bonds; great for bond moments | S |

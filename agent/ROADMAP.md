@@ -17,8 +17,7 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 - Accessibility: larger text option, high-contrast mode.
 
 ## Proposed
-- P-007 Battle clash mini-game (master priority #3).
-- P-008 Opening and ending credits per season (master priority #4, builds on P-007).
+(none pending)
 
 ## Small fixes found along the way
 - Check the bond banner position on landscape phones (artist).
@@ -31,6 +30,7 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 - Clash outcome lines feel generic in the kitchen and idol worlds; add world-flavoured variants (writer).
 
 ## Done (approved by the owner)
+- P-008 Opening and ending credits and P-007 Battle clash (approved together, 2026-12-01).
 - P-006 Lasting choices, P-005 More story chains, P-004 Daily letter, P-003 Season finales + endings shelf, P-002 Save codes + phone top-bar fix (approved together via "approve P-006", 2026-11-30).
 - P-001 Bond moments: backstory interludes at bond 3/6/9 for the ally, rival and mentor (approved 2026-11-30).
 - Story engine, 12 worlds, story chains, anime line-art characters and character customization, music and sound effects (all built in the original session).
