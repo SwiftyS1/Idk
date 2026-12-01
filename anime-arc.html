@@ -481,6 +481,13 @@ button{cursor:pointer}
   padding:8px 18px;border-radius:999px;border:1px solid rgba(255,255,255,.32);background:rgba(10,6,24,.35);color:rgba(255,255,255,.82);
   font-family:var(--f-ui);font-weight:700;font-size:12px;letter-spacing:.14em;text-transform:uppercase;backdrop-filter:blur(4px)}
 .cr-skip:hover{border-color:var(--gold);color:#fff}
+/* "Tap anywhere to skip": small and muted, on the Skip button's row just to its left, inside the bottom strip the roll never enters
+   (so it can't cover roll text). It fades in a second into the sequence; with reduced motion it is simply there. */
+.cr-hint{position:absolute;z-index:3;right:calc(max(16px,env(safe-area-inset-right,0px)) + 100px);bottom:calc(16px + env(safe-area-inset-bottom,0px));
+  max-width:calc(100% - 132px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:44px;pointer-events:none;
+  font-family:var(--f-ui);font-weight:500;font-size:11px;letter-spacing:.08em;color:rgba(255,255,255,.66)}
+.rolling .cr-hint{animation:crhint .6s 1s ease-out both}
+@keyframes crhint{from{opacity:0}}
 
 /* OPENING: hype. Hot-pink and gold speed lines race diagonally, the song title slams in, the series title lands huge, the cast pop in one by one as
    name cards (delays are fractions of --cr-dur), and it ends on a brief flash. */
@@ -491,8 +498,9 @@ button{cursor:pointer}
   background:repeating-linear-gradient(118deg,transparent 0 34px,rgba(255,79,139,.5) 34px 37px,transparent 37px 82px,rgba(255,209,102,.45) 82px 84px,transparent 84px 130px,rgba(255,255,255,.18) 130px 131px,transparent 131px 170px) -192.5px 0/calc(100% + 200px) 100%}
 .op .cr-kind{color:var(--gold)}
 .op .cr-title{font-family:var(--f-display);font-weight:400;font-size:clamp(20px,5.4vw,34px);letter-spacing:.02em;color:#fff;transform:skewX(-8deg);
+  max-width:100%;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;padding:0 6px 4px 0;
   text-shadow:3px 3px 0 var(--hot),0 0 20px rgba(255,79,139,.6)}
-.op .cr-series{isolation:isolate;margin:4px 0 6px;padding:.12em .3em;font-size:clamp(30px,9vw,72px);color:var(--gold);
+.op .cr-series{isolation:isolate;margin:4px 0 6px;padding:.12em .3em;font-size:clamp(26px,min(9vw,11cqh),72px);color:var(--gold);width:max-content;max-width:min(1040px,100cqw);
   text-shadow:4px 4px 0 #4a0f38,0 0 26px rgba(255,209,102,.5)}
 /* The hot-pink slash behind the series title. */
 .op .cr-series::before{content:"";position:absolute;z-index:-1;left:0;right:0;top:50%;height:.62em;margin-top:-.31em;transform:skewX(-14deg) rotate(-3deg);
@@ -502,8 +510,15 @@ button{cursor:pointer}
   background:linear-gradient(90deg,var(--hot) 0 5px,rgba(18,8,34,.86) 5px);box-shadow:4px 4px 0 rgba(255,209,102,.55)}
 .op .cr-role{font-size:10px;letter-spacing:.18em;color:var(--gold)}
 .op .cr-name{font-family:var(--f-display);font-size:17px;line-height:1.15;color:#fff}
+/* Long roles stop at two lines and names at three (one role line and two name lines below 561px), so a big cast with long text always fits. */
+.op .cr-role,.op .cr-name{max-width:100%;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.op .cr-name{-webkit-line-clamp:3;padding-bottom:.08em}
+/* Last resort: the OP block never grows past its area (the overlay minus --crtop and --crbot), so even a roll longer than any real one is
+   clipped above the Skip strip instead of running under the button. */
+.op .cr-in{max-height:100cqh;overflow-y:clip}
 .op .cr-tag{color:#ffe3ec;font-weight:700}
-.credits.op::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 45%,#fff,#fff3c4 45%,rgba(255,209,102,.6))}
+/* The end flash lights the background behind the cards and titles (z-index -1, above the speed lines), so the text stays crisp. */
+.credits.op::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 45%,#fff,#fff3c4 40%,rgba(255,209,102,.5) 75%,rgba(255,79,139,.3))}
 .op.rolling::before{animation:crspeed .4s linear infinite}
 .op.rolling .cr-song{animation:crslam .5s calc(var(--cr-dur) * .02) cubic-bezier(.2,1.5,.4,1) both}
 .op.rolling .cr-series{animation:crzoom .6s calc(var(--cr-dur) * .12) cubic-bezier(.2,1.3,.4,1) both}
@@ -517,7 +532,7 @@ button{cursor:pointer}
 @keyframes crslash{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
 @keyframes crpop{0%{transform:skewX(-8deg) translateY(16px) scale(.7);opacity:0}100%{transform:skewX(-8deg);opacity:1}}
 @keyframes crfade{from{opacity:0;transform:translateY(8px)}}
-@keyframes crflash{0%,90%{opacity:0}94%{opacity:.9}100%{opacity:0}}
+@keyframes crflash{0%,90%{opacity:0}94%{opacity:.6}100%{opacity:0}}
 
 /* ENDING: calm. A dark starry sky; the roll scrolls slowly up through the middle (roles small and muted, names larger), and the tag fades in at the end.
    While rolling, the list hangs just below the screen and travels up and out (100cqh = the overlay's height) by 82% of --cr-dur. Opaque bands at the
@@ -556,9 +571,18 @@ button{cursor:pointer}
 .cr-roll li:nth-child(2){--k:1}.cr-roll li:nth-child(3){--k:2}.cr-roll li:nth-child(4){--k:3}.cr-roll li:nth-child(5){--k:4}.cr-roll li:nth-child(6){--k:5}
 .cr-roll li:nth-child(7){--k:6}.cr-roll li:nth-child(8){--k:7}.cr-roll li:nth-child(9){--k:8}.cr-roll li:nth-child(10){--k:9}.cr-roll li:nth-child(n+11){--k:10}
 @media (min-width:561px){.op .cr-series::before{left:-6%;right:-6%}}
-@media (max-width:560px){.credits{--crtop:94px}.op .cr-roll{gap:6px 8px}}
+@media (max-width:560px){.credits{--crtop:94px}.op .cr-roll{gap:6px 8px}
+  .op .cr-series{font-size:clamp(26px,min(8.4vw,11cqh),72px)}.op .cr-name{font-size:15px;-webkit-line-clamp:2}.op .cr-role{-webkit-line-clamp:1}
+}
+/* Below 498px the roll has two columns (150px cards): an odd last card ("Story") takes the whole row instead of sitting alone. */
+@media (max-width:497.98px){.op .cr-roll li:last-child:nth-child(odd){grid-column:1/-1}}
 @media (max-width:389.98px){.credits{--crtop:122px;--crbot:calc(70px + env(safe-area-inset-bottom,0px));padding-inline:12px}.op .cr-roll{grid-template-columns:1fr 1fr}.op .cr-roll li{padding:5px 8px 6px 11px}.op .cr-name{font-size:15px}.cr-in{gap:8px}}
-@media (max-height:700px){.op .cr-series{font-size:clamp(26px,7vw,48px)}.op .cr-roll li{padding-block:4px 5px}.op .cr-name{font-size:15px}.cr-in{gap:6px}}
+@media (max-width:389.98px){.op .cr-role{font-size:9px;letter-spacing:.14em}.cr-hint{right:calc(max(16px,env(safe-area-inset-right,0px)) + 96px)}}
+@media (max-height:700px){.op .cr-series{font-size:clamp(22px,min(7vw,9cqh),48px);margin:2px 0 4px}.op .cr-roll li{padding-block:4px 5px}.op .cr-name{font-size:15px}.cr-in{gap:6px}
+  .op .cr-title{font-size:clamp(18px,4.6vw,30px);-webkit-line-clamp:1}.op .cr-roll{gap:5px 8px}}
+@media (max-height:700px) and (max-width:389.98px){.op .cr-kind{display:none}.op .cr-name{font-size:13px}.op .cr-roll li{padding:3px 7px 4px 10px}.op .cr-series{margin:0 0 2px}.op .cr-in{gap:5px}
+  .credits{--crbot:calc(64px + env(safe-area-inset-bottom,0px))}.op .cr-roll{gap:3px 8px}}
+
 /* Reduced motion: no slams, flash or scrolling. Everything stays put, centred and readable; a long roll scrolls by hand. */
 @media (prefers-reduced-motion:reduce){
   .credits{overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
