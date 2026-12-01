@@ -178,3 +178,9 @@ Format: **ID. Title** · what happened · root cause · rule · how it's checked
 - Root cause: the toast (z-index 12) and stat pops sit above the new credits overlay (10), and nobody tested the overlay with a save that awards a badge.
 - Rule: every new full-screen overlay either holds toasts and stat pops back until it closes, or gives them a spot that doesn't overlap. Test it with a save that awards a badge.
 - Check: R22f.
+
+**L33. A queue limit that silently drops important messages**
+- What (P-008 fix round): when the credits held toasts back, putting the on-screen toast back into a full queue pushed out the "Season Finale" badge toast, so the player never saw it.
+- Root cause: the queue limit dropped the oldest entries without checking their kind. Only echo toasts were protected.
+- Rule: a queue with a limit must say which kinds may never be dropped (badges, echoes). Test it by filling the queue, then adding a protected item.
+- Check: R22f.
