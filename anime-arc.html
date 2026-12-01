@@ -595,6 +595,9 @@ button{cursor:pointer}
   .ed.rolling .cr-series{border-image:none}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* Lead fix (P-008 round 2): on very short narrow phones the OP keeps only the people; World and Story still roll in the ED. */
+@media (max-width:360px) and (max-height:600px){#credits.op .cr-roll li:nth-last-child(-n+2){display:none}#credits.op .cr-hint{display:none}}
 </style>
 
 <div id="app">
@@ -1129,6 +1132,10 @@ function creditsTagline(s, season, list){
 const CREDITS_DANGLE = /[\s,;:.\-]+$|(^|\s+)(and|with|who|the|a|an|of|to|far|too|in|on|at|for|from|by|or|but|that|so|very|his|her|their|its|your|my|is|are)$/i;
 function creditsCut(t, n){
   t = clean(t, 400); if(t.length <= n) return t;
+  // Lead fix (P-008 round 2): a long role reads best as its noun phrase, so cut before the first relative or
+  // participle clause ("school nurse who heals ..." -> "school nurse", "warden ... sent to replace" -> "warden ...").
+  const rel = t.search(/ (?:who|that|which|sent|late|whose) /i);
+  if(rel >= 3 && rel <= n) return t.slice(0, rel).replace(/[ ,;:]+$/, "").trim();
   let best = -1;
   for(const re of [/,/g, / (?:who|with|and) /gi]) for(const m of t.matchAll(re)) if(m.index > 0 && m.index <= n && m.index > best) best = m.index;
   let c;

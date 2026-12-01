@@ -856,7 +856,7 @@ try {
     if(c.length > n || /…|\.\.\.|[\s,;:.\-]$/.test(c) || !full.startsWith(c) || (c.length < full.length && full.slice(0, n).includes(" ") && /\w/.test(full[c.length]) && /\w/.test(c[c.length - 1]))) bad.push(`bad cut at ${n}: ${JSON.stringify(c)} from ${JSON.stringify(role)}`);
     if(DANGLE.test(c)) bad.push(`dangling word at ${n}: ${JSON.stringify(c)}`);
   }
-  const want2 = [["school nurse who heals with terrifying precision and a smile", 40, "school nurse who heals"], ["childhood friend, far too observant for anyone's comfort", 40, "childhood friend"],
+  const want2 = [["school nurse who heals with terrifying precision and a smile", 40, "school nurse"], ["warden from the capital sent to replace the old captain soon", 40, "warden from the capital"], ["black cat that only appears before something terrible happens", 40, "black cat"], ["childhood friend, far too observant for anyone's comfort", 40, "childhood friend"],
     ["retired netrunner with a grudge and a ramen stall and a cat", 40, "retired netrunner with a grudge"]];
   for(const [r, n, w] of want2){ const c = R.creditsCut(r, n); if(c !== w) bad.push(`creditsCut(${JSON.stringify(r)}, ${n}) = ${JSON.stringify(c)}, want ${JSON.stringify(w)}`); }
   const r0 = R.creditsRoll({hero:{name:""}, cast:"nope"}, null, "");
