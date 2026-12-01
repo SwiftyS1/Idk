@@ -18,6 +18,7 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 
 ## Proposed
 - P-007 Battle clash mini-game (master priority #3).
+- P-008 Opening and ending credits per season (master priority #4, builds on P-007).
 
 ## Small fixes found along the way
 - Check the bond banner position on landscape phones (artist).

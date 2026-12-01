@@ -19,6 +19,50 @@ Template for each entry (newest first):
 
 ---
 
+## P-008 · Opening and ending credits · PENDING
+- Date: 2026-12-01
+- Branch: `proposal/p-008-credits`
+- Builds on: P-007 (pending). Approving P-008 also approves P-007.
+- Preview: https://claude.ai/artifact/E5pgTW3ujcQbxJmwmbjTqQ (private; separate save from the live game)
+- What changed:
+  - **Opening (OP), 7 s.** It plays before Episode 1 and before each new season.
+    - "OPENING THEME", an original song title (24 of them), and your series title.
+    - Quick name cards: Starring you, then your ally, rival and mentor, then the rest of the cast, then World and Story.
+    - Upbeat new opening music.
+  - **Ending (ED), 10 s.** It plays after each season's finale card.
+    - A calm credits roll over a starry sky with an original ending song title (24 of them).
+    - A warm closing line, such as "The journey continues for Kai."
+    - Gentle new ending music.
+  - **Easy to skip.** Tap anywhere, any key, or Skip (with a "Tap anywhere to skip" hint). The Menu has an "Opening & ending credits" switch, and Skip mode skips them. Credits never replay after a reload once they've finished.
+  - **Reduced motion:** both are shown static and shorter (4 s and 6 s).
+  - **Pop-ups wait.** Badge and echo pop-ups and "+1" stat numbers are held until the credits end, then shown in order. None are dropped.
+  - **Long roles are shortened to their core description** (e.g. "school nurse"). On very short phones, the opening shows only the people; World and Story stay in the ending.
+- Why: master priority #4 (opening/ending credits per season, "instant 'this is a real anime' feeling").
+- Team:
+  - writer: 24 OP and 24 ED song titles, 12 closing lines;
+  - engineer: triggers, saves, skipping, holding pop-ups, role cutting, 9 new checks;
+  - artist: OP and ED look, phone fit, the two music cues;
+  - QA: playtest plus 2 re-tests.
+- Lead fixes:
+  - the ED default duration;
+  - role cutting to noun phrases;
+  - the tiny-phone OP layout.
+- Fix rounds: 2.
+- Checks: `node tools/check.js` gives **73/73**.
+  - New: R22a–f (titles and fallbacks, role cuts over all 261 roles, play order, no replays, skipping, toggle, keys, tampered saves, CSS hooks consumed, no toast or stat pop during credits, all badges shown afterwards, timings).
+  - Older checks auto-skip credits.
+- QA:
+  - The first pass found 4 issues, all fixed and re-tested (PASS):
+    - the badge pop-up covered the ending's title;
+    - a big cast didn't fit on 320 px phones;
+    - a "+1" number appeared over the opening;
+    - roles were cut mid-phrase.
+  - The fix round itself found a dropped "Season Finale" badge pop-up. It was fixed, and a new lesson was added.
+  - Round 2 re-test: PASS.
+  - Passed throughout: mashing, reloads, names with HTML, tampered saves, clash-then-finale ordering, Auto mode, reduced motion.
+- Lessons added: L32 (overlays must hold pop-ups), L33 (queue limits must never drop important messages).
+- Not tested: how the two music cues sound, real phones, live Claude mode with credits.
+
 ## P-007 · Battle clash · PENDING
 - Date: 2026-11-30
 - Branch: `proposal/p-007-battle-clash`
