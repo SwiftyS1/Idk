@@ -786,9 +786,10 @@ try {
   const cleanR = (s, n) => String(s ?? "").replace(/[\s\u0085\u2028\u2029]+/g, " ").trim().slice(0, n);
   const SL = 6, seasonOf = ep => Math.ceil(clampN(ep, 1, 9999, 1) / SL), isSeasonFinaleEp = ep => ep % SL === 0, isSeasonOpenerEp = ep => ep > 1 && ep % SL === 1;
   const R = new Function("clampN", "clean", "hash", "seasonOf", "isSeasonFinaleEp", "isSeasonOpenerEp", js.slice(a, z) +
-    "\nreturn {CREDITS_DUR, CREDITS_FALLBACK, sanitizeCredits, creditsOpDue, creditsEdDue, creditsSong, creditsTagline, creditsRoll, creditsCut};")(clampN, cleanR, hash, seasonOf, isSeasonFinaleEp, isSeasonOpenerEp);
+    "\nreturn {CREDITS_DUR, CREDITS_DUR_RM, CREDITS_FALLBACK, sanitizeCredits, creditsOpDue, creditsEdDue, creditsSong, creditsTagline, creditsRoll, creditsCut};")(clampN, cleanR, hash, seasonOf, isSeasonFinaleEp, isSeasonOpenerEp);
   const bad = [];
-  if(R.CREDITS_DUR.op !== 7 || R.CREDITS_DUR.ed !== 12) bad.push("durations are not 7 s / 12 s");
+  if(R.CREDITS_DUR.op !== 7 || R.CREDITS_DUR.ed !== 10) bad.push("durations are not 7 s / 10 s");
+  if(!R.CREDITS_DUR_RM || R.CREDITS_DUR_RM.op !== 4 || R.CREDITS_DUR_RM.ed !== 6) bad.push("reduced-motion durations are not 4 s / 6 s");
   const who = (n, w) => ({series:"Series " + n, hero:{name:"Hero" + n}, world:w || "academy"});
   // Song titles: deterministic, spread over seasons and series, fallbacks for bad lists.
   const L = ["One", "Two", "Three", "Four", "Five"];
@@ -839,6 +840,25 @@ try {
   if(roll[0][0] !== "Starring" || roll[roll.length - 2][0] !== "World" || roll[roll.length - 1][0] !== "Story") bad.push("roll labels " + JSON.stringify(roll.map(r => r[0])));
   const mr = roll[3][0];
   if(mr.length > 40 || /…|\.\.\.|\s$/.test(mr) || !"mentor who keeps secrets keeps secrets keeps secrets".startsWith(mr)) bad.push("long role cut badly: " + JSON.stringify(mr));
+  // Phrase-safe cuts (P-008 fix 1): every role in every world, plus long fake roles, cut to 40 and to tighter widths.
+  const DANGLE = /(^|\s)(and|with|who|the|a|an|of|to|far|too|in|on|at|for|from|by|or|but|that)$/i;
+  const fakes = ["school nurse who heals with terrifying precision and a smile", "childhood friend, far too observant for anyone's comfort",
+    "the oldest knight of the order of the silver lantern of the northern coast", "a b c d e f g h i j k l m n o p q r s t u v w x y z a b c",
+    "Supercalifragilisticexpialidociousandthensomemorewordswithoutspaces", "retired netrunner with a grudge and a ramen stall and a cat",
+    "rival who, with no warning, steals the show", "keeper of the gate to the far side of the sea of stars and the moon"];
+  const allRoles = (ENG && typeof ENG.castRoles === "function" ? ENG.castRoles() : []);
+  if(allRoles.length < 100) bad.push("Engine.castRoles gave " + allRoles.length + " roles");
+  let cuts = 0;
+  for(const role of allRoles.concat(fakes)) for(const n of [40, 28, 20]){
+    const c = R.creditsCut(role, n), full = cleanR(role, 400);
+    if(full.length <= n){ if(c !== full) bad.push(`role that fits was changed: ${JSON.stringify(role)} -> ${JSON.stringify(c)}`); continue; }
+    cuts++;
+    if(c.length > n || /…|\.\.\.|[\s,;:.\-]$/.test(c) || !full.startsWith(c) || (c.length < full.length && full.slice(0, n).includes(" ") && /\w/.test(full[c.length]) && /\w/.test(c[c.length - 1]))) bad.push(`bad cut at ${n}: ${JSON.stringify(c)} from ${JSON.stringify(role)}`);
+    if(DANGLE.test(c)) bad.push(`dangling word at ${n}: ${JSON.stringify(c)}`);
+  }
+  const want2 = [["school nurse who heals with terrifying precision and a smile", 40, "school nurse who heals"], ["childhood friend, far too observant for anyone's comfort", 40, "childhood friend"],
+    ["retired netrunner with a grudge and a ramen stall and a cat", 40, "retired netrunner with a grudge"]];
+  for(const [r, n, w] of want2){ const c = R.creditsCut(r, n); if(c !== w) bad.push(`creditsCut(${JSON.stringify(r)}, ${n}) = ${JSON.stringify(c)}, want ${JSON.stringify(w)}`); }
   const r0 = R.creditsRoll({hero:{name:""}, cast:"nope"}, null, "");
   if(JSON.stringify(r0) !== JSON.stringify([["Starring", "You"], ["World", "Another world"], ["Story", "Written by your choices"]])) bad.push("empty roll " + JSON.stringify(r0));
   if(R.creditsRoll(Object.assign(who(1), {cast:[{name:"Rin", role:""}]}), {}, "W")[1][0] !== "A new face") bad.push("blank role has no fallback");
@@ -864,7 +884,7 @@ try {
   if(ed(5, 5, {}, fin) || ed(6, 5, {}, {seasonEnd:true, episodeEnd:false}) || ed(6, 5, {}, {seasonEnd:"yes", episodeEnd:true}) || ed(6, 5, {}, {episodeEnd:true}) || ed(6, 5, {}, Object.assign({interlude:true}, fin)))
     bad.push("ED outside a real season end");
   ok("R22a credits rules: songs, fallbacks, roll order, flags, trigger points", !bad.length, bad.slice(0, 6).join("; ") ||
-    `${seen.size} of 5 songs used over 160 picks, deterministic; fallbacks for 6 junk lists; roll Starring > A/R/M > cast (max 6) > World > Story; 9 tampered flag cases; OP/ED due only at their points; ${dataNote}`);
+    `${seen.size} of 5 songs used over 160 picks, deterministic; ${cuts} phrase-safe role cuts over ${allRoles.length} world roles + ${fakes.length} fakes; fallbacks for 6 junk lists; roll Starring > A/R/M > cast (max 6) > World > Story; 9 tampered flag cases; OP/ED due only at their points; ${dataNote}`);
 } catch(e){ ok("R22a credits rules: songs, fallbacks, roll order, flags, trigger points", false, e.message); }
 
 /* ---------- runtime checks ---------- */
@@ -2178,7 +2198,7 @@ async function runtime(){
             else {
               await p.waitForTimeout(150);
               const i = await crInfo(p);
-              if(i.kind !== "ed" || i.label !== "ENDING THEME" || !i.title || i.dur !== "12s" || i.tagHidden || !i.tag || /[{}]/.test(i.tag)) bad.push("ED content " + JSON.stringify({kind:i.kind, label:i.label, title:i.title, dur:i.dur, tag:i.tag}));
+              if(i.kind !== "ed" || i.label !== "ENDING THEME" || !i.title || i.dur !== "10s" || i.tagHidden || !i.tag || /[{}]/.test(i.tag)) bad.push("ED content " + JSON.stringify({kind:i.kind, label:i.label, title:i.title, dur:i.dur, tag:i.tag}));
               const names = i.roll.map(r => r[1]);
               if(names[0] !== "Tess" || !names.includes("Mio") || !names.includes(EVIL) || i.tags || await p.evaluate(() => !!document.querySelector("#credits img") || window.__p)) bad.push("roll " + JSON.stringify(names) + " tags " + i.tags);
               if(await p.locator(".choice").count()) bad.push("choices shown under the ED");
@@ -2206,7 +2226,7 @@ async function runtime(){
               }
             }
           }
-          ok("R22b finale: season card, ED, choices, then the season 2 OP before its title card", !bad.length && !p.errs.length, (bad.slice(0, 5).join("; ") + errs(p)) || "endcard -> ED (12s, tagline, HTML cast name as text) -> Escape -> choices -> pick -> OP -> SEASON 2 · EPISODE 7; " + bad.note + "; credits {op:2, ed:1}");
+          ok("R22b finale: season card, ED, choices, then the season 2 OP before its title card", !bad.length && !p.errs.length, (bad.slice(0, 5).join("; ") + errs(p)) || "endcard -> ED (10s, tagline, HTML cast name as text) -> Escape -> choices -> pick -> OP -> SEASON 2 · EPISODE 7; " + bad.note + "; credits {op:2, ed:1}");
           await p.close(); }
 
         // R22c: Menu toggle off = no credits; Skip mode skips both; Auto mode plays the ED; keys never reach the story; focus.
@@ -2330,6 +2350,88 @@ async function runtime(){
           if(!v.ed) bad.push(".ed looks the same as .op");
           if(!/var\(--cr-dur/.test(html)) bad.push("no CSS uses var(--cr-dur)");
           ok("R22e credits hooks are styled (.rolling, .ed, --cr-dur)", !bad.length && !p.errs.length, (bad.slice(0, 5).join("; ") + errs(p)) || ".rolling and .ed change computed styles; --cr-dur used");
+          await p.close(); }
+
+        // R22f (P-008 fix 1, L20/L30): nothing floats over the credits. A save one scene before a finale: picking a choice commits
+        // the finale and awards "Season Finale" (toast 900 ms later). Reach the ED fast and let it play out: no .toast and no
+        // stat float may be visible while the credits are open, and the badge toast appears after they close. Then the season 2
+        // OP after the finale pick: no "+N" float over it. Also: reduced motion gives 4 s / 6 s, and the skip hint sits after .cr-tag.
+        { const bad = [], LOGF = `window.__vis=[];window.__tadd=[];document.addEventListener("DOMContentLoaded",()=>{const c=document.getElementById("credits");new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes)if(n.classList&&n.classList.contains("toast"))window.__tadd.push({text:n.textContent,cr:!c.hidden,t:performance.now()});}).observe(document.getElementById("app"),{childList:true});const tick=()=>{if(!c.hidden){const v=[...document.querySelectorAll(".toast,#app > .pop")].filter(x=>x.isConnected&&x.getClientRects().length).map(x=>x.className+":"+x.textContent);if(v.length)window.__vis.push((c.classList.contains("ed")?"ed ":"op ")+v.join(","));}requestAnimationFrame(tick);};tick();});`;
+          const pre = story("Credits Toasts", {ep:6, sceneInEp:4, sceneNo:29, stats:{power:5,bond:5,resolve:5}});
+          const p = await page(CR + LOGF + seed(pre));
+          await p.click("#continueBtn"); await ready(p);
+          const toChoices = async () => { for(let i = 0; i < 40; i++){ if(await p.locator(".choice:not(.locked)").count()) return true; await p.evaluate(() => document.getElementById("dlg").click()); await p.waitForTimeout(40); } return false; };
+          if(!(await toChoices())) bad.push("no choices before the finale");
+          else {
+            await p.locator(".choice:not(.locked)").first().click();
+            // Wait for the commit itself (L15), not just a line on screen: the old scene's line is still showing.
+            await until(p, async () => { const x = await readKey(p, SK); return !!(x && x.sceneInEp === 5); }, 6000);
+            await ready(p);
+            const st = await readKey(p, SK), mt = await readKey(p, "your-own-arc-meta-v1");
+            if(!st || !st.scene || st.scene.seasonEnd !== true) bad.push("the pick didn't reach the finale scene " + JSON.stringify(st && {ep:st.ep, s:st.sceneInEp}));
+            if(!mt || !Array.isArray(mt.badges) || !mt.badges.includes("season")) bad.push("Season Finale badge not awarded " + JSON.stringify(mt && mt.badges));
+            if(!(await toEndcard(p))) bad.push("no season card");
+            else {
+              await p.waitForTimeout(150);
+              await p.locator(".endcard button").first().click();
+              if(!(await until(p, () => crUp(p), 3000))) bad.push("no ED");
+              else {
+                const i = await crInfo(p);
+                const hint = await p.evaluate(() => { const h = document.querySelector("#credits .cr-in > .cr-hint"); return h ? {text:h.textContent, after:!!(h.previousElementSibling && h.previousElementSibling.classList.contains("cr-tag"))} : null; });
+                if(!hint || hint.text !== "Tap anywhere to skip" || !hint.after) bad.push("skip hint " + JSON.stringify(hint));
+                const t0 = Date.now();
+                if(!(await until(p, async () => !(await crUp(p)), 12000))) bad.push("ED didn't end by itself");
+                const took = Date.now() - t0;
+                if(i.dur !== "10s" || took > 11000) bad.push(`ED ${i.dur}, ended after ${took} ms`);
+                // Toasts held during the ED show one per 2.5 s afterwards (the interrupted one first), so wait for the badge.
+                await until(p, () => p.evaluate(() => window.__tadd.some(x => /^Badge unlocked: Season Finale$/.test(x.text))), 9000);
+                const ta = await p.evaluate(() => window.__tadd.slice());
+                if(!ta.some(x => /^Badge unlocked: Season Finale$/.test(x.text) && !x.cr)) bad.push("no Season Finale badge toast after the ED " + JSON.stringify(ta));
+                if(ta.some(x => x.cr)) bad.push("a toast was added while the credits were open " + JSON.stringify(ta.filter(x => x.cr)));
+                bad.note = `ED played ${took} ms; toasts ${ta.map(x => x.text).join(" | ")}`;
+                if(!(await until(p, async () => (await p.locator(".choice:not(.locked)").count()) > 0, 3000))) bad.push("no choices after the ED");
+                else {
+                  await p.locator(".choice:not(.locked)").first().click();
+                  if(!(await until(p, () => crUp(p), 6000))) bad.push("no season 2 OP");
+                  else { await p.waitForTimeout(1200); await p.evaluate(() => document.getElementById("creditsSkip").click()); await until(p, async () => !(await crUp(p)), 2000); }
+                  const st2 = await readKey(p, SK);
+                  if(!st2 || st2.ep !== 7) bad.push("season 2 not reached " + JSON.stringify(st2 && st2.ep));
+                }
+              }
+            }
+          }
+          const vis = await p.evaluate(() => window.__vis.slice(0, 5));
+          if(vis.length) bad.push("visible over the credits: " + JSON.stringify(vis));
+          ok("R22f no toast or stat float over the credits; held badge toast shows after the ED; skip hint", !bad.length && !p.errs.length, (bad.slice(0, 5).join("; ") + errs(p)) || bad.note + "; OP after the pick: nothing floating");
+          await p.close(); }
+
+        // R22f (2) reduced motion: OP 4 s, ED 6 s (--cr-dur and the timer).
+        { const bad = [], p = await page(CR + seed(finSave()));
+          await p.emulateMedia({reducedMotion:"reduce"});
+          await p.click("#continueBtn"); await ready(p);
+          if(!(await toEndcard(p))) bad.push("no season card");
+          else {
+            await p.waitForTimeout(150); await p.locator(".endcard button").first().click();
+            if(!(await until(p, () => crUp(p), 3000))) bad.push("no ED");
+            else {
+              const i = await crInfo(p), t0 = Date.now();
+              await until(p, async () => !(await crUp(p)), 9000);
+              const took = Date.now() - t0;
+              if(i.dur !== "6s" || took < 5000 || took > 7500) bad.push(`ED ${i.dur} ended after ${took} ms`);
+              if(await until(p, async () => (await p.locator(".choice:not(.locked)").count()) > 0, 3000)){
+                await p.locator(".choice:not(.locked)").first().click();
+                if(!(await until(p, () => crUp(p), 6000))) bad.push("no OP");
+                else {
+                  const j = await crInfo(p), t1 = Date.now();
+                  await until(p, async () => !(await crUp(p)), 7000);
+                  const took2 = Date.now() - t1;
+                  if(j.dur !== "4s" || took2 < 3000 || took2 > 5500) bad.push(`OP ${j.dur} ended after ${took2} ms`);
+                  bad.note = `ED ${i.dur} in ${took} ms, OP ${j.dur} in ${took2} ms`;
+                }
+              } else bad.push("no choices after the ED");
+            }
+          }
+          ok("R22f reduced motion: OP 4 s, ED 6 s", !bad.length && !p.errs.length, (bad.slice(0, 5).join("; ") + errs(p)) || bad.note);
           await p.close(); }
       }
     }

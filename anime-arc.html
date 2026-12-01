@@ -748,6 +748,7 @@ button{cursor:pointer}
       <div class="cr-series"></div>
       <ul class="cr-roll"></ul>
       <div class="cr-tag"></div>
+      <div class="cr-hint">Tap anywhere to skip</div>
       <button type="button" id="creditsSkip" class="cr-skip">Skip ▸</button>
     </div>
   </div>
@@ -1085,7 +1086,7 @@ function clashDueFor(clashEp, ep, sc){ return !!sc && sc.mood === "battle" && !s
 /* ---------- end battle clash rules */
 
 /* ---------- credits rules (P-008). Pure functions: R22a evaluates this block in node. ---------- */
-const CREDITS_DUR = {op:7, ed:12}, CREDITS_CAST_MAX = 6, CREDITS_ROLES = ["A","R","M"];
+const CREDITS_DUR = {op:7, ed:10}, CREDITS_DUR_RM = {op:4, ed:6}, CREDITS_CAST_MAX = 6, CREDITS_ROLES = ["A","R","M"];
 const CREDITS_FALLBACK = {op:"Brave New Arc", ed:"Until the Next Season", tag:"{H}'s story continues next season."};
 /* Saved flags: op / ed = the last season whose opening / ending has played (or was skipped or switched off). Old saves have
    none: op starts at the current season (no OP suddenly mid-story) and ed one below it (a finale save still gets its ED). */
@@ -1122,8 +1123,24 @@ function creditsTagline(s, season, list){
   const t = l.length ? l[creditsIdx(s, "tag", season, l.length)] : CREDITS_FALLBACK.tag;
   return clean(t.split("{H}").join(H), 170);
 }
-/* Cut at a word boundary, never mid-word and with no "..." (L29). */
-function creditsCut(t, n){ t = clean(t, 400); if(t.length <= n) return t; const c = t.slice(0, n + 1), i = c.lastIndexOf(" "); return (i > n / 2 ? c.slice(0, i) : t.slice(0, n)).replace(/[\s,;:.\-]+$/, ""); }
+/* Cut a role so it still reads as a phrase, never mid-word and with no "..." (L29): at the last comma, or before " who ",
+   " with " or " and ", that fits; else the first clause (up to the first comma or " who "), cut at a word. A cut never
+   ends on a dangling function word ("and", "with", "the", "too"...). */
+const CREDITS_DANGLE = /[\s,;:.\-]+$|(^|\s+)(and|with|who|the|a|an|of|to|far|too|in|on|at|for|from|by|or|but|that|so|very|his|her|their|its|your|my|is|are)$/i;
+function creditsCut(t, n){
+  t = clean(t, 400); if(t.length <= n) return t;
+  let best = -1;
+  for(const re of [/,/g, / (?:who|with|and) /gi]) for(const m of t.matchAll(re)) if(m.index > 0 && m.index <= n && m.index > best) best = m.index;
+  let c;
+  if(best > 0) c = t.slice(0, best);
+  else {
+    const f = t.search(/,| who /i);
+    c = f > 0 ? t.slice(0, f) : t;
+    if(c.length > n){ const w = c.slice(0, n + 1), i = w.lastIndexOf(" "); c = i > 0 ? w.slice(0, i) : c.slice(0, n); }
+  }
+  for(let k = 0; k < 8; k++){ const d = c.replace(CREDITS_DANGLE, ""); if(d === c) break; c = d; }
+  return c.trim();
+}
 /* The roll: [role, name] pairs. Starring + hero, then up to 6 cast (ally, rival, mentor first), then fixed lines. */
 function creditsRoll(s, bc, worldName){
   const hero = clean(s && s.hero && s.hero.name, 24) || "You";
@@ -3228,7 +3245,7 @@ const Engine = (() => {
   };
   // P-008: the writer's credits lists (typeof-guarded: missing data gives null, and the logic falls back).
   const creditsData = () => ({op: typeof OP_TITLES !== "undefined" ? OP_TITLES : null, ed: typeof ED_TITLES !== "undefined" ? ED_TITLES : null, tag: typeof ED_TAGLINES !== "undefined" ? ED_TAGLINES : null});
-  return {scene, eventCard, combos, roles, clashLine, letter, creditsData, chainTitle: s => { const c = chainFor(s); return c ? c.t : ""; }, isChainTitle: t => !!chainByTitle(t), echoRecord, echoDue, echoEligible, echoFill, echoWorlds, echoLabelMax: ECHO_LABEL_MAX, chainTitles: () => [...CHAINS, ...worldChains()].map(c => c.t), hasEcho: (t, tag) => !!echoEntry(t, tag), hasBondScene, bondTheme, seasonEndingText, hasSeasonEnding: id => !!seasonEndingTpl(id), hasSeasonOpeners: () => seasonOpeners().length > 0, counts:{events:EVENTS.length, finales:FINALES.length, twists:TWISTS.length, openers:OPENERS.length, chains:CHAINS.length, worldChains:worldChains().length, worlds:Object.keys(W).length}};
+  return {scene, eventCard, combos, roles, castRoles: () => Object.values(W).flatMap(w => ["allies","rivals","mentors","extras"].flatMap(g => (Array.isArray(w[g]) ? w[g] : []).map(x => x[1]))), clashLine, letter, creditsData, chainTitle: s => { const c = chainFor(s); return c ? c.t : ""; }, isChainTitle: t => !!chainByTitle(t), echoRecord, echoDue, echoEligible, echoFill, echoWorlds, echoLabelMax: ECHO_LABEL_MAX, chainTitles: () => [...CHAINS, ...worldChains()].map(c => c.t), hasEcho: (t, tag) => !!echoEntry(t, tag), hasBondScene, bondTheme, seasonEndingText, hasSeasonEnding: id => !!seasonEndingTpl(id), hasSeasonOpeners: () => seasonOpeners().length > 0, counts:{events:EVENTS.length, finales:FINALES.length, twists:TWISTS.length, openers:OPENERS.length, chains:CHAINS.length, worldChains:worldChains().length, worlds:Object.keys(W).length}};
 })();
 
 /* ---------- scene generation ---------- */
@@ -3423,7 +3440,7 @@ function award(id){
   if(meta.badges.includes(id)) return;
   const b = BADGES.find(x=>x.id===id); if(!b) return;
   meta.badges.push(id); saveMeta();
-  setTimeout(()=>{ toast(`Badge unlocked: ${b.name}`); sfx.play("badge"); }, 900);
+  setTimeout(()=>{ toast(`Badge unlocked: ${b.name}`, "badge"); sfx.play("badge"); }, 900);
 }
 function checkBadges(){
   if(!state) return;
@@ -4268,9 +4285,10 @@ function openCredits(kind, finish){
   });
   const tag = el.querySelector(".cr-tag");
   tag.textContent = kind === "ed" ? creditsTagline(s, season, data.tag) : ""; tag.hidden = kind !== "ed";
-  const dur = CREDITS_DUR[kind];
+  const dur = (reduceMotion() ? CREDITS_DUR_RM : CREDITS_DUR)[kind];
   el.style.setProperty("--cr-dur", dur + "s");
   if(hasCue(kind)) music.start(kind);
+  toastHold(); document.querySelectorAll("#app > .pop").forEach(x => x.remove());   // nothing floats over the credits
   el.hidden = false; updateLetterUI();
   if(!el.hasAttribute("tabindex")) el.tabIndex = -1;
   if($("panel").hidden && $("letterCard").hidden) el.focus({preventScroll:true});
@@ -4281,7 +4299,7 @@ function openCredits(kind, finish){
     done = true; clearTimeout(timer); cancelAnimationFrame(raf); creditsSkipFn = null;
     creditsMark(kind);
     const close = () => {
-      el.hidden = true; el.classList.remove("rolling"); updateLetterUI();
+      el.hidden = true; el.classList.remove("rolling"); updateLetterUI(); toastRelease();
       if(hasCue(kind) && state && state.scene) music.start(state.scene.mood);   // back to the scene's mood
       if($("panel").hidden && $("letterCard").hidden) $("dlg").focus({preventScroll:true});
       finish();
@@ -4297,29 +4315,42 @@ $("credits").addEventListener("click", e => { e.stopPropagation(); if(creditsSki
 
 /* Toasts queue (L30): one on screen at a time, and a new one never replaces one still inside its minimum reading time
    (TOAST_MIN). Waiting toasts show in order as each one's minimum time ends; the last one stays for TOAST_LIFE. At most
-   TOAST_WAIT wait: beyond that the oldest non-echo ones are dropped. Echo toasts (the feature's only feedback) never are. */
+   TOAST_WAIT wait: beyond that the oldest ordinary ones are dropped. Echo and badge toasts (each one's only feedback) never are.
+   While the credits are open the queue is held (toastHold): nothing shows over them, a toast still on screen goes back
+   to the front of the queue, and toastRelease() shows the queue once they close. */
 const TOAST_MIN = 2500, TOAST_LIFE = 3500, TOAST_WAIT = 3;
 let toastT, toastCur = null, toastQ = [];
+const toastHeld = () => !$("credits").hidden;
+function toastHold(){
+  clearTimeout(toastT);
+  const cur = toastCur; toastCur = null;
+  if(cur && cur.el.isConnected) toastQ.unshift(cur.item);   // cut off by the credits: show it again afterwards
+  document.querySelectorAll(".toast").forEach(t => t.remove());
+}
+function toastRelease(){ if(!toastHeld() && !toastCur && toastQ.length) toastShow(toastQ.shift()); }
+function toastTrim(){
+  while(toastQ.length > TOAST_WAIT){
+    const i = toastQ.findIndex(q => !q.cls);
+    if(i < 0) break;
+    toastQ.splice(i, 1);
+  }
+}
 function toastShow(item){
   document.querySelectorAll(".toast").forEach(t=>t.remove());
   const t = document.createElement("div"); t.className = "toast" + (item.cls === "echo" ? " echo" : ""); t.setAttribute("role","status"); t.textContent = item.msg; $("app").append(t);
-  toastCur = {el:t, at:Date.now()};
+  toastCur = {el:t, at:Date.now(), item};
   clearTimeout(toastT); toastT = setTimeout(toastNext, TOAST_MIN);
 }
 function toastNext(){
+  if(toastHeld()) return;
   if(toastQ.length){ toastShow(toastQ.shift()); return; }
   const cur = toastCur;
   if(cur) toastT = setTimeout(()=>{ cur.el.remove(); if(toastCur === cur) toastCur = null; }, Math.max(0, TOAST_LIFE - (Date.now() - cur.at)));
 }
 function toast(msg, cls){
-  const item = {msg: String(msg ?? ""), cls: cls === "echo" ? "echo" : ""};
-  if(!toastCur || !toastCur.el.isConnected || Date.now() - toastCur.at >= TOAST_MIN){ toastShow(item); return; }
-  toastQ.push(item);
-  while(toastQ.length > TOAST_WAIT){
-    const i = toastQ.findIndex(q => q.cls !== "echo");
-    if(i < 0) break;
-    toastQ.splice(i, 1);
-  }
+  const item = {msg: String(msg ?? ""), cls: cls === "echo" || cls === "badge" ? cls : ""};
+  if(!toastHeld() && (!toastCur || !toastCur.el.isConnected || Date.now() - toastCur.at >= TOAST_MIN)){ toastShow(item); return; }
+  toastQ.push(item); toastTrim();
 }
 /* Test hook (R20f): only when a test page set window.__arcTest before load. toast() shows text only (textContent). */
 try{ if(window.__arcTest && typeof window.__arcTest === "object") window.__arcTest.toast = (m, c) => toast(clean(m, 200), c); }catch(e){}
@@ -4338,6 +4369,7 @@ function bondPop(b){
   floatText(`${b.name} ${b.v>0?"♥ +"+b.v:"✕ "+b.v}`, window.innerWidth/2, r.bottom + 40, b.v>0 ? b.color : "#ff6b6b");
 }
 function floatText(txt, x, y, color){
+  if(!$("credits").hidden) return;   // the stat still counts; only the float is skipped over the credits
   const el = document.createElement("div"); el.className="pop"; el.textContent = txt;
   el.style.left = Math.max(60, Math.min(window.innerWidth-60, x)) + "px"; el.style.top = y + "px"; el.style.color = color;
   $("app").append(el); setTimeout(()=>el.remove(), 950);
