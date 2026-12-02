@@ -196,3 +196,9 @@ Format: **ID. Title** · what happened · root cause · rule · how it's checked
 - Root cause: the Artifact tool maps a file path to the artifact it was first published from. The repo file is the live link's path.
 - Rule: NEVER publish `anime-arc.html` from the repo path. Always copy it to the scratchpad as `p###/anime-arc.html` and publish that copy, without `url`. Read the result line: it must show a NEW URL, not 8shxFXadsUBJpEvPb2zzdu. If it shows the live URL, restore the approved build at once from `git show claude/brave-gates-mhh4pi:anime-arc.html` and tell the owner.
 - Check: not automatable in tools/check.js. It is in the /dev-team publish step.
+
+**L36. A line spliced into a scene without knowing what came before it**
+- What (P-010 QA): the tone pair was inserted after the react beat, which had already narrated the outcome. Hero lines announced moves that had already happened ("Time for my big move"), joking lines followed injuries, and "Well done" followed a failure.
+- Root cause: the lines were written for the choice tag only, not for the beat before them, the scene mood, or a win versus a loss.
+- Rule: a line inserted into an existing scene must fit EVERY beat that can come before it. Write it outcome-neutral (or tag the outcome and filter), and gate it on the scene mood. QA reads real pairs in 6 or more worlds, including sad, battle and failure scenes.
+- Check: R24b (placement), R25c (mood gating), R25e (no outcome-claiming words).

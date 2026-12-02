@@ -1140,6 +1140,17 @@ try {
   else ok("R25a tone lines use natural contractions", !bad.length, bad.slice(0, 5).join("; ") || `${R25_POOLS(T).length} pools, fallbacks clean`);
 } catch(e){ ok("R25a tone lines use natural contractions", false, e.message); }
 
+/* R25e (P-010 Lead fix round 2): tone lines follow the react beat, which may be a failure or an injury, so no line may claim an outcome
+   ("Well done", "partial credit", "Surprise", "still standing"). Lines must fit a win or a loss (L36). */
+try {
+  const T = ENG24 && ENG24.toneLines();
+  const OUTCOME = /\b(well done|partial credit|surprise|still standing|we won|you won|nailed it|it worked|perfect)\b/i;
+  const bad = [];
+  for(const [id, a] of R25_POOLS(T)) (Array.isArray(a) ? a : []).forEach(l => { if(typeof l === "string" && OUTCOME.test(l)) bad.push(`${id}: ${JSON.stringify(l)}`); });
+  if(T === null) skip("R25e tone lines never claim an outcome", "SKIPPED: TONE_LINES not merged");
+  else ok("R25e tone lines never claim an outcome", !bad.length, bad.slice(0, 5).join("; ") || `${R25_POOLS(T).length} pools clean`);
+} catch(e){ ok("R25e tone lines never claim an outcome", false, e.message); }
+
 try {
   if(!ENG24 || !ENG24_0) throw new Error("the engine did not load (see R24a)");
   const bad = [];
