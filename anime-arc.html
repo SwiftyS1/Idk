@@ -1133,8 +1133,8 @@ function clashDueFor(clashEp, ep, sc){ return !!sc && sc.mood === "battle" && !s
 /* ---------- emote rules (P-009). Pure functions: R23a evaluates this block in node. ----------
    emoteFor(text, explicit, words): an explicit emote (Claude's per-beat "emote") wins if it is in EMOTES; then the writer's
    EMOTE_WORDS ({emote: [words or phrases]}, matched as whole words, case-insensitive, in EMOTE_PRIORITY order; a tiny
-   built-in list when it is missing); then punctuation ("?!"/"!?" at the end -> shock, "?" -> question, two or more "!" ->
-   shock); otherwise "". Deterministic.
+   built-in list when it is missing); then punctuation ("?!"/"!?" at the end -> shock, "?" -> question; a plain "!" never
+   counts, it fired on cheerful lines); otherwise "". Deterministic.
    emoteStep(prev, beat): narration and thoughts never get one; the same sticker on two beats in a row by the same speaker
    shows once. Returns {emote, prev}. */
 const EMOTES = ["sweat","anger","sparkle","heart","shock","question","gloom","blush"];
@@ -1167,7 +1167,6 @@ function emoteFor(text, explicit, words){
   const tail = (t.match(/[?!]+(?=["'\)\]\s]*$)/) || [""])[0];
   if(/\?!|!\?/.test(tail)) return "shock";
   if(tail.endsWith("?")) return "question";
-  if((t.match(/!/g) || []).length >= 2) return "shock";
   return "";
 }
 function emoteStep(prev, beat){

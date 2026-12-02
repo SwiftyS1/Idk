@@ -914,7 +914,7 @@ try {
   ];
   for(const [t, w] of cases){ const g = E.emoteFor(t, undefined, W); if(g !== w) bad.push(`words: ${JSON.stringify(t)} -> ${JSON.stringify(g)}, want ${JSON.stringify(w)}`); }
   // Punctuation fallback (no word hits).
-  const P = [["You did what?!", "shock"], ["You did what!?", "shock"], ["Really?", "question"], ["Really?\"", "question"], ["Go! Now!", "shock"],
+  const P = [["You did what?!", "shock"], ["You did what!?", "shock"], ["Really?", "question"], ["Really?\"", "question"], ["Go! Now!", ""], ["Round one! Begin!", ""],
     ["Go now!", ""], ["Fine.", ""], ["Why? Because.", ""], ["", ""], ["What?!?", "shock"]];
   for(const [t, w] of P){ const g = E.emoteFor(t, undefined, {}); if(g !== w) bad.push(`punctuation: ${JSON.stringify(t)} -> ${JSON.stringify(g)}, want ${JSON.stringify(w)}`); }
   // Junk word lists never throw, and fall back to the built-in list.
@@ -957,10 +957,11 @@ try {
   const words = ENG && typeof ENG.emoteWords === "function" ? ENG.emoteWords() : null;
   const bad = [];
   if(!words) bad.push("EMOTE_WORDS not merged");
-  else for(const [t, not] of [["Hold on, I'm coming.", "shock"], ["Maybe they couldn't.", "sweat"], ["Stop it, you are embarrassing me.", "anger"], ["That's why we fight.", "question"]]){
+  else for(const [t, not] of [["Hold on, I'm coming.", "shock"], ["Maybe they couldn't.", "sweat"], ["Stop it, you are embarrassing me.", "anger"], ["That's why we fight.", "question"],
+    ["Group photo! Everyone squeeze in!", "shock"], ["It suits you! Honestly!", "shock"], ["Round one! Begin!", "shock"]]){
     const g = E.emoteFor(t, undefined, words); if(g === not) bad.push(`${JSON.stringify(t)} -> ${g}`);
   }
-  ok("R23f emote word-list guard: known loose matches don't fire", !bad.length, bad.join("; ") || "4 loose-match lines get no wrong sticker");
+  ok("R23f emote word-list guard: known loose matches don't fire", !bad.length, bad.join("; ") || "7 loose-match lines get no wrong sticker");
 } catch(e){ ok("R23f emote word-list guard: known loose matches don't fire", false, e.message); }
 
 /* ---------- runtime checks ---------- */
