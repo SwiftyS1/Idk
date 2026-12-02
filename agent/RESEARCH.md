@@ -275,3 +275,65 @@ The large earlier research on core loops, fair monetization, UI tricks and mista
 - Clash stays on by default in both levels; it is a timing game and has its own toggle.
 - Where: a two-button row in the Menu next to Battle clashes and one compact row on the setup screen under Story vibe. Device pref, so saves, exports and rewind are untouched. No parent lock.
 - Toggling clears prefetched scenes (they were written under the old level).
+
+## 2026-12-02: Duo attacks (P-014): a partner joins the battle clash (master priority #11)
+
+**Question.** How do Persona 5 (Baton Pass), Fire Emblem (pair up, dual attacks, chain attacks), Chrono Trigger (dual techs), Xenoblade (chain attacks) and the anime "combination attack" trope reward bonds in battle, and how should a duo work in this game's Clash (P-007) with bond tiers and Gentle mode (P-013)?
+
+**Method caveat.** Three web searches, search summaries only (no full pages, no developer talks or postmortems). Xenoblade and the anime trope were barely covered; nothing on the trope's name call-outs was found, so the call-out design below is mine, from general knowledge of anime, not sourced. Fire Emblem's dual-attack chance is from a single fan source. All numbers in the synthesis are proposals to tune.
+
+**Findings**
+1. Persona 5 Baton Pass: knocking an enemy down earns a "1 More", which can be passed to a teammate for a stronger attack; the bonus stacks only up to three times. The ability is unlocked per character through Confidant (bond) progress, around rank 1 or 2, so a bond gates the team-up early. Royal makes spells cost nothing after a pass. Persona 3 Reload's Shift does not scale with each pass. Tactica limits Baton Pass uses per battle. Lessons: the team-up is gated by the bond, capped, and the finisher gets a close-up. Sources: [twinfinite Baton Pass](https://twinfinite.net/guides/persona-5-baton-pass-how-to/), [Tactica Baton Pass](https://www.ginx.tv/en/tactica-can-you-baton-pass), [All-Out Attack, MegaTen wiki](https://megatenwiki.com/wiki/All-Out_Attack), [Persona 5 combat analysis](https://maimichael.github.io/files/Persona%205%20Turn%20Based%20Combat%20System%20-%20Mechanical%20Analysis.pdf) (title only seen).
+2. Chrono Trigger dual techs: both characters must act in the same turn, know the component single techs, have enough MP and a full gauge. Each pair has its own named dual techs (one source says three per pair; another claims more, so the count is uncertain). Lesson: a team-up is a named, pair-specific move with a resource cost, not a generic bonus. Sources: [Thonky](https://thonky.com/chrono-trigger/techs), [Chrono Trigger systems](https://guides.gamercorner.net/ct/systems), [Combo techs list](https://guides.gamercorner.net/ct/combo-techs).
+3. Fire Emblem Awakening: pairing up gives stat bonuses by class, stats and Support rank, and one fan write-up says two units at A support still trigger a dual attack only about half the time (single fan source, unverified). Engage's Lucina Synchro lets any unit chain-attack. Lesson: bond rank scales the benefit, a chance or limit keeps it from being automatic. Sources: [Gamer Guides, support and pairing up](https://gamerguides.com/fire-emblem-awakening/guide/intro-and-gameplay/gameplay/support-and-pairing-up), [Fire Emblem Wiki, Dual](https://www.fireemblemwiki.org/wiki/Dual), [Chain attack](https://www.fireemblemwiki.org/wiki/Chain_attack).
+4. Xenoblade Chronicles 3 chain attack: a Chain Attack Gauge must be filled by tactical play, and starting one spends a third of it. Lesson: the big team move is a spent resource, earned and then used once. Source: [Xeno series wiki, Chain Attack (XC3)](https://xenoserieswiki.org/wiki/Chain_Attack_(XC3)).
+5. From P-007 research (unchanged): sparing use is the QTE consensus; a miss is a lower payoff, never a fail; assists are framed as options without shame (Celeste); flashes stay under 3 per second (Game Accessibility Guidelines, see P-013 finding 9).
+6. Not found: the anime combination-attack trope's call-out conventions, any teen-specific data on team-up moves, how often such moves should appear.
+
+**Code facts (anime-arc.html, this branch).**
+- Cast members have `bond` (-5..10) and `tier` (the last bond moment reached, 0-3). `tierFor(bond)`: Friend 3+, Confidant 6+, Soulbound 9+. Roles A (ally), R (rival), M (mentor) are the bond roles (`BOND_ROLES`).
+- Clash: `runClash`/`openClash` (~5245); scene field `scene.clash = {grade, marks}`; sanitized in `sanitizeSave` (~1238); `clashEp` limits it to one per episode, first battle scene, no interlude; rules block `/* battle clash rules */` (~1306) is evaluated in node by R21a. S grants +1 stat in `project()` (~1525). Outcome line: `Engine.clashLine(state, grade, sceneNo)`, seeded `rng(seriesSeed ^ hash(grade+"|clash|"+n))`, from the writer's `CLASH_LINES` with `CLASH_FALLBACK`. Prompt line `clashL` in `buildPrompt` (~2040). `isGentle()` = `prefs.intensity === "gentle"`; gentle removes shake and flash and makes a miss lavender.
+- Taps on `.clash-in` hit `inn.onclick`, which ignores `#clashSkip` only; a new button must be excluded there too.
+- 12 worlds: neon, academy, wardens, sky, mecha, train, kitchen, ninja, idol, bloom, space, isekai.
+
+**Design brief (recommendation; numbers are proposals)**
+
+1. Offer rules.
+   - Needs a living partner of role A, R or M with `tierFor(bond) >= 2` (Confidant, bond 6+) and status alive (not dead or missing). Soulbound (3) gets the same move, a different name pool and one extra after-line, no stronger mechanics.
+   - Only inside a Clash (battle scenes), so it is already once per episode; once per clash. Never offered in the tutorial first clash (`!prefs.clashSeen`), so the basic timing is learned first.
+   - Partner: the highest bond among eligible; ties broken A, R, M. One button, no choosing.
+2. What the player sees.
+   - Below the bar, above Skip: `button#clashDuo.clash-duo`, at least 48px high, text "Duo: {Name}". Hidden when not eligible, disabled after use. Key D works. Tapping it must not tap the bar (exclude `.clash-duo` in `inn.onclick`).
+   - On use: banner `#duoCall.duo-call` over the bar: "{Hero} + {Partner}: {Attack Name}!"; two portraits side by side with a diagonal split (`.duo-split`, partner role colour), a 250 ms light flash and speed lines, and a new sting `sfx.play("duo")` (two rising notes plus a chord, using existing `synth`). The pip for that round gets class `duo`.
+   - Reduced motion: no speed lines or flash, a static split card and banner for 1.2 s. Gentle: same card, no flash, no shake, warm pink/gold colour only. Flash below 3 per second in all cases.
+3. Mechanical effect.
+   - Pressing Duo during a round turns that round into an automatic hit (no timing needed). It cannot be used on a round already played. The grade for that clash is capped at A (so a duo never gives S and never gives the S stat bonus). A 3-hit clash with a duo is therefore A.
+   - Trade-off for the player: S (+1 stat to the next choice) versus A plus a bond with a friend. Never mandatory; Skip and the Clash toggle are unchanged; skipping gives no duo.
+   - Does not trivialize: the other two rounds are still played, only one duo per episode, and it never beats the best solo result.
+4. Effect on the story.
+   - Bond: +1 for that partner (cap 10), applied in `project()` next to `clashBonus` (L05: nothing changes until the scene commits), merged per target (L07).
+   - Next scene: one after-line from the partner after the clash outcome line, via `Engine.duoLine(state, sceneNo)`, seeded with a separate key `hash("duo|"+role+"|"+n)`.
+   - Claude prompt (`buildPrompt`): one fixed sentence built only from the whitelisted role and the engine's attack name, e.g. "{Name} joined {Hero} in a duo attack, '{Attack Name}'. Let their bond show in this scene's opening." Gentle wording is the same (team-up is spectacle); no player text enters it.
+   - Built-in engine: all new code runs only when `scene.clash.duo` is set; `clashLine`, event picks and rng draws for scenes without a duo are untouched, so a game with no duo is byte-identical to today (checked by a seeded replay).
+5. Content the writer makes (plain strings, no emoji, slots `{H}` and the role's own slot `{A}`, `{R}` or `{M}` only, each at most 200 characters, passing `clashOk`).
+   - `DUO_NAMES = {neon:[...], ... isekai:[...]}`: 6 attack names per world (72), 2 to 4 words, title case, kid-safe (no kill, blood, death words); plus `DUO_NAMES_S`: 4 generic Soulbound finishers.
+   - `DUO_CALLS = {A:[..], R:[..], M:[..]}`: 5 call-out shouts each (15): the partner's line as the move starts, coded "A|..." style.
+   - `DUO_AFTER = {A:[..], R:[..], M:[..]}`: 4 after-lines each (12), plus `DUO_AFTER_S` 1 per role (3) for Soulbound; they refer to trust, not injuries. Rival lines stay competitive, not hostile.
+   - Whole format: `N|`/`H|`/`A|`/`R|`/`M|` prefixes like `CLASH_LINES`; missing or malformed data falls back to a `DUO_FALLBACK` inside the engine.
+6. Saves and checks.
+   - Save field: `scene.clash.duo` = a role string "A", "R" or "M" or absent (sanitized: only on a clash whose scene is battle and not interlude, only those three values; the partner is looked up in the cast by role at use time, never stored by name; attack name never stored, recomputed from the seed). Marks in `clash.marks` may carry "d" for a duo round: `/^[hmd]{0,3}$/` (a "d" counts as a hit).
+   - Sanitizing: the duo flag cannot exist without a graded or marked clash; tampered values are dropped; the +1 bond goes through the existing per-target clamp. Treat all writer data as untrusted (L06-L08).
+   - R29a: node, rules block: eligibility (bond 5 no, 6 yes, dead/missing no, tutorial no), partner tie-break, cap-at-A grade function, `d` mark counted as a hit.
+   - R29b: node, all 12 worlds x 6 names, calls, afters: filled, at most 200, no stray slot, no emoji, no banned words, deterministic for the same series and scene.
+   - R29c: browser: open a clash at bond 6 and bond 5; button present or absent; use it; round auto-hits; grade never S; bond +1 only after the next scene commits; second press does nothing; triple tap of the button counts once.
+   - R29d: tampered saves (role "Z", duo on a non-battle scene, `marks` "dd d", partner dead) load and play with no duo and no crash.
+   - R29e: Gentle and reduced motion: no animation or flash on `#duoCall`, text still readable, nothing overlaps the HUD (L20: use the clash's own area, z-index 9) at 390 px wide; the 3 Hz limit.
+   - R29f: byte-identical: a seeded run with no duo used gives the same scene text and save as before P-014 (compare the engine output hash).
+   - R29g: prompt contains the duo sentence only when a duo was used, and has no player text; Gentle prompt unchanged apart from the sentence.
+7. Work split and interface.
+   - Writer: `DUO_NAMES`, `DUO_NAMES_S`, `DUO_CALLS`, `DUO_AFTER`, `DUO_AFTER_S` in the content area next to `CLASH_LINES` (~3299).
+   - Engineer: `duoEligible(cast, clashDone)` and the grade cap in the pure rules block; `Engine.duoName(s,n)`, `Engine.duoCall(s,n)`, `Engine.duoLine(s,n)` with fallback; `sanitizeSave` duo and "d" marks; `openClash` hook (`useDuo()` in `clashRun`, exposed in `info()` for tests); `project()` bond; `buildPrompt` sentence; the `sfx` "duo" sting; keyboard D; checks R29a-g and a lesson if anything breaks.
+   - Artist: CSS only, using the ids and classes `#clashDuo`, `.clash-duo`, `#duoCall`, `.duo-call`, `.duo-split`, `.duo-pip` (`.pip.duo`), `.duo-lines` (speed lines), a `#app.gentle` and a reduced-motion variant of each, and a portrait pair drawn with the existing `animeSVG` (the engineer places it, the artist styles it).
+   - Order: writer and artist in parallel; engineer wires after both; the Lead merges, QA tests.
+
+**Risks.** Kid safety: attack names and lines must not mention death, blood, weapons aimed at people; keep spectacle. Gentle: the move is allowed and the text stays friendly. Playbook red lines: no pay-to-win or timers pressure, no fail state, no flash above 3 Hz, no shame wording for skipping. Complexity: it must stay one button and one rule (a free hit, capped at A). Possible confusion with the S bonus, so the button should show "Counts as A" in small text. Overlap of the call-out banner with the result stamp: show the banner at the moment of use only.
