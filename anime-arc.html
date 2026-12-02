@@ -634,6 +634,43 @@ button{cursor:pointer}
   .credits.ed::after{display:none}
   .ed.rolling .cr-series{border-image:none}
 }
+/* Dialogue tones (P-010): one segmented row of three delivery chips above the choices. Unselected chips are quiet (muted text, faded icon);
+   the picked chip gets its own fill and border, a full-colour icon and an underline bar, so the state never rests on colour alone.
+   Each chip is a shape icon plus a text label. The small "Delivery" legend sits on the row's top border like a fieldset legend, so it costs
+   no extra row (320x568 phones must still show every choice and the custom box). Reduced motion: no pop (the global rule below also stops it). */
+.tones{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin-top:14px;padding:3px;border-radius:14px;background:rgba(10,8,26,.78);border:1px solid var(--line);min-width:0}
+.tones::before{content:"Delivery";position:absolute;z-index:2;top:-7px;left:14px;padding:0 6px;border-radius:4px;background:#17132f;font-family:var(--f-ui);font-weight:700;font-size:9.5px;line-height:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);pointer-events:none}
+.tones:not([hidden])+.choices{margin-top:8px}
+.tone-chip{position:relative;display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:44px;margin:0;padding:0 6px;border:1px solid transparent;border-radius:11px;background:transparent;color:var(--muted);font-family:var(--f-ui);font-weight:700;font-size:14px;line-height:1.1;transition:background-color .15s,border-color .15s,color .15s}
+.tone-chip .ti{flex:none;width:20px;height:20px;background:center/contain no-repeat;opacity:.6;filter:saturate(.45);transition:opacity .15s,filter .15s}
+.tone-chip .tl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tone-chip[data-tone=calm] .ti{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2.8C9.6 6.2 5.8 10.4 5.8 14.6a6.2 6.2 0 0 0 12.4 0C18.2 10.4 14.4 6.2 12 2.8z' fill='%236ee7ff' fill-opacity='.22' stroke='%236ee7ff' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M8.6 15.2c1.1-.9 2.3-.9 3.4 0s2.3.9 3.4 0' fill='none' stroke='%23dff9ff' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E")}
+.tone-chip[data-tone=fierce] .ti{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12.6 2.4c.6 3.6 5.6 5.7 5.6 11.4a6.2 6.2 0 0 1-12.4 0c0-2.8 1.3-4.7 2.9-5.9.1 1.8.8 3 1.9 3.5-.3-3.7.4-6.6 2-9z' fill='%23ff6a3d' fill-opacity='.35' stroke='%23ff8a5c' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M12 12.6c1.7 1.5 2.8 2.7 2.8 4.4a2.8 2.8 0 0 1-5.6 0c0-1.5 1-2.8 2.8-4.4z' fill='%23ffd166'/%3E%3C/svg%3E")}
+.tone-chip[data-tone=joking] .ti{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='10.5' cy='13.5' r='8' fill='%23ffd166' fill-opacity='.22' stroke='%23ffd166' stroke-width='2'/%3E%3Cpath d='M6.8 12q1.1-1.5 2.2 0M12 12q1.1-1.5 2.2 0' fill='none' stroke='%23ffd166' stroke-width='1.7' stroke-linecap='round'/%3E%3Cpath d='M6.6 15.4q3.9 4 7.8 0z' fill='%23ffd166' stroke='%23ffd166' stroke-width='1.4' stroke-linejoin='round'/%3E%3Cpath d='M20 1.6l.9 2.2 2.2.9-2.2.9-.9 2.2-.9-2.2-2.2-.9 2.2-.9z' fill='%23fff3c4'/%3E%3C/svg%3E")}
+.tone-chip:hover{color:var(--fg);background:rgba(255,255,255,.05)}
+.tone-chip:hover .ti{opacity:.9;filter:none}
+.tone-chip:focus-visible{outline:2px solid #fff;outline-offset:2px;z-index:1}
+.tone-chip.on{color:#fff}
+.tone-chip.on .ti{opacity:1;filter:none}
+.tone-chip.on::after{content:"";position:absolute;left:50%;bottom:4px;width:min(46%,46px);height:3px;transform:translateX(-50%);border-radius:3px;background:currentColor;pointer-events:none}
+.tone-chip.on[data-tone=calm]{color:#dff9ff;border-color:var(--cyan);background:linear-gradient(180deg,rgba(110,231,255,.3),rgba(110,231,255,.1));box-shadow:0 0 12px rgba(110,231,255,.22)}
+.tone-chip.on[data-tone=fierce]{color:#ffe3d6;border-color:#ff7a4d;background:linear-gradient(180deg,rgba(255,106,61,.36),rgba(255,79,139,.14));box-shadow:0 0 12px rgba(255,106,61,.25)}
+.tone-chip.on[data-tone=joking]{color:#fff3c4;border-color:var(--gold);background:linear-gradient(180deg,rgba(255,209,102,.3),rgba(255,209,102,.1));box-shadow:0 0 12px rgba(255,209,102,.22)}
+.tone-chip.on{animation:tonechip .22s ease-out}
+.tone-chip.on .ti{animation:tonepop .34s cubic-bezier(.2,1.6,.4,1)}
+@keyframes tonepop{0%{transform:scale(.55) rotate(-10deg)}60%{transform:scale(1.22) rotate(4deg)}100%{transform:none}}
+@keyframes tonechip{0%{transform:scale(.94)}100%{transform:none}}
+@media (max-width:389.98px){.tone-chip{gap:4px;padding:0 4px;font-size:13px}.tone-chip .ti{width:18px;height:18px}}
+/* Short phones: the tone row adds about 60px above the choices, so when it shows the choice list tightens by about the same (smaller padding,
+   gaps and line height; the 1-9 keyboard hints go on narrow phones, where they only cost text width). Choices keep at least 44px. */
+@media (max-width:389.98px){.choice .key{display:none}}
+@media (max-width:560px) and (max-height:740px){
+  .tones{margin-top:12px;padding:2px}
+  #choiceArea:has(>.tones:not([hidden])) .choices{gap:6px}
+  #choiceArea:has(>.tones:not([hidden])) .choice{min-height:44px;padding:7px 12px;font-size:14.5px;line-height:1.3}
+  #choiceArea:has(>.tones:not([hidden])) .custom input,#choiceArea:has(>.tones:not([hidden])) .custom button{padding-block:9px}
+}
+@media (prefers-reduced-motion:reduce){.tone-chip,.tone-chip .ti{animation:none!important;transition:none!important}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* Lead fix (P-008 round 2): on very short narrow phones the OP keeps only the people; World and Story still roll in the ED. */
