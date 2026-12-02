@@ -3287,6 +3287,25 @@ const Engine = (() => {
     "Another season is on its way, and {H} is ready."
   ];
 
+  // Rewind (P-012): toast lines when the player takes back their last choice, and lines for the spent button. No slots.
+  const REWIND_LINES = {
+    toast: [
+      "Wait. Let me think that over.",
+      "One more go. Deep breath.",
+      "Rewind! Pick again.",
+      "Hold on. Taking a second look.",
+      "Back we go. New chance!",
+      "Hmm. Let me try another path.",
+      "Time loops back. Ready again.",
+      "Okay, breathe in. Choosing again."
+    ],
+    used: [
+      "Rewind used. Back next episode.",
+      "Rewind's resting. Back next episode.",
+      "Spent for now. Returns next episode."
+    ]
+  };
+
   // Promises (P-011): vows made at bond moments, kept by picking the same tag later. Lines are plain text; {N} is the character's name (mid-sentence only).
   const PROMISE_LINES = {
     vow: {
