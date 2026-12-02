@@ -2872,6 +2872,10 @@ async function runtime(){
             await p.reload(); await p.click("#continueBtn"); await ready(p); await toChoices(p);
             c = await chips(p);
             if(!c || c.on.join() !== "joking" || c.checked !== "false,false,true") bad.push("not sticky after a reload " + JSON.stringify(c));
+            // The artist's pop plays only on a chip just picked: a rebuilt row shows the pick without .just (no replay).
+            const anim = await p.evaluate(() => { const b = document.querySelector('.tone-chip[data-tone="joking"]'); const before = {just: b.classList.contains("just"), a: getComputedStyle(b).animationName};
+              b.click(); b.click(); const after = {just: b.classList.contains("just"), a: getComputedStyle(b).animationName}; return {before, after}; });
+            if(anim.before.just || anim.after.just !== true || (anim.before.a !== "none" && anim.before.a === anim.after.a)) bad.push("pop on a rebuilt row / not on a tap " + JSON.stringify(anim));
             // pick a choice: counted once, and the next scene's chips keep the pick
             await p.evaluate(() => { const b = document.querySelector(".choice:not(.locked)"); b.click(); b.click(); b.click(); });
             await p.waitForTimeout(500); await toChoices(p);

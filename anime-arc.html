@@ -656,8 +656,8 @@ button{cursor:pointer}
 .tone-chip.on[data-tone=calm]{color:#dff9ff;border-color:var(--cyan);background:linear-gradient(180deg,rgba(110,231,255,.3),rgba(110,231,255,.1));box-shadow:0 0 12px rgba(110,231,255,.22)}
 .tone-chip.on[data-tone=fierce]{color:#ffe3d6;border-color:#ff7a4d;background:linear-gradient(180deg,rgba(255,106,61,.36),rgba(255,79,139,.14));box-shadow:0 0 12px rgba(255,106,61,.25)}
 .tone-chip.on[data-tone=joking]{color:#fff3c4;border-color:var(--gold);background:linear-gradient(180deg,rgba(255,209,102,.3),rgba(255,209,102,.1));box-shadow:0 0 12px rgba(255,209,102,.22)}
-.tone-chip.on{animation:tonechip .22s ease-out}
-.tone-chip.on .ti{animation:tonepop .34s cubic-bezier(.2,1.6,.4,1)}
+.tone-chip.on.just{animation:tonechip .22s ease-out}
+.tone-chip.on.just .ti{animation:tonepop .34s cubic-bezier(.2,1.6,.4,1)}
 @keyframes tonepop{0%{transform:scale(.55) rotate(-10deg)}60%{transform:scale(1.22) rotate(4deg)}100%{transform:none}}
 @keyframes tonechip{0%{transform:scale(.94)}100%{transform:none}}
 @media (max-width:389.98px){.tone-chip{gap:4px;padding:0 4px;font-size:13px}.tone-chip .ti{width:18px;height:18px}}
@@ -4291,13 +4291,16 @@ function buildToneRow(sc){
 function syncToneChips(row){
   row = row || $("toneRow"); if(!row || !state) return;
   const cur = sanitizeTone(state.tone);
-  row.querySelectorAll(".tone-chip").forEach(b => { const on = b.dataset.tone === cur; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });
+  row.querySelectorAll(".tone-chip").forEach(b => { const on = b.dataset.tone === cur; b.classList.toggle("on", on); if(!on) b.classList.remove("just"); b.setAttribute("aria-checked", String(on)); });
 }
 function setTone(t){
   if(!state || busy) return;
   const nt = sanitizeTone(t);
   if(nt === sanitizeTone(state.tone)) return;
   state.tone = nt; save(); syncToneChips();
+  // The artist's pop plays only on a chip just picked (.just), never when a rebuilt row (next scene, reload) shows the pick.
+  const jc = nt && document.querySelector(`#toneRow .tone-chip[data-tone="${nt}"]`);
+  if(jc){ jc.classList.remove("just"); void jc.offsetWidth; jc.classList.add("just"); }
   try{ sfx.play("tick"); }catch(e){}
   // A prefetched scene was written for the old delivery: drop it now, and write ahead again once the player settles.
   clearPrefetch(); clearTimeout(toneT);
