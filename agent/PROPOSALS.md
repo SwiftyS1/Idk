@@ -19,6 +19,51 @@ Template for each entry (newest first):
 
 ---
 
+## P-012 · Rewind last choice · PENDING
+- Date: 2026-12-02
+- Branch: `proposal/p-012-rewind`
+- Builds on: P-011 (pending). Approving P-012 also approves P-011.
+- Preview: https://claude.ai/artifact/UWAuNTyQvFzsyMgDQUeeWn (private; separate save from the live game)
+- What changed:
+  - **Take back one choice per episode.** A quiet "↺ Rewind last choice" button sits under the choices. It always asks "Take it back?" with "Yes, rewind" or "Keep it", so a stray tap can't waste it.
+  - **A clean undo.** The game returns to exactly how things were before your last pick: stats, bonds, tones and promises. Badges you earned are never taken away.
+  - **A short tape-rewind wipe and sound**, then a playful line such as "One more go. Deep breath." With reduced motion, it's a gentle fade.
+  - **When it's used**, the button reads "Rewind rests. Back next episode." The Menu shows "Rewind: ready" or "used this episode".
+  - **Not offered** on the first scene, bond moments, episode endings, the big climax pick, or season finales. It's also hidden while a clash, letter, credits, card or the Menu is open.
+  - **Claude mode** writes a fresh scene for your new pick.
+- Why: master priority #9 (rewind last choice, "removes regret, great for kids"). Research covered Life is Strange, Into the Breach's once-per-battle reset, Ren'Py rollback, Prince of Persia, and the debate over undo and tension (`agent/RESEARCH.md`). It's kept scarce, one step back, as a whole-state snapshot, and never on finales.
+- Team:
+  - researcher;
+  - writer: 11 lines;
+  - engineer: snapshot and restore, limits, UI, saves, prefetch, 6 checks;
+  - artist: button, confirm, wipe, sound;
+  - QA: playtest plus re-test.
+- Lead fixes:
+  - the confirm scrolls into view on small screens;
+  - the rewind message jumps the pop-up queue (badges are still never dropped);
+  - clearer "used" wording;
+  - check R27g and lesson L37.
+- Fix rounds: 1.
+- Checks: `node tools/check.js` gives **114/114**. New checks are R27a–g:
+  - rewind plus re-pick is identical to a fresh pick (built-in and Claude);
+  - once per episode, surviving a reload;
+  - never on blocked scenes or under overlays;
+  - tones, promises and bonds revert with no promise farming, and badges stay;
+  - the prefetch restarts, and tampered snapshots are refused;
+  - layout, triple-tap and 44px targets;
+  - the confirm stays in view and the toast is timely.
+- QA:
+  - Correctness, limits, security and regressions passed on the first pass.
+  - Bugs, all fixed and re-tested (PASS):
+    - the confirm buttons were hidden below the fold on small phones and in landscape;
+    - the rewind message waited up to 6.6s behind badges.
+- Known notes:
+  - In the built-in story the next scene stays mostly the same after a rewind; mainly your stats, bonds and tone change. In Claude mode the scene is rewritten.
+  - The rewind is lost if you reload mid-episode.
+  - A battle clash can be replayed once per episode this way. An S grade's bonus still only applies once.
+- Not tested: real phones, the sound itself, live Claude calls (mocked only).
+
+
 ## P-011 · Promises · PENDING
 - Date: 2026-12-02
 - Branch: `proposal/p-011-promises`

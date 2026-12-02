@@ -18,6 +18,7 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 
 ## Proposed
 - P-011 Promises (master priority #7), pending.
+- P-012 Rewind last choice (master priority #9), pending; builds on P-011.
 
 ## Small fixes found along the way
 - Check the bond banner position on landscape phones (artist).
@@ -30,6 +31,8 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 - Emotion sticker words: sarcastic "thanks" and praise lines with "scared"/"panicked" still get a sticker (writer).
 - Tone lines: tag react beats win/lose/neutral so joking lines can soften after injuries; feed mood into the Claude DELIVERY line (writer/engineer).
 - Promises: quote the vow (or a reaction) in the next built-in scene; let the 'You promised' note jump the toast queue (writer/engineer).
+- Rewind: in built-in mode a re-pick changes only the first beats; consider a visible cue or varying the next scene by pick (engineer/writer).
+- Pre-existing: at 320x568 and landscape the Narrator nameplate overlaps the location label (artist).
 - Clash outcome lines feel generic in the kitchen and idol worlds; add world-flavoured variants (writer).
 
 ## Done (approved by the owner)
