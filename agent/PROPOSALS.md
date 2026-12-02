@@ -19,6 +19,53 @@ Template for each entry (newest first):
 
 ---
 
+## P-013 · Story intensity (Gentle / Standard) · PENDING
+- Date: 2026-12-02
+- Branch: `proposal/p-013-content`
+- Builds on: P-012 and P-011 (both pending). Approving P-013 also approves P-012 and P-011.
+- Preview: https://claude.ai/artifact/6m2VPFJCqrLTmVYGAdKUGH (private; separate save from the live game)
+- What changed:
+  - **A story intensity choice:** Gentle or Standard. It appears in setup under Story vibe and in the Menu, and can be changed any time. It's a device setting and is never put in a save. Standard is the default and plays exactly as before.
+  - **Gentle writing:** Claude is told to describe no injuries and to keep villains menacing but never cruel. Stakes are places, promises and contests. Nobody dies: a character goes missing instead, including one who died earlier in Standard. This is display only; the save keeps "dead".
+  - **A basic content limit** now goes to Claude in both modes: no gore, sexual content, self-harm or real-world hate.
+  - **Gentle built-in stories:** they skip 8 peril cards (Poison, Hostage, Ultimatum, Countdown to dawn, Captured, Ransom note, Rain funeral, Possessed friend) and 2 bond scenes (Dead weight, Truce, sort of). The series-title word "Wounded" becomes "Hopeful".
+  - **Gentle effects:** no screen shake, flash or impact thump, and a battle tint at half strength. A clash miss shows a lavender ring instead of a red X.
+  - Each choice card has a leaf or star icon and a one-line description. Switching shows one short message.
+- Why: master priority #10 (content settings, "safer for younger players"). The research is in `agent/RESEARCH.md`, P-013 section.
+- Team:
+  - researcher;
+  - writer: text, skip list, banned-word list;
+  - engineer: preference, prompt, engine filter, effects, checks;
+  - artist: cards, icons, gentle effects;
+  - QA: playtest plus re-test.
+- Fix rounds: 1 engineer round, then a Lead fix.
+  - QA fixes:
+    - toggle spam piled up messages, and the last one could name the wrong level;
+    - characters who had already died still read as dead in Gentle;
+    - the Standard description dropped "still fine for teens";
+    - the missed-round marker in Gentle was too faint, so it's now more visible.
+  - Lead fixes:
+    - the cast names had vanished from the Menu, because a code comment swallowed them (L38);
+    - the Menu cast list now updates when you switch level with it open.
+- Checks: `node tools/check.js` gives **122/122**. New checks are R28a–h:
+  - prompt lines;
+  - dead becomes missing;
+  - Standard is byte-identical and Gentle never picks a skipped card (10k+ scenes);
+  - a banned-word scan;
+  - no shake, flash or thump, with save, reload and rewind working;
+  - layout and 44px buttons;
+  - no toast pile-up;
+  - no "dead" cast in Gentle, and names are shown.
+- QA: no must-fix bugs. Both should-fix bugs were fixed and re-tested (PASS). Junk preferences, tampered saves, keyboard use, mid-clash toggling and prefetch all passed.
+- Lessons added: L38.
+- Not tested:
+  - real Claude responses in Gentle;
+  - real audio;
+  - how the softer battle tint looks;
+  - whether a Gentle battle still feels exciting (QA's sample had few battle lines);
+  - a screen reader.
+- Risks / open questions: the romantic, sad and calm moods have fewer than 20 cards each (this was true before this change).
+
 ## P-012 · Rewind last choice · PENDING
 - Date: 2026-12-02
 - Branch: `proposal/p-012-rewind`
