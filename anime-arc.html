@@ -698,6 +698,40 @@ button{cursor:pointer}
   #app.choosing #choiceArea{-webkit-mask-image:linear-gradient(#000 calc(100% - var(--fadeb)),rgba(0,0,0,.15));mask-image:linear-gradient(#000 calc(100% - var(--fadeb)),rgba(0,0,0,.15));animation:choicefade linear both;animation-timeline:scroll(self)}
   @media (prefers-reduced-motion:reduce){#app.choosing #choiceArea{animation:choicefade linear both!important;animation-timeline:scroll(self)!important}}
 }
+/* P-011 Promises (artist). A promise is warm and sincere: a blush-to-rose ribbon look, set apart from the gold special, the pink power
+   tag and the P-010 tone chips. Never colour-only: every promise surface carries the word "Promise" or a status word plus a ribbon icon.
+   The offered choice and any choice carrying a .pmark switch to a small grid so the tag and the ribbon pill stack in a left column and
+   the 1-9 key hint keeps its own right column (it never gets pushed off, and nothing overflows at 320px). The shimmer is a slow sheen
+   on the offered choice only; reduced motion removes it. The toast variant is colour only and keeps the toast's slot (L20). */
+:root{--rose:#f58aa2;--rose-lt:#ffc7d3;--rose-deep:#c95a78;--bow-vow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 11.6C9.6 7 4.4 5.4 3.5 8.5c-.9 3.1 3.6 4.9 8.5 3.1zM12 11.6c2.4-4.6 7.6-6.2 8.5-3.1.9 3.1-3.6 4.9-8.5 3.1z' fill='%23ff9fb6' fill-opacity='.45' stroke='%23ffd3dd' stroke-width='1.7' stroke-linejoin='round'/%3E%3Cpath d='M11 13.2 8.2 20.6M13 13.2l2.8 7.4' fill='none' stroke='%23ffd3dd' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='12' r='2.1' fill='%23ffd3dd'/%3E%3C/svg%3E");--bow-open:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 11.6C9.6 7 4.4 5.4 3.5 8.5c-.9 3.1 3.6 4.9 8.5 3.1zM12 11.6c2.4-4.6 7.6-6.2 8.5-3.1.9 3.1-3.6 4.9-8.5 3.1z' fill='%23cfc6ea' fill-opacity='0' stroke='%23cfc6ea' stroke-width='1.7' stroke-linejoin='round' stroke-dasharray='3.2 2'/%3E%3Cpath d='M11 13.2 8.2 20.6M13 13.2l2.8 7.4' fill='none' stroke='%23cfc6ea' stroke-width='2' stroke-linecap='round' stroke-dasharray='3.2 2'/%3E%3Ccircle cx='12' cy='12' r='2.1' fill='%23cfc6ea'/%3E%3C/svg%3E");--bow-kept:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 11.6C9.6 7 4.4 5.4 3.5 8.5c-.9 3.1 3.6 4.9 8.5 3.1zM12 11.6c2.4-4.6 7.6-6.2 8.5-3.1.9 3.1-3.6 4.9-8.5 3.1z' fill='%23f58aa2' fill-opacity='1' stroke='%23ffd3dd' stroke-width='1.7' stroke-linejoin='round'/%3E%3Cpath d='M11 13.2 8.2 20.6M13 13.2l2.8 7.4' fill='none' stroke='%23ffd3dd' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='12' r='2.1' fill='%23ffd3dd'/%3E%3Ccircle cx='18.6' cy='17.8' r='4.6' fill='%23fff1f4'/%3E%3Cpath d='M16.4 17.9l1.6 1.6 2.9-3.1' fill='none' stroke='%23c24d6c' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");--bow-slip:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2.8 9.2c2.6-3.4 6.2-2.2 6 1.2-.2 3.3-2.5 5.6.6 6.3 3.2.7 4.6-4.5 8-4 2.4.4 3 2.6 3.8 4.6' fill='none' stroke='%23a99fc6' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M2.8 9.2 2 7.6M20.6 17.3l1.3 1.1' fill='none' stroke='%23a99fc6' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E")}
+.choice.promise{position:relative;isolation:isolate;min-height:44px;border:1px solid transparent;background:linear-gradient(90deg,rgba(64,22,50,.95),rgba(20,16,44,.92) 70%) padding-box,linear-gradient(100deg,#ffe0e7,var(--rose) 50%,var(--rose-deep)) border-box;box-shadow:0 0 14px rgba(245,138,162,.2)}
+.choice.promise:hover{border-color:transparent;box-shadow:0 0 20px rgba(245,138,162,.36)}
+.choice.promise:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.choice.promise::after{content:"";position:absolute;z-index:-1;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(100deg,transparent 41%,rgba(255,214,224,.17) 50%,transparent 59%) 110% 0/250% 100% no-repeat;animation:pshimmer 4.6s ease-in-out .8s infinite}
+@keyframes pshimmer{0%{background-position:110% 0}40%,100%{background-position:-10% 0}}
+.choice.promise,.choice:has(>.pmark){display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"tg tx ky" "pv tx ky";column-gap:10px;row-gap:4px;align-items:center}
+.choice.promise>.tag,.choice:has(>.pmark)>.tag{grid-area:tg;justify-self:start;align-self:end}
+.choice.promise>span:not([class]),.choice:has(>.pmark)>span:not([class]){grid-area:tx;min-width:0;overflow-wrap:anywhere}
+.choice.promise>.key,.choice:has(>.pmark)>.key{grid-area:ky;margin-left:0}
+.pvow,.pmark{grid-area:pv;justify-self:start;align-self:start;display:inline-flex;align-items:center;gap:4px;flex:none;padding:1px 8px 1px 4px;border-radius:999px;font-family:var(--f-ui);font-weight:700;font-size:10px;line-height:1.6;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
+.pvow::before,.pmark::before{content:"";flex:none;width:14px;height:14px;background:var(--bow-vow) center/contain no-repeat}
+.pvow{color:#fff1f4;background:linear-gradient(90deg,rgba(245,138,162,.55),rgba(201,90,120,.35));box-shadow:inset 0 0 0 1px rgba(255,199,211,.65)}
+.pmark{color:var(--rose-lt);background:rgba(245,138,162,.13);box-shadow:inset 0 0 0 1px rgba(245,138,162,.5)}
+.toast.promise{background:linear-gradient(135deg,#fff0f3,#ffc4d1 52%,#f393aa);color:#3d1222;box-shadow:0 6px 20px rgba(0,0,0,.4),0 0 0 1px rgba(255,255,255,.4) inset,0 0 16px rgba(245,138,162,.4)}
+/* Menu "Promises": open is neutral with a dotted ribbon, kept is rose with a tied ribbon and a check, slipped is soft and muted with an
+   untied ribbon (never red, never a cross). Long promise text wraps inside the 320px panel (L04, L29). The status word is the li's
+   .pst (or small, or its last span after the text). */
+#promiseList{list-style:none;padding:0;margin:0;display:grid;gap:8px;font-size:14px;line-height:1.5;color:#ddd6f5;min-width:0}
+#promiseList li{position:relative;min-width:0;overflow-wrap:anywhere;padding:7px 10px 7px 38px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.04)}
+#promiseList li::before{content:"";position:absolute;left:9px;top:8px;width:21px;height:21px;background:var(--bow-open) center/contain no-repeat}
+#promiseList li[data-st=kept]{color:#ffe9ee;border-color:rgba(245,138,162,.55);background:linear-gradient(90deg,rgba(245,138,162,.17),rgba(245,138,162,.04))}
+#promiseList li[data-st=kept]::before{background-image:var(--bow-kept)}
+#promiseList li[data-st=slipped]{color:#b9b0d4;border-style:dashed;border-color:rgba(182,174,214,.28);background:rgba(255,255,255,.02)}
+#promiseList li[data-st=slipped]::before{background-image:var(--bow-slip);opacity:.85}
+#promiseList li>:is(.pst,small,span:last-child:not(:first-child),span:only-child){display:inline-block;vertical-align:1px;margin-left:6px;padding:0 8px;border-radius:999px;border:1px solid rgba(182,174,214,.32);background:rgba(182,174,214,.1);color:#cfc8ea;font-family:var(--f-ui);font-weight:700;font-size:10px;line-height:1.7;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
+#promiseList li[data-st=kept]>:is(.pst,small,span:last-child:not(:first-child),span:only-child){border-color:rgba(255,199,211,.6);background:rgba(245,138,162,.3);color:#fff1f4}
+#promiseList li[data-st=slipped]>:is(.pst,small,span:last-child:not(:first-child),span:only-child){border-color:rgba(182,174,214,.22);background:transparent;color:#a99fc6}
+@media (prefers-reduced-motion:reduce){.choice.promise::after{animation:none!important;display:none}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* Lead fix (P-008 round 2): on very short narrow phones the OP keeps only the people; World and Story still roll in the ED. */
@@ -3250,6 +3284,46 @@ const Engine = (() => {
     "Keep your spark alive until we meet {H} again.",
     "Another season is on its way, and {H} is ready."
   ];
+
+  // Promises (P-011): vows made at bond moments, kept by picking the same tag later. Lines are plain text; {N} is the character's name (mid-sentence only).
+  const PROMISE_LINES = {
+    vow: {
+      ally: {
+        2: [ {t:"Promise {N} I'll save them a seat next time.", tag:"bond"},
+             {t:"Promise {N} I'll train hard so I can back them up.", tag:"power"} ],
+        3: [ {t:"Promise {N} I'll never give up on them, ever.", tag:"resolve"},
+             {t:"Promise {N} I'll get strong enough to protect them.", tag:"power"} ]
+      },
+      rival: {
+        2: [ {t:"Promise {N} I'll beat them fair and square next time.", tag:"power"},
+             {t:"Promise {N} we'll take the next fight side by side.", tag:"bond"} ],
+        3: [ {t:"Promise {N} I won't back down when it counts.", tag:"resolve"},
+             {t:"Promise {N} I'll push past my limits until we're even.", tag:"power"} ]
+      },
+      mentor: {
+        2: [ {t:"Promise {N} I'll finish what I start.", tag:"resolve"},
+             {t:"Promise {N} I'll listen to their advice before I act.", tag:"bond"} ],
+        3: [ {t:"Promise {N} I'll turn their lessons into real strength.", tag:"power"},
+             {t:"Promise {N} I'll stay honest, even when it's hard.", tag:"resolve"} ]
+      }
+    },
+    kept: {
+      ally:   [ "You kept your word, {H}. I noticed, and it made my whole week.", "I saw what you did, {H}. You really kept that promise. Thank you." ],
+      rival:  [ "You kept your word, {H}. Fine. I noticed. Don't let it go to your head.", "Not bad, {H}. A promise kept is worth more than a win." ],
+      mentor: [ "You kept your word, {H}. That quiet strength is worth more than any technique.", "I noticed you honored your promise, {H}. I'm proud of you." ]
+    },
+    slipped: {
+      ally:   [ "Promises are heavy. I'm glad you made one with me. There's always tomorrow, {H}.", "No pressure about that promise, {H}. Just having you around is plenty." ],
+      rival:  [ "Forget the promise for now, {H}. There'll be another fight. I'm not going anywhere.", "Promises are heavy, {H}. I'm glad you made one. We've got time." ],
+      mentor: [ "A promise is a seed, {H}, not a deadline. It can still grow.", "Don't carry that promise like a weight, {H}. Chances come around again." ]
+    },
+    keepsake: {
+      ally:   "A ribbon you promised to keep",
+      rival:  "A scuffed token, a fair promise",
+      mentor: "A knot of thread, tied in trust"
+    },
+    toast: "Promise kept"
+  };
 
   // Dialogue tones (P-010): flavour-only delivery lines. Never change stats. Lines are plain text; the engine adds the speaker code.
   const TONE_LINES = {
