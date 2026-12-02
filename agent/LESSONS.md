@@ -202,3 +202,9 @@ Format: **ID. Title** · what happened · root cause · rule · how it's checked
 - Root cause: the lines were written for the choice tag only, not for the beat before them, the scene mood, or a win versus a loss.
 - Rule: a line inserted into an existing scene must fit EVERY beat that can come before it. Write it outcome-neutral (or tag the outcome and filter), and gate it on the scene mood. QA reads real pairs in 6 or more worlds, including sad, battle and failure scenes.
 - Check: R24b (placement), R25c (mood gating), R25e (no outcome-claiming words).
+
+**L37. A control that grows when tapped, inside a scroller, opened off-screen**
+- What (P-012 QA): the Rewind button's inline "Take it back?" confirm is taller than the button. At 320x568, 360x640 and in landscape, with the choice area scrolled to the bottom, its Yes/Keep buttons appeared below the fold. A kid saw only the question.
+- Root cause: the row grew but the scroll position didn't change, and focus used preventScroll.
+- Rule: any inline expand or confirm inside a scrolling area calls `scrollIntoView({block:"nearest"})`, and is measured at 320x568, 360x640 and landscape. Feedback for the player's own action (like the rewind toast) jumps the toast queue rather than waiting behind badges, which still must never be dropped (L33).
+- Check: R27g.

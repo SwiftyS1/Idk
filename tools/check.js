@@ -1933,6 +1933,31 @@ async function r27Runtime(page, ready, ECHO_URL){
     if(styled && small.length) bad.push("under 44px: " + small.slice(0, 4).join(", "));
     ok("R27f no sideways scroll at 320/360/390/1280; triple-click Yes spends one rewind" + (styled ? "; 44px targets" : ""), !bad.length, bad.slice(0, 6).join("; ") || (styled ? "row, confirm and 44px targets at 4 widths" : "44px targets not measured: the artist's .rewind-btn CSS is not in this build"));
   }
+
+  // R27g (P-012 QA B1/B2, L37): the confirm opens fully inside the scrolling choice area on small screens, and the rewind
+  // toast shows within 2.6s even with toasts already queued (it jumps the queue; protected toasts stay queued, not dropped).
+  { const bad = [];
+    for(const [w, h] of [[320,568],[360,640],[844,390]]){
+      const p = await start(seed(story()), w, h);
+      if(!await pickRewindable(p, 1)){ bad.push(`${w}x${h}: no rewindable scene`); await p.close(); continue; }
+      await p.evaluate(() => { const a = document.getElementById("choiceArea"); a.scrollTop = a.scrollHeight; });
+      await p.click("#rewindRow .rewind-btn"); await p.waitForTimeout(300);
+      const m = await p.evaluate(() => { const y = document.querySelector(".rewind-yes"), n = document.querySelector(".rewind-no"), a = document.getElementById("choiceArea").getBoundingClientRect();
+        if(!y || !n) return "no confirm"; const ok = el => { const r = el.getBoundingClientRect(); return r.top >= a.top - 1 && r.bottom <= Math.min(a.bottom, innerHeight) + 1; };
+        return ok(y) && ok(n) ? "" : "confirm buttons clipped"; });
+      if(m) bad.push(`${w}x${h}: ${m}`);
+      if(w === 360){
+        await p.evaluate(() => { for(let i = 0; i < 3; i++) window.__arcTest.toast("Queued test " + i, "badge"); });
+        const t0 = Date.now(); await p.click("#rewindRow .rewind-yes");
+        let seen = false; for(let i = 0; i < 70 && !seen; i++){ seen = await p.evaluate(() => (window.__tl || []).some(t => !/Queued test|Badge|Promise/.test(t.text) && /\S/.test(t.text) && !/can't be taken back/.test(t.text))); if(!seen) await p.waitForTimeout(40); }
+        const dt = Date.now() - t0; if(!seen || dt > 2600) bad.push(`rewind toast took ${seen ? dt + "ms" : "too long"} behind 3 queued toasts`);
+        const later = await p.evaluate(async () => { await new Promise(r => setTimeout(r, 9000)); return (window.__tl || []).filter(t => /Queued test/.test(t.text)).length; });
+        if(later < 3) bad.push(`queued badge toasts dropped (${later}/3 shown)`);
+      }
+      await p.close();
+    }
+    ok("R27g rewind confirm stays in view at 320x568/360x640/844x390; rewind toast jumps the queue without dropping badges", !bad.length, bad.slice(0, 5).join("; ") || "3 sizes in view; toast shown fast; 3/3 queued badges kept");
+  }
 }
 
 async function runtime(){
