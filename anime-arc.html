@@ -3061,6 +3061,46 @@ const Engine = (() => {
     "Another season is on its way, and {H} is ready."
   ];
 
+  // Promises (P-011): vows made at bond moments, kept by picking the same tag later. Lines are plain text; {N} is the character's name (mid-sentence only).
+  const PROMISE_LINES = {
+    vow: {
+      ally: {
+        2: [ {t:"Promise {N} I'll save them a seat next time.", tag:"bond"},
+             {t:"Promise {N} I'll train hard so I can back them up.", tag:"power"} ],
+        3: [ {t:"Promise {N} I'll never give up on them, ever.", tag:"resolve"},
+             {t:"Promise {N} I'll get strong enough to protect them.", tag:"power"} ]
+      },
+      rival: {
+        2: [ {t:"Promise {N} I'll beat them fair and square next time.", tag:"power"},
+             {t:"Promise {N} we'll take the next fight side by side.", tag:"bond"} ],
+        3: [ {t:"Promise {N} I won't back down when it counts.", tag:"resolve"},
+             {t:"Promise {N} I'll push past my limits until we're even.", tag:"power"} ]
+      },
+      mentor: {
+        2: [ {t:"Promise {N} I'll finish what I start.", tag:"resolve"},
+             {t:"Promise {N} I'll listen to their advice before I act.", tag:"bond"} ],
+        3: [ {t:"Promise {N} I'll turn their lessons into real strength.", tag:"power"},
+             {t:"Promise {N} I'll stay honest, even when it's hard.", tag:"resolve"} ]
+      }
+    },
+    kept: {
+      ally:   [ "You kept your word, {H}. I noticed, and it made my whole week.", "I saw what you did, {H}. You really kept that promise. Thank you." ],
+      rival:  [ "You kept your word, {H}. Fine. I noticed. Don't let it go to your head.", "Not bad, {H}. A promise kept is worth more than a win." ],
+      mentor: [ "You kept your word, {H}. That quiet strength is worth more than any technique.", "I noticed you honored your promise, {H}. I'm proud of you." ]
+    },
+    slipped: {
+      ally:   [ "Promises are heavy. I'm glad you made one with me. There's always tomorrow, {H}.", "No pressure about that promise, {H}. Just having you around is plenty." ],
+      rival:  [ "Forget the promise for now, {H}. There'll be another fight. I'm not going anywhere.", "Promises are heavy, {H}. I'm glad you made one. We've got time." ],
+      mentor: [ "A promise is a seed, {H}, not a deadline. It can still grow.", "Don't carry that promise like a weight, {H}. Chances come around again." ]
+    },
+    keepsake: {
+      ally:   "A ribbon you promised to keep",
+      rival:  "A scuffed token, a fair promise",
+      mentor: "A knot of thread, tied in trust"
+    },
+    toast: "Promise kept"
+  };
+
   // Dialogue tones (P-010): flavour-only delivery lines. Never change stats. Lines are plain text; the engine adds the speaker code.
   const TONE_LINES = {
     hero: {
