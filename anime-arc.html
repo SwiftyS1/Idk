@@ -604,6 +604,7 @@ button{cursor:pointer}
   <canvas id="bg" aria-hidden="true"></canvas>
   <div class="vignette"></div>
   <div id="portrait" class="hide" aria-hidden="true"></div>
+  <div id="emote" class="emote" aria-hidden="true"></div>
   <div id="flash" aria-hidden="true"></div>
 
   <div class="hud" id="hud" hidden>
@@ -711,6 +712,7 @@ button{cursor:pointer}
     <p class="usage" id="usageLine"></p>
     <label class="toggle" style="margin-top:12px"><input type="checkbox" id="clashToggle"> <span><b>Battle clashes: <span id="clashState">on</span>.</b> A quick timing game in one battle scene per episode. Off goes straight to the choices.</span></label>
     <label class="toggle" style="margin-top:12px"><input type="checkbox" id="creditsToggle"> <span><b>Opening &amp; ending credits: <span id="creditsState">on</span>.</b> A short opening before each season and an ending roll after each finale. Tap to skip them.</span></label>
+    <label class="toggle" style="margin-top:12px"><input type="checkbox" id="emoteToggle"> <span><b>Emotion stickers: <span id="emoteState">on</span>.</b> Little anime reaction marks (sweat, anger, sparkles, hearts) that pop up next to whoever is talking.</span></label>
     <h3>Sound</h3>
     <div class="audio">
       <label class="toggle"><input type="checkbox" id="musicToggle"> <span><b>Background music.</b> An original score that changes with each scene's mood.</span></label>
@@ -1088,6 +1090,55 @@ function clashHit(pos, zl, zw){ return pos >= zl && pos <= zl + zw; }
 function clashDueFor(clashEp, ep, sc){ return !!sc && sc.mood === "battle" && !sc.interlude && clampN(clashEp, 0, 999, 0) !== ep; }
 /* ---------- end battle clash rules */
 
+/* ---------- emote rules (P-009). Pure functions: R23a evaluates this block in node. ----------
+   emoteFor(text, explicit, words): an explicit emote (Claude's per-beat "emote") wins if it is in EMOTES; then the writer's
+   EMOTE_WORDS ({emote: [words or phrases]}, matched as whole words, case-insensitive, in EMOTE_PRIORITY order; a tiny
+   built-in list when it is missing); then punctuation ("?!"/"!?" at the end -> shock, "?" -> question, two or more "!" ->
+   shock); otherwise "". Deterministic.
+   emoteStep(prev, beat): narration and thoughts never get one; the same sticker on two beats in a row by the same speaker
+   shows once. Returns {emote, prev}. */
+const EMOTES = ["sweat","anger","sparkle","heart","shock","question","gloom","blush"];
+const EMOTE_PRIORITY = ["shock","anger","question","sweat","blush","heart","sparkle","gloom"];
+const EMOTE_FALLBACK = {
+  shock:["no way","impossible","what the"], anger:["how dare","shut up","furious","idiot"], question:["huh","what do you mean"],
+  sweat:["um","uh","awkward","sorry"], blush:["blush","embarrassing","cute"], heart:["love","adore"],
+  sparkle:["amazing","awesome","incredible","wow"], gloom:["sigh","hopeless","lonely"],
+};
+const sanitizeEmote = v => typeof v === "string" && EMOTES.includes(v) ? v : "";
+let emoteRxSrc = null, emoteRx = null;
+function emoteRegexes(words){
+  const src = words && typeof words === "object" && !Array.isArray(words) ? words : EMOTE_FALLBACK;
+  if(src === emoteRxSrc) return emoteRx;
+  const esc = w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+  emoteRx = EMOTE_PRIORITY.map(e => {
+    const list = (Array.isArray(src[e]) ? src[e] : []).filter(w => typeof w === "string" && w.trim() && w.length <= 40).map(w => esc(w.trim().toLowerCase()));
+    return [e, list.length ? new RegExp("(?:^|[^a-z0-9'])(?:" + list.join("|") + ")(?![a-z0-9'])", "i") : null];
+  });
+  emoteRxSrc = src;
+  return emoteRx;
+}
+function emoteFor(text, explicit, words){
+  const ex = sanitizeEmote(explicit);
+  if(ex) return ex;
+  const t = String(text ?? "").trim();
+  if(!t) return "";
+  const tw = t.replace(/\bthat(?:'s|\u2019s| is) why\b/gi, " ");   // "that's why" explains, it doesn't ask
+  for(const [e, rx] of emoteRegexes(words)) if(rx && rx.test(tw)) return e;
+  const tail = (t.match(/[?!]+(?=["'\)\]\s]*$)/) || [""])[0];
+  if(/\?!|!\?/.test(tail)) return "shock";
+  if(tail.endsWith("?")) return "question";
+  if((t.match(/!/g) || []).length >= 2) return "shock";
+  return "";
+}
+function emoteStep(prev, beat){
+  beat = beat || {};
+  if(beat.kind === "narr" || beat.kind === "mono" || beat.on === false) return {emote:"", prev:null};
+  const e = emoteFor(beat.text, beat.emote, beat.words);
+  const same = !!(prev && e && prev.speaker === beat.speaker && prev.emote === e);
+  return {emote: same ? "" : e, prev: e ? {speaker: beat.speaker, emote: e} : null};
+}
+/* ---------- end emote rules */
+
 /* ---------- credits rules (P-008). Pure functions: R22a evaluates this block in node. ---------- */
 const CREDITS_DUR = {op:7, ed:10}, CREDITS_DUR_RM = {op:4, ed:6}, CREDITS_CAST_MAX = 6, CREDITS_ROLES = ["A","R","M"];
 const CREDITS_FALLBACK = {op:"Brave New Arc", ed:"Until the Next Season", tag:"{H}'s story continues next season."};
@@ -1354,7 +1405,7 @@ function openLetter(){
   });
   rw.hidden = !!L.reply || !rw.children.length;
   $("letterSent").hidden = !L.reply;
-  card.hidden = false;
+  clearEmote(); card.hidden = false;
   sfx.play("letter");
   (rw.hidden ? $("letterClose") : rw.querySelector("button")).focus();
   updateLetterUI();
@@ -1521,15 +1572,15 @@ Show its consequences directly and logically. It may succeed, partly succeed, or
 
 LONG-RUNNING STORY RULES: keep continuity with everything above; plant mysteries and pay them off episodes later; let rivals become allies and allies hide secrets; escalate stakes across episodes toward a season-scale threat; give side characters their own wants. Mix anime flavor: dramatic inner monologue, banter, comedic beats, and big emotional moments. Original characters only.
 
-FORMAT: 4-7 beats. Each beat's "speaker" is "Narrator", "${hero}" (spoken line), "${hero} (thoughts)" (inner monologue), a cast member's exact name, or "???" for someone not yet named. Each "text" under 230 characters, no stage-direction asterisks. Then exactly 3 distinct choices for what ${hero} does next, each tagged "power" (fight, push, use the ability), "bond" (connect, trust, protect someone) or "resolve" (stand firm, investigate, sacrifice); use each tag once. Also give one "special" move: a bold, dramatic option that needs a stat ("tag") at a level ("min", between ${Math.max(3, Math.min(...TAGS.map(t=>s.stats[t]))+1)} and 12) — sometimes reachable now, sometimes a goal to grow toward. If a character's situation changes, list it in "statusChanges" (values: ${STATUSES.join("|")}).
+FORMAT: 4-7 beats. Each beat's "speaker" is "Narrator", "${hero}" (spoken line), "${hero} (thoughts)" (inner monologue), a cast member's exact name, or "???" for someone not yet named. Each "text" under 230 characters, no stage-direction asterisks. A spoken beat may add "emote", one of ${EMOTES.join("|")}, as the speaker's anime reaction mark; leave it out when nothing fits, and never put one on Narrator or thoughts beats. Then exactly 3 distinct choices for what ${hero} does next, each tagged "power" (fight, push, use the ability), "bond" (connect, trust, protect someone) or "resolve" (stand firm, investigate, sacrifice); use each tag once. Also give one "special" move: a bold, dramatic option that needs a stat ("tag") at a level ("min", between ${Math.max(3, Math.min(...TAGS.map(t=>s.stats[t]))+1)} and 12) — sometimes reachable now, sometimes a goal to grow toward. If a character's situation changes, list it in "statusChanges" (values: ${STATUSES.join("|")}).
 
 Reply with ONLY this JSON:
-{"episodeTitle":"only on the first scene of an episode","location":"short place name","time":"day|dusk|night","mood":"calm|tense|battle|romantic|mystery|sad|comedic","beats":[{"speaker":"Narrator","text":"..."}],"choices":[{"text":"...","tag":"power"},{"text":"...","tag":"bond"},{"text":"...","tag":"resolve"}],"special":{"text":"...","tag":"resolve","min":6},"newCharacters":[{"name":"...","role":"one-line description","color":"#hex"}],"bondChanges":{"Name":1},"statusChanges":{},"memory":"one sentence summarising what happened in this scene","episodeEnd":false,"nextEpisodeTitle":"","keyChoice":"","bible":null${bd ? `,"reveal":"short fact about ${bdName}"` : ""}}`;
+{"episodeTitle":"only on the first scene of an episode","location":"short place name","time":"day|dusk|night","mood":"calm|tense|battle|romantic|mystery|sad|comedic","beats":[{"speaker":"Narrator","text":"..."},{"speaker":"Name","text":"...","emote":"sweat"}],"choices":[{"text":"...","tag":"power"},{"text":"...","tag":"bond"},{"text":"...","tag":"resolve"}],"special":{"text":"...","tag":"resolve","min":6},"newCharacters":[{"name":"...","role":"one-line description","color":"#hex"}],"bondChanges":{"Name":1},"statusChanges":{},"memory":"one sentence summarising what happened in this scene","episodeEnd":false,"nextEpisodeTitle":"","keyChoice":"","bible":null${bd ? `,"reveal":"short fact about ${bdName}"` : ""}}`;
 }
 
 function normalizeScene(raw){
   if(!raw || typeof raw!=="object") throw {code:"invalid_json"};
-  const beats = Array.isArray(raw.beats) ? raw.beats.slice(0,10).map(b=>({speaker:clean(b&&b.speaker,40)||"Narrator", text:clean(b&&b.text,400)})).filter(b=>b.text) : [];
+  const beats = Array.isArray(raw.beats) ? raw.beats.slice(0,10).map(b=>{ const o = {speaker:clean(b&&b.speaker,40)||"Narrator", text:clean(b&&b.text,400)}; const e = sanitizeEmote(b&&b.emote); if(e) o.emote = e; return o; }).filter(b=>b.text) : [];
   let choices = Array.isArray(raw.choices) ? raw.choices.slice(0,4).map(c=>({text:clean(c&&c.text,160), tag:TAGS.includes(c&&c.tag)?c.tag:"resolve"})).filter(c=>c.text) : [];
   if(!beats.length) throw {code:"invalid_json"};
   if(!choices.length) choices=[{text:"Keep going.",tag:"resolve"}];
@@ -3252,7 +3303,8 @@ const Engine = (() => {
   };
   // P-008: the writer's credits lists (typeof-guarded: missing data gives null, and the logic falls back).
   const creditsData = () => ({op: typeof OP_TITLES !== "undefined" ? OP_TITLES : null, ed: typeof ED_TITLES !== "undefined" ? ED_TITLES : null, tag: typeof ED_TAGLINES !== "undefined" ? ED_TAGLINES : null});
-  return {scene, eventCard, combos, roles, castRoles: () => Object.values(W).flatMap(w => ["allies","rivals","mentors","extras"].flatMap(g => (Array.isArray(w[g]) ? w[g] : []).map(x => x[1]))), clashLine, letter, creditsData, chainTitle: s => { const c = chainFor(s); return c ? c.t : ""; }, isChainTitle: t => !!chainByTitle(t), echoRecord, echoDue, echoEligible, echoFill, echoWorlds, echoLabelMax: ECHO_LABEL_MAX, chainTitles: () => [...CHAINS, ...worldChains()].map(c => c.t), hasEcho: (t, tag) => !!echoEntry(t, tag), hasBondScene, bondTheme, seasonEndingText, hasSeasonEnding: id => !!seasonEndingTpl(id), hasSeasonOpeners: () => seasonOpeners().length > 0, counts:{events:EVENTS.length, finales:FINALES.length, twists:TWISTS.length, openers:OPENERS.length, chains:CHAINS.length, worldChains:worldChains().length, worlds:Object.keys(W).length}};
+  const emoteWords = () => typeof EMOTE_WORDS !== "undefined" ? EMOTE_WORDS : null;   // P-009: the writer's sticker words
+  return {scene, eventCard, combos, roles, emoteWords, castRoles: () => Object.values(W).flatMap(w => ["allies","rivals","mentors","extras"].flatMap(g => (Array.isArray(w[g]) ? w[g] : []).map(x => x[1]))), clashLine, letter, creditsData, chainTitle: s => { const c = chainFor(s); return c ? c.t : ""; }, isChainTitle: t => !!chainByTitle(t), echoRecord, echoDue, echoEligible, echoFill, echoWorlds, echoLabelMax: ECHO_LABEL_MAX, chainTitles: () => [...CHAINS, ...worldChains()].map(c => c.t), hasEcho: (t, tag) => !!echoEntry(t, tag), hasBondScene, bondTheme, seasonEndingText, hasSeasonEnding: id => !!seasonEndingTpl(id), hasSeasonOpeners: () => seasonOpeners().length > 0, counts:{events:EVENTS.length, finales:FINALES.length, twists:TWISTS.length, openers:OPENERS.length, chains:CHAINS.length, worldChains:worldChains().length, worlds:Object.keys(W).length}};
 })();
 
 /* ---------- scene generation ---------- */
@@ -3473,6 +3525,7 @@ const prefs = (() => {
     sfxVol: num(p.sfxVol,.7), musicVol: num(p.musicVol,.5),
     clash: p.clash!==false, clashSeen: p.clashSeen===true,   // P-007 battle clash (engineer's hook)
     credits: p.credits!==false,   // P-008 opening and ending credits
+    emote: p.emote!==false,   // P-009 emotion stickers
   };
 })();
 function savePrefs(){ try{ localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); }catch(e){} }
@@ -3767,7 +3820,7 @@ function renderScene(fresh){
   $("loc").hidden = false; $("loc").textContent = `${sc.location} · ${sc.time}`;
   $("app").classList.toggle("bondmoment", !!sc.interlude);
   if(!sc.interlude) clearBondBanner();   // a fast reader must not carry the banner into the next scene
-  scene.set(sc);
+  scene.set(sc); emotePrev = null;
   music.start(sc.mood);
   if(fresh) impact(sc.mood);
   showBeat();
@@ -3792,11 +3845,26 @@ function speakerInfo(sp){
   return {kind:"cast", name:sp, color: sp==="???" ? "#222222" : PALETTE[hash(sp)%PALETTE.length], mystery: sp==="???"};
 }
 
+/* P-009 emotion stickers: #emote sits right after #portrait; the artist styles .emote[data-emote=X] and the .popin entrance.
+   Never shown while a full-screen overlay is open, and cleared when one opens (L32). */
+let emotePrev = null;
+const prefsEmote = () => prefs.emote !== false;
+const emoteWords = () => { try{ const w = Engine.emoteWords && Engine.emoteWords(); return w && typeof w === "object" ? w : null; }catch(e){ return null; } };
+const emoteBlocked = () => !!document.querySelector(".titlecard,.endcard,.eyecatch") || !$("credits").hidden || !$("clash").hidden || !$("letterCard").hidden;
+function setEmote(v){
+  const el = $("emote"); if(!el) return;
+  v = sanitizeEmote(v);
+  if(!v || !prefsEmote() || emoteBlocked()){ el.removeAttribute("data-emote"); el.classList.remove("popin"); return; }
+  el.dataset.emote = v; el.classList.remove("popin"); void el.offsetWidth; el.classList.add("popin");   // not .pop: that is the stat-pop class, removed with the credits
+}
+function clearEmote(){ setEmote(""); }
+
 function showBeat(){
   const sc = state.scene;
   $("app").classList.remove("choosing");
   $("dlg").classList.toggle("echo", state.beatIdx < clampN(sc.echoN, 0, 4, 0));   // P-006: an earlier choice coming back
   if(state.beatIdx >= sc.beats.length){
+    clearEmote(); emotePrev = null;   // P-009: no sticker over the choices
     // P-007: the clash plays after the last line and before the episode card and the choices; then its outcome line.
     if(clashPending(sc)) return runClash(sc);
     if(sc.clash && CLASH_GRADES.includes(sc.clash.grade) && prefsClash()) showClashLine(sc);
@@ -3806,7 +3874,7 @@ function showBeat(){
     return edThenChoices();
   }
   const b = sc.beats[state.beatIdx];
-  showLine(b.speaker, b.text);
+  showLine(b.speaker, b.text, undefined, b.emote);
 }
 
 function pushBacklog(speaker, text){
@@ -3818,7 +3886,7 @@ function pushBacklog(speaker, text){
 
 let lastSpeaker = "";
 const capFirst = t => { t = String(t || ""); return t ? t[0].toUpperCase() + t.slice(1) : t; };
-function showLine(speaker, text, logAs){
+function showLine(speaker, text, logAs, emote){
   const info = speakerInfo(speaker);
   pushBacklog(logAs || (info.kind==="mono" ? `${info.name} (thoughts)` : info.name), text);
   const plate = $("nameplate");
@@ -3831,6 +3899,7 @@ function showLine(speaker, text, logAs){
   p.className = info.kind==="narr" ? "narr" : info.kind==="mono" ? "mono" : "";
   p.dataset.full = text;
   portrait(info, speaker!==lastSpeaker, text); lastSpeaker = speaker;
+  const em = emoteStep(emotePrev, {speaker, kind:info.kind, text, emote, words:emoteWords(), on:prefsEmote()}); emotePrev = em.prev; setEmote(em.emote);
   $("nextHint").hidden = true;
   if(typing) clearInterval(typing);
   typing = null;
@@ -3962,6 +4031,7 @@ let eyeEl = null, eyeTimers = [];
 function showEyecatch(proj, action, ctl){
   hideEyecatch();
   const epStart = proj.sceneInEp===0;
+  clearEmote();
   eyeEl = document.createElement("div"); eyeEl.className="eyecatch"; eyeEl.setAttribute("role","status");
   const c = document.createElement("div"); c.className="card";
   const b = document.createElement("div"); b.className="big"; b.textContent = epStart ? `EPISODE ${proj.ep}` : pick(["Meanwhile…","Next scene","Moments later…","The story moves…"]);
@@ -3996,7 +4066,7 @@ function titleCard(num, title){
     const n = document.createElement("div"); n.className="num"; n.textContent = num;
     const h = document.createElement("h2"); h.textContent = title;
     const hint = document.createElement("div"); hint.className="hint"; hint.textContent="Tap to skip";
-    wrap.append(n,h,hint); el.append(wrap); $("app").append(el); updateLetterUI();
+    wrap.append(n,h,hint); el.append(wrap); $("app").append(el); clearEmote(); updateLetterUI();
     if($("panel").hidden) el.focus();
     let done=false; const close=()=>{ if(done) return; done=true; titleOpen=false; el.remove(); updateLetterUI(); if($("panel").hidden) $("dlg").focus({preventScroll:true}); res(); };
     el.onclick = close;
@@ -4010,7 +4080,7 @@ function overlayCard(build){
   return new Promise(res=>{
     const el = document.createElement("div"); el.className="endcard"; el.setAttribute("role","dialog"); el.setAttribute("aria-modal","true");
     const inner = document.createElement("div"); inner.className="in";
-    el.append(inner); $("app").append(el); updateLetterUI();
+    el.append(inner); $("app").append(el); clearEmote(); updateLetterUI();
     let done = false;
     const close = () => { if(done) return; done = true; el.remove(); updateLetterUI(); $("dlg").focus({preventScroll:true}); res(); };
     build(inner, close);
@@ -4224,7 +4294,7 @@ function openClash(sc){
   };
   inn.onclick = e => { e.stopPropagation(); if(e.target && e.target.closest && e.target.closest("#clashSkip")) return; if(clashRun) clashRun.tap(); };
   $("clashSkip").onclick = e => { e.stopPropagation(); if(clashRun) clashRun.skip(); };
-  el.hidden = false;
+  clearEmote(); el.hidden = false;
   if(!el.hasAttribute("tabindex")) el.tabIndex = -1;
   if($("panel").hidden) el.focus({preventScroll:true});
   if(round >= CLASH_ROUNDS){ finish(clashGrade(hits), false); return; }   // every round saved but no grade (a tampered save)
@@ -4235,6 +4305,8 @@ function openClash(sc){
 $("clash").addEventListener("click", e => e.stopPropagation());
 /* Test hook (R21): only when a test page set window.__arcTest before load. Reads the open clash's round, zone and marker. */
 try{ if(window.__arcTest && typeof window.__arcTest === "object") window.__arcTest.clash = () => clashRun && clashRun.info ? clashRun.info() : null; }catch(e){}
+/* Test hook (R23): only when a test page set window.__arcTest before load. Opens real overlays and sets a sticker. */
+try{ if(window.__arcTest && typeof window.__arcTest === "object") window.__arcTest.emote = {set: v => setEmote(v), titleCard: (a, b) => titleCard(clean(a, 40), clean(b, 80)), endCard: () => overlayCard((inner, close) => { const b = document.createElement("button"); b.type = "button"; b.textContent = "Close"; b.onclick = close; inner.append(b); }), credits: () => playCredits("op"), prompt: () => buildPrompt(state, "test")}; }catch(e){}
 
 /* ---------- opening and ending credits (P-008) ----------
    Collisions (L28): what else can claim the screen when the credits would open, and who wins.
@@ -4296,7 +4368,7 @@ function openCredits(kind, finish){
   el.style.setProperty("--cr-dur", dur + "s");
   if(hasCue(kind)) music.start(kind);
   toastHold(); document.querySelectorAll("#app > .pop").forEach(x => x.remove());   // nothing floats over the credits
-  el.hidden = false; updateLetterUI();
+  clearEmote(); el.hidden = false; updateLetterUI();
   if(!el.hasAttribute("tabindex")) el.tabIndex = -1;
   if($("panel").hidden && $("letterCard").hidden) el.focus({preventScroll:true});
   let done = false, timer = 0;
@@ -4999,6 +5071,7 @@ function openPanel(showLog){
   $("prefetchToggle").checked = !!state.prefetch;
   $("clashToggle").checked = prefsClash(); $("clashState").textContent = prefsClash() ? "on" : "off";
   $("creditsToggle").checked = prefsCredits(); $("creditsState").textContent = prefsCredits() ? "on" : "off";
+  $("emoteToggle").checked = prefsEmote(); $("emoteState").textContent = prefsEmote() ? "on" : "off";
   $("usageLine").textContent = useBuiltin() ? "The built-in story engine is writing, so no Claude usage is being spent." :
     `Scenes Claude wrote this session: ${sessionScenes} played${sessionAhead?`, plus ${sessionAhead} written ahead for instant choices`:""}. All time in this story: ${state.scenesWritten}.`;
   resetArmed(false);
@@ -5021,6 +5094,7 @@ $("engRich").onclick = () => { state.engine="rich"; save(); openPanel(false); };
 $("engBuilt").onclick = () => { state.engine="builtin"; clearPrefetch(); save(); openPanel(false); };
 $("prefetchToggle").onchange = e => { state.prefetch = e.target.checked; save(); if(!state.prefetch) clearPrefetch(); else if($("choiceArea").dataset.mode==="choices" || state.scene) startPrefetch(); };
 $("clashToggle").onchange = e => { prefs.clash = e.target.checked; savePrefs(); $("clashState").textContent = prefs.clash ? "on" : "off"; if(!prefs.clash && clashRun) clashRun.cancel(); if(state && !prefs.clash) startPrefetch(); };
+$("emoteToggle").onchange = e => { prefs.emote = e.target.checked; savePrefs(); $("emoteState").textContent = prefs.emote ? "on" : "off"; if(!prefs.emote) clearEmote(); };
 $("creditsToggle").onchange = e => { prefs.credits = e.target.checked; savePrefs(); $("creditsState").textContent = prefs.credits ? "on" : "off"; if(!prefs.credits && creditsSkipFn) creditsSkipFn(); };
 function resetArmed(on){
   const a = $("resetArea"); a.replaceChildren();

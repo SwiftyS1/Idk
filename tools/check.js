@@ -887,6 +887,70 @@ try {
     `${seen.size} of 5 songs used over 160 picks, deterministic; ${cuts} phrase-safe role cuts over ${allRoles.length} world roles + ${fakes.length} fakes; fallbacks for 6 junk lists; roll Starring > A/R/M > cast (max 6) > World > Story; 9 tampered flag cases; OP/ED due only at their points; ${dataNote}`);
 } catch(e){ ok("R22a credits rules: songs, fallbacks, roll order, flags, trigger points", false, e.message); }
 
+/* R23a (P-009): emotion sticker rules in node. The pure block (/* ---------- emote rules ... end emote rules) is evaluated as
+   written: explicit emotes are whitelisted, word lists match whole words and phrases in priority order, punctuation is the
+   fallback, narration and thoughts never get a sticker, a repeat by the same speaker is skipped, and the share of real
+   spoken game lines that get a sticker stays between 15% and 60% (so stickers stay special but are not rare). */
+try {
+  const a = js.indexOf("/* ---------- emote rules"), z = js.indexOf("/* ---------- end emote rules");
+  if(a < 0 || z < 0) throw new Error("emote rules block not found");
+  const E = new Function(js.slice(a, z) + "\nreturn {EMOTES, EMOTE_PRIORITY, EMOTE_FALLBACK, sanitizeEmote, emoteFor, emoteStep};")();
+  const bad = [];
+  const want8 = ["sweat","anger","sparkle","heart","shock","question","gloom","blush"];
+  if(JSON.stringify([...E.EMOTES].sort()) !== JSON.stringify([...want8].sort())) bad.push("EMOTES is not the 8 stickers: " + E.EMOTES);
+  if(E.EMOTE_PRIORITY.join() !== "shock,anger,question,sweat,blush,heart,sparkle,gloom") bad.push("priority order " + E.EMOTE_PRIORITY);
+  // Explicit emotes: whitelisted, and they win over words and punctuation.
+  for(const v of want8) if(E.emoteFor("I am so furious!!", v) !== v) bad.push("explicit " + v + " lost");
+  for(const v of ["<img src=x>", "HEART", " heart", "constructor", "__proto__", 7, {}, ["heart"], null]) if(E.sanitizeEmote(v) !== "") bad.push("sanitizeEmote kept " + JSON.stringify(v));
+  if(E.emoteFor("Hello there.", "<img>") !== "") bad.push("junk explicit emote not dropped");
+  // Word lists: whole words and phrases, case-insensitive, priority order.
+  const W = {shock:["no way"], anger:["furious","how dare"], question:["huh","why"], sweat:["um"], blush:["blush"], heart:["heart","love"], sparkle:["wow"], gloom:["sigh"]};
+  const cases = [
+    ["My HEART is yours.", "heart"], ["The theart of it all.", ""], ["Hearts everywhere.", ""], ["Love it.", "heart"], ["Glove it.", ""],
+    ["Um, hi.", "sweat"], ["My umbrella.", ""], ["NO   WAY, really.", "shock"], ["Noway.", ""], ["How dare you.", "anger"],
+    ["Wow, I love you, and I am furious.", "anger"], ["Huh. I love it.", "question"], ["No way, I am furious.", "shock"],
+    ["Sigh. Wow.", "sparkle"], ["I blush. Um.", "sweat"], ["Oh, love, sigh.", "heart"], ["(furious)", "anger"],
+    ["That's why we fight.", ""], ["That is why.", ""], ["Why now.", "question"], ["That's why. Why, though.", "question"],
+  ];
+  for(const [t, w] of cases){ const g = E.emoteFor(t, undefined, W); if(g !== w) bad.push(`words: ${JSON.stringify(t)} -> ${JSON.stringify(g)}, want ${JSON.stringify(w)}`); }
+  // Punctuation fallback (no word hits).
+  const P = [["You did what?!", "shock"], ["You did what!?", "shock"], ["Really?", "question"], ["Really?\"", "question"], ["Go! Now!", "shock"],
+    ["Go now!", ""], ["Fine.", ""], ["Why? Because.", ""], ["", ""], ["What?!?", "shock"]];
+  for(const [t, w] of P){ const g = E.emoteFor(t, undefined, {}); if(g !== w) bad.push(`punctuation: ${JSON.stringify(t)} -> ${JSON.stringify(g)}, want ${JSON.stringify(w)}`); }
+  // Junk word lists never throw, and fall back to the built-in list.
+  for(const junk of [undefined, null, "x", [1, 2], {anger:"furious"}, {anger:[7, null, "", " "]}]) {
+    try { E.emoteFor("Hello friend.", undefined, junk); } catch(e){ bad.push("junk word list threw: " + JSON.stringify(junk)); }
+  }
+  if(E.emoteFor("You idiot.", undefined, undefined) !== "anger") bad.push("built-in fallback list not used");
+  // Deterministic.
+  if(E.emoteFor("Wow, Really?", undefined, W) !== E.emoteFor("Wow, Really?", undefined, W)) bad.push("not deterministic");
+  // Narration and thoughts never; repeats by the same speaker skipped.
+  for(const kind of ["narr", "mono"]) for(const emote of [undefined, "heart"]) {
+    if(E.emoteStep(null, {speaker:"X", kind, text:"How dare you?!", emote, words:W}).emote !== "") bad.push(kind + " got a sticker");
+  }
+  let st = E.emoteStep(null, {speaker:"Rin", kind:"cast", text:"I am furious.", words:W});
+  if(st.emote !== "anger") bad.push("first anger not shown");
+  let st2 = E.emoteStep(st.prev, {speaker:"Rin", kind:"cast", text:"How dare you.", words:W});
+  if(st2.emote !== "") bad.push("repeat anger by the same speaker shown");
+  if(E.emoteStep(st.prev, {speaker:"Kai", kind:"cast", text:"How dare you.", words:W}).emote !== "anger") bad.push("anger by another speaker skipped");
+  if(E.emoteStep(st.prev, {speaker:"Rin", kind:"cast", text:"Wow.", words:W}).emote !== "sparkle") bad.push("a different sticker by the same speaker skipped");
+  const n1 = E.emoteStep(st.prev, {speaker:"N", kind:"narr", text:"Silence."});
+  if(E.emoteStep(n1.prev, {speaker:"Rin", kind:"cast", text:"I am furious.", words:W}).emote !== "anger") bad.push("narration between did not reset the repeat rule");
+  if(E.emoteStep(null, {speaker:"Rin", kind:"cast", text:"I am furious.", words:W, on:false}).emote !== "") bad.push("toggle off still gives a sticker");
+  // Coverage of real spoken game lines (codes H A R M X Q; N narration and T thoughts excluded).
+  const ed = js.slice(js.indexOf("/* ---------- built-in story engine"), js.indexOf("/* ---------- scene generation"));
+  const lines = [...ed.matchAll(/"([HARMXQ])\|((?:[^"\\]|\\.)*)"/g)].map(m => m[2]);
+  const words = ENG && typeof ENG.emoteWords === "function" ? ENG.emoteWords() : undefined;
+  if(!ENG || typeof ENG.emoteWords !== "function") bad.push("Engine.emoteWords missing");
+  const hit = lines.filter(t => E.emoteFor(t, undefined, words || undefined)).length, share = lines.length ? hit / lines.length : 0;
+  const per = {}; lines.forEach(t => { const e = E.emoteFor(t, undefined, words || undefined); if(e) per[e] = (per[e] || 0) + 1; });
+  if(lines.length < 200) bad.push("only " + lines.length + " spoken lines found");
+  if(share < .15 || share > .60) bad.push(`coverage ${(share * 100).toFixed(1)}% of ${lines.length} spoken lines is outside 15-60%`);
+  const nl = [...ed.matchAll(/"([NT])\|((?:[^"\\]|\\.)*)"/g)].length;
+  ok("R23a emote rules: whitelist, whole words, priority, punctuation, no N/T, no repeats, coverage", !bad.length, bad.slice(0, 6).join("; ") ||
+    `${cases.length} word cases, ${P.length} punctuation cases, 9 junk explicit values dropped; coverage ${(share * 100).toFixed(1)}% of ${lines.length} spoken lines (${Object.entries(per).map(([k, v]) => k + " " + v).join(", ")}), ${nl} N/T lines never get one; ${words ? "writer's EMOTE_WORDS" : "built-in word list (EMOTE_WORDS not merged yet)"}`);
+} catch(e){ ok("R23a emote rules: whitelist, whole words, priority, punctuation, no N/T, no repeats, coverage", false, e.message); }
+
 /* ---------- runtime checks ---------- */
 const MOCK = (delay) => `window.__calls=0;window.__prompts=[];window.claude={use:async n=>n==='sample'?Object.assign(async()=>({text:''}),{json:async(p,o)=>{window.__calls++;window.__prompts.push(p);await new Promise((r,j)=>{const t=setTimeout(r,${delay});o&&o.signal&&o.signal.addEventListener('abort',()=>{clearTimeout(t);j({code:'cancelled'})})});const fin=p.includes('FINAL scene');return {episodeTitle:p.includes('FIRST scene')?'Ep':'',location:'Rooftop',time:'dusk',mood:fin?'battle':'calm',beats:[{speaker:'Narrator',text:'Beat one.'},{speaker:'Rin',text:'Beat two!'}],choices:[{text:'A',tag:'power'},{text:'B',tag:'bond'},{text:'C',tag:'resolve'}],special:{text:'Big',tag:'power',min:3},newCharacters:[{name:'Rin',role:'Rival',color:'#ff0000'}],bondChanges:{Rin:2,rin:2,RIN:2},memory:'m',episodeEnd:fin,nextEpisodeTitle:fin?'Next':'',keyChoice:fin?'k':''}}}):null};`;
 
@@ -2435,6 +2499,127 @@ async function runtime(){
           await p.close(); }
       }
     }
+
+      /* R23b-d (P-009): emotion stickers in the real game. #emote[data-emote] is set by showLine, cleared by narration, scene
+         end and every full-screen overlay, never set while one is open (L32), and styled per value by the artist (L31). */
+      { const errs = (...ps) => ps.flatMap(x => x.errs).length ? " errors " + ps.flatMap(x => x.errs).join(" | ") : "";
+        const ANGRY = "How dare you! I am furious with you.";
+        const emoSave = () => story("Emote Test", {cast:[{name:"Mio", role:"classmate", color:"#ff8fb5", bond:2, tier:0}],
+          scene:{location:"Yard", mood:"calm", beats:[{speaker:"Mio", text:ANGRY}, {speaker:"Narrator", text:"The wind stops."}, {speaker:"Mio", text:ANGRY},
+            {speaker:"Mio", text:"How dare you, again. Furious."}, {speaker:"Tess (thoughts)", text:"How dare she?!"}, {speaker:"Tess", text:"Fine."}],
+            choices:[{text:"Push",tag:"power"},{text:"Help",tag:"bond"},{text:"Look",tag:"resolve"}]}});
+        const emo = p => p.evaluate(() => { const e = document.getElementById("emote"); return e ? (e.getAttribute("data-emote") || "") : "MISSING"; });
+        const lineIs = async (p, text) => { for(let i = 0; i < 40; i++){ const t = await p.evaluate(() => document.getElementById("line").dataset.full || ""); if(t === text) return true; await p.evaluate(() => document.getElementById("dlg").click()); await p.waitForTimeout(40); } return false; };
+        const toBeat = async (p, n) => { for(let i = 0; i < 40; i++){ const b = await readKey(p, SK); if(b && b.beatIdx === n){ await p.evaluate(() => { const l = document.getElementById("line"); if(l.textContent !== l.dataset.full) document.getElementById("dlg").click(); }); return true; } await p.evaluate(() => document.getElementById("dlg").click()); await p.waitForTimeout(40); } return false; };
+
+        // R23b (1) built-in: anger word -> anger; narration clears; narration resets the repeat rule; a repeat is skipped;
+        // thoughts get none; scene end clears; the Menu toggle clears at once and keeps stickers off after a reload.
+        { const bad = [], p = await page(seed(emoSave()));
+          await p.click("#continueBtn"); await ready(p);
+          const seen = [];
+          for(let n = 0; n < 6; n++){ if(!(await toBeat(p, n))){ bad.push("never reached beat " + n); break; } seen.push(await emo(p)); if(n === 2 && !(await p.evaluate(() => document.getElementById("emote").classList.contains("popin")))) bad.push("no .popin on a shown sticker"); }
+          const want = ["anger", "", "anger", "", "", ""];
+          if(JSON.stringify(seen) !== JSON.stringify(want)) bad.push("stickers by beat " + JSON.stringify(seen) + ", want " + JSON.stringify(want));
+          const cls = await p.evaluate(() => document.getElementById("emote").className);
+          if(/(^|\s)pop(\s|$)/.test(cls)) bad.push("#emote has the stat-pop class .pop: " + cls);
+          await advanceTo(p, ".choice");
+          if(await emo(p)) bad.push("sticker left over the choices: " + await emo(p));
+          const sib = await p.evaluate(() => { const e = document.getElementById("emote"); return !!e && e.previousElementSibling && e.previousElementSibling.id === "portrait" && e.parentElement.id === "app" && e.getAttribute("aria-hidden") === "true"; });
+          if(!sib) bad.push("#emote is not the aria-hidden sibling right after #portrait in #app");
+          ok("R23b stickers: anger word, narration clears, repeat skipped, no thoughts, cleared at choices", !bad.length && !p.errs.length, (bad.slice(0, 5).join("; ") + errs(p)) || `beats ${JSON.stringify(seen)}, cleared at the choices`);
+          await p.close(); }
+        { const bad = [], p = await page(seed(emoSave()));
+          await p.click("#continueBtn"); await ready(p); await toBeat(p, 0);
+          if(await emo(p) !== "anger") bad.push("no anger sticker before toggling");
+          await p.click("#menuBtn"); await p.waitForTimeout(150);
+          const before = await p.evaluate(() => ({c: document.getElementById("emoteToggle").checked, s: document.getElementById("emoteState").textContent}));
+          if(!before.c || before.s !== "on") bad.push("toggle not on by default " + JSON.stringify(before));
+          await p.click("#emoteToggle"); await p.waitForTimeout(80);
+          const after = await p.evaluate(() => ({s: document.getElementById("emoteState").textContent, pref: JSON.parse(localStorage.getItem("your-own-arc-prefs-v1") || "{}").emote, e: document.getElementById("emote").getAttribute("data-emote")}));
+          if(after.s !== "off" || after.pref !== false || after.e) bad.push("toggling off: " + JSON.stringify(after));
+          await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+          await p.reload(); await p.click("#continueBtn"); await ready(p);
+          const offSeen = [];
+          for(const n of [0, 2]){ await toBeat(p, n); offSeen.push(await emo(p)); }
+          if(offSeen.some(Boolean)) bad.push("stickers with the toggle off: " + JSON.stringify(offSeen));
+          ok("R23b Menu toggle: on by default, off clears at once and stays off after a reload", !bad.length && !p.errs.length, (bad.slice(0, 5).join("; ") + errs(p)) || "on -> off, saved in prefs, no stickers after reload");
+          await p.close(); }
+
+        // R23b (2) Claude mode: emote "heart" shows a heart; a junk emote is dropped by normalizeScene (never saved, never shown).
+        { const bad = [];
+          const CM = `window.__pwned=0;window.claude={use:async n=>n==='sample'?Object.assign(async()=>({text:''}),{json:async(p,o)=>({episodeTitle:p.includes('FIRST scene')?'Ep':'',location:'Rooftop',time:'dusk',mood:'calm',beats:[{speaker:'Rin',text:'Hello there.',emote:'heart'},{speaker:'Rin',text:'Fine then.',emote:'<img src=x onerror=window.__pwned=1>'},{speaker:'Rin',text:'Okay.',emote:'HEART'}],choices:[{text:'A',tag:'power'},{text:'B',tag:'bond'},{text:'C',tag:'resolve'}],special:{text:'Big',tag:'power',min:3},newCharacters:[{name:'Rin',role:'Rival',color:'#ff0000'}],bondChanges:{},memory:'m',episodeEnd:false})}):null};`;
+          const p = await page("window.__arcTest={};" + CM);
+          await p.fill("#heroName", "Tester"); await p.click("#startBtn"); await ready(p);
+          const seen = [];
+          for(let n = 0; n < 3; n++){ if(!(await toBeat(p, n))){ bad.push("never reached beat " + n); break; } seen.push(await emo(p)); }
+          if(JSON.stringify(seen) !== JSON.stringify(["heart", "", ""])) bad.push("Claude stickers " + JSON.stringify(seen) + ", want heart, none, none");
+          const st = await readKey(p, SK);
+          const em = st && st.scene ? st.scene.beats.map(b => b.emote) : [];
+          if(em[0] !== "heart" || em[1] !== undefined || em[2] !== undefined) bad.push("saved beat emotes " + JSON.stringify(em));
+          if(await p.evaluate(() => window.__pwned)) bad.push("junk emote ran code");
+          const pr = await p.evaluate(() => window.__arcTest.emote.prompt());
+          if(!/"emote"/.test(pr) || !pr.includes("sweat|anger|sparkle|heart|shock|question|gloom|blush")) bad.push("prompt FORMAT does not offer the emote field and its 8 values");
+          ok("R23b Claude mode: emote heart shows, junk and wrong-case emotes dropped, prompt offers the field", !bad.length && !p.errs.length, (bad.slice(0, 5).join("; ") + errs(p)) || `beats ${JSON.stringify(seen)}, saved ${JSON.stringify(em)}`);
+          await p.close(); }
+
+        // R23c (L32): opening a title card, end card or the credits clears the sticker; while credits, clash, letter, a title card
+        // or an end card is open, a new line can't set one.
+        { const bad = [], p = await page("window.__creditsManual=1;window.__arcTest={};" + seed(emoSave()));
+          await p.click("#continueBtn"); await ready(p); await toBeat(p, 0);
+          const reshow = () => p.evaluate(() => { window.__arcTest.emote.set("anger"); return document.getElementById("emote").getAttribute("data-emote") || ""; });
+          if(await reshow() !== "anger") bad.push("setEmote does not show with nothing open");
+          // title card
+          await p.evaluate(() => { window.__tc = window.__arcTest.emote.titleCard("EPISODE 9", "Test card"); });
+          if(await emo(p)) bad.push("title card open: sticker not cleared");
+          if(await reshow()) bad.push("title card open: a new sticker showed");
+          await p.click(".titlecard", {timeout:1000}).catch(() => {}); await p.waitForTimeout(100);
+          // end card
+          if(await reshow() !== "anger") bad.push("sticker not back after the title card");
+          await p.evaluate(() => { window.__oc = window.__arcTest.emote.endCard(); });
+          if(await emo(p)) bad.push("end card open: sticker not cleared");
+          if(await reshow()) bad.push("end card open: a new sticker showed");
+          await p.locator(".endcard button").first().click({timeout:1000}).catch(() => {}); await p.waitForTimeout(100);
+          // credits (real openCredits)
+          if(await reshow() !== "anger") bad.push("sticker not back after the end card");
+          await p.evaluate(() => { window.__cr = window.__arcTest.emote.credits(); });
+          for(let i = 0; i < 30 && await p.evaluate(() => document.getElementById("credits").hidden); i++) await p.waitForTimeout(50);
+          if(await p.evaluate(() => document.getElementById("credits").hidden)) bad.push("credits never opened");
+          else {
+            if(await emo(p)) bad.push("credits open: sticker not cleared");
+            if(await reshow()) bad.push("credits open: a new sticker showed");
+            await p.evaluate(() => document.getElementById("creditsSkip").click());
+            for(let i = 0; i < 40 && !(await p.evaluate(() => document.getElementById("credits").hidden)); i++) await p.waitForTimeout(50);
+            if(!(await p.evaluate(() => document.getElementById("credits").hidden))) bad.push("credits did not close on Skip");
+          }
+          // clash and letter: a line shown while either is open sets nothing
+          for(const id of ["clash", "letterCard"]){
+            if(await reshow() !== "anger"){ bad.push("sticker not back before " + id); continue; }
+            const r = await p.evaluate(id => { const el = document.getElementById(id); el.hidden = false; window.__arcTest.emote.set("heart"); const v = document.getElementById("emote").getAttribute("data-emote") || ""; el.hidden = true; return v; }, id);
+            if(r === "heart") bad.push(id + " open: a new sticker showed");
+          }
+          ok("R23c no sticker over a title card, end card, credits, clash or letter (L32)", !bad.length && !p.errs.length, (bad.slice(0, 6).join("; ") + errs(p)) || "title card, end card and credits clear it on open; none can be set under any of the five");
+          await p.close(); }
+
+        // R23d (L31): the artist's CSS for .emote[data-emote=X] changes computed styles for each of the 8 values.
+        { const bad = [], p = await page(null);
+          const v = await p.evaluate(() => {
+            const el = document.getElementById("emote"); if(!el) return null;
+            const read = () => { const c = getComputedStyle(el), b = getComputedStyle(el, "::before"), a = getComputedStyle(el, "::after");
+              return [c.display, c.backgroundImage, c.backgroundColor, c.color, c.width, c.height, c.opacity, c.visibility, b.content, b.backgroundImage, b.backgroundColor, b.color, a.content, a.backgroundImage, a.backgroundColor].join("|"); };
+            el.removeAttribute("data-emote"); const none = read(); const out = {none, vals:{}};
+            for(const x of ["sweat","anger","sparkle","heart","shock","question","gloom","blush"]){ el.setAttribute("data-emote", x); out.vals[x] = read(); }
+            el.removeAttribute("data-emote"); return out;
+          });
+          if(!v) bad.push("#emote missing");
+          else {
+            const same = Object.entries(v.vals).filter(([, s]) => s === v.none).map(([k]) => k);
+            if(same.length) bad.push("no style change for " + same.join(", "));
+            const uniq = new Set(Object.values(v.vals)).size;
+            if(uniq < 8) bad.push(`only ${uniq} distinct looks for 8 stickers`);
+          }
+          ok("R23d .emote[data-emote] is styled for all 8 stickers (L31)", !bad.length && !p.errs.length, (bad.slice(0, 3).join("; ") + errs(p)) || "8 distinct computed looks");
+          await p.close(); }
+      }
   } catch(e){ ok("R99 runtime harness", false, e.message); }
   await b.close(); srv.close();
 }
