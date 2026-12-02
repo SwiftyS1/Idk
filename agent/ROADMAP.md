@@ -17,7 +17,7 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 - Accessibility: larger text option, high-contrast mode.
 
 ## Proposed
-(none pending)
+- P-011 Promises (master priority #7), pending.
 
 ## Small fixes found along the way
 - Check the bond banner position on landscape phones (artist).
@@ -29,6 +29,7 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 
 - Emotion sticker words: sarcastic "thanks" and praise lines with "scared"/"panicked" still get a sticker (writer).
 - Tone lines: tag react beats win/lose/neutral so joking lines can soften after injuries; feed mood into the Claude DELIVERY line (writer/engineer).
+- Promises: quote the vow (or a reaction) in the next built-in scene; let the 'You promised' note jump the toast queue (writer/engineer).
 - Clash outcome lines feel generic in the kitchen and idol worlds; add world-flavoured variants (writer).
 
 ## Done (approved by the owner)

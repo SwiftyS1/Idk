@@ -19,6 +19,57 @@ Template for each entry (newest first):
 
 ---
 
+## P-011 · Promises · PENDING
+- Date: 2026-12-02
+- Branch: `proposal/p-011-promises`
+- Builds on: the approved version (P-010 and earlier).
+- Preview: https://claude.ai/artifact/6NRptLaaRprEm1sjLA5yJx (private; separate save from the live game)
+- What changed:
+  - **Make a promise.** In a bond moment at tier 2 or 3, if no promise is open, an extra rose "Promise" choice appears, e.g. "Promise Kaname a fair rematch, no holding back." It counts as a normal pick of its tag. Skipping it costs nothing.
+  - **Keep it.** For the rest of that episode and the next 3, any tense or battle scene marks the matching choice with a small "Promise" ribbon. Picking it gives:
+    - +1 bond;
+    - a "Promise kept" note;
+    - a letter from that character first, with a thank-you line;
+    - a keepsake on your shelf.
+  - **No guilt.** If the time passes, the promise quietly "lets go". There's no penalty and no red, and a later letter says something warm. You can make a new promise at your next bond moment.
+  - **Menu.** A "Promises" list shows each one as open, kept or "Let go gently".
+  - **Claude mode.** Claude is told about an open promise, and when one is kept, so that character can notice it in one beat.
+- Why: master priority #7, the promises tracker. Research covered Persona confidants, Fire Emblem supports, Mass Effect loyalty, The Witcher, Stardew requests and kid fairness (`agent/RESEARCH.md`).
+- Team:
+  - researcher;
+  - writer: 12 promises, kept and slipped letter lines, keepsakes, then a rewording round;
+  - engineer: logic, saves, letters, toasts, Claude prompt, prefetch, 11 new checks;
+  - artist: rose choice, ribbon pill, Menu list, toast;
+  - QA: playtest plus re-test.
+- Lead fixes: the slipped status reads "Let go gently" instead of "Still waiting for the right moment", so it doesn't imply the promise can still be kept.
+- Fix rounds: 1.
+- Checks: `node tools/check.js` gives **107/107**. New checks are R26a–f:
+  - games without promises play exactly as before (2,556 scenes);
+  - offer rules;
+  - the mark and keep happen once on reload, prefetch and triple-click;
+  - a slip has no penalty and its letter line shows once;
+  - tampered saves are dropped;
+  - prompt wording;
+  - the Menu fits at 320px;
+  - the toast is never dropped.
+- QA:
+  - The first pass gave PASS on every area with no bugs:
+    - mashing 150 actions;
+    - the bond cap of 10 holds and bond-moment pacing is unchanged;
+    - tampered saves of 100 entries, and HTML names;
+    - save codes;
+    - old saves;
+    - layout at 320, 390 and 1280 alongside the tone buttons;
+    - reduced motion.
+  - Wording notes were fixed: unclear "them" in vows, heavy slipped lines, keepsake wording, and the slipped label.
+  - Re-test: **PASS**.
+- Known nits and follow-ups:
+  - The next scene doesn't quote your promise. Only the "You promised X" note does, and it can wait behind a badge note.
+  - Keeping a promise is fairly easy. QA judged it still feels earned, because you had to make the promise first.
+  - A kept promise's +1 bond can add to a scene's own bond change, up to the cap of 10.
+- Not tested: real phones, live Claude calls (mocked only), and the offer on an actual clash or credits screen (blocked by code and by a forged-save test).
+
+
 ## P-010 · Dialogue tones · APPROVED (2026-12-02, by the owner)
 - Date: 2026-12-02
 - Branch: `proposal/p-010-tones`
