@@ -3807,6 +3807,12 @@ const Engine = (() => {
     return (gentlePoolCache = pool.length ? pool : EVENTS);
   }
   const evPool = () => gentle ? gentlePool() : EVENTS;
+  // Bond scenes gentle leaves out (by title), unless that would leave the tier empty. The generated-title adjective
+  // "Wounded" is swapped in place (same index, so the rng stream is unchanged).
+  const GENTLE_BOND_SKIP = ["dead weight", "truce, sort of"];
+  const gentleBond = v => { const f = v.filter(e => !GENTLE_BOND_SKIP.includes(String(e.t || "").toLowerCase())); return f.length ? f : v; };
+  let gentleAdjCache = null;
+  const gentleAdj = () => gentleAdjCache || (gentleAdjCache = ADJ.map(a => a === "Wounded" ? "Hopeful" : a));
   function setIntensity(level){ gentle = level === "gentle"; }
   /* gentle:end */
   function eventCard(s){
@@ -3939,7 +3945,7 @@ const Engine = (() => {
     if(seTpl) tpl = seTpl;
     else if(bd){
       x[bd.role] = bd.name;   // the cast member this moment is about, even if the story named them differently
-      tpl = Object.assign({}, pickR(r, bondVariants(bd.role, bd.tier)), {bond: true});
+      tpl = Object.assign({}, pickR(r, /* gentle:begin */ gentle ? gentleBond(bondVariants(bd.role, bd.tier)) : /* gentle:end */ bondVariants(bd.role, bd.tier)), {bond: true});
     }
     else if(chain){
       Object.assign(x, chainCtx(s), {ATMO: x.ATMO});
@@ -3994,7 +4000,7 @@ const Engine = (() => {
       episodeEnd: false, nextEpisodeTitle: "", keyChoice: "", reveal: cap1(fill(tpl.reveal || "", x)),
     };
     return {
-      episodeTitle: first ? (chain ? chain.t : `${pickR(r, ADJ)} ${pickR(r, NOUN)}`) : "",
+      episodeTitle: first ? (chain ? chain.t : `${pickR(r, /* gentle:begin */ gentle ? gentleAdj() : /* gentle:end */ ADJ)} ${pickR(r, NOUN)}`) : "",
       location: cap1(x.L.replace(/^(a|an|the) /i, "")),
       time: pickR(r, ["day","dusk","night"]),
       mood: (tpl.follow ? tpl.follow.mood : tpl.mood) || "calm",
@@ -4003,7 +4009,7 @@ const Engine = (() => {
       bondChanges, echoN: ee ? echoN : 0,
       memory: capSent(fill(body.m || tpl.m || "The story moved on at {L}.", x)),
       episodeEnd: last,
-      nextEpisodeTitle: last ? `${pickR(r, ADJ)} ${pickR(r, NOUN)}` : "",
+      nextEpisodeTitle: last ? `${pickR(r, /* gentle:begin */ gentle ? gentleAdj() : /* gentle:end */ ADJ)} ${pickR(r, NOUN)}` : "",
       keyChoice: seTpl ? `Season ${Math.ceil(s.ep / 6)} ended with ${clean(s.seasonEnding.name, 40) || "a new dawn"}.` : last ? (chain ? `Storyline complete: ${chain.t}. Part of ${arc}.` : `This episode was part of ${arc}.`) : "",
     };
   }
@@ -4473,7 +4479,8 @@ function syncIntensity(){
 function setIntensityLevel(lv){
   if(!INTENSITY_LEVELS.includes(lv) || prefs.intensity === lv) return;
   prefs.intensity = lv; savePrefs();
-  syncIntensity();
+  syncIntensity();   // toggles #app.gentle first, so the redraw below picks up the softer battle tint
+  if(state && state.scene) try{ scene.set(state.scene); }catch(e){}
   // Scenes written ahead were written at the old level: drop them, and write the choices again while they are on screen.
   clearPrefetch();
   if(state && state.prefetch && $("choiceArea").dataset.mode === "choices") startPrefetch();
@@ -5735,7 +5742,7 @@ const scene = (() => {
     const near = cfg.time==="day"?"#2b3a6b":"#0b0820";
     skyline(r, H*.62, H*.25, far, k);
     skyline(r, H*.74, H*.32, near, k);
-    const tint = TINT[cfg.mood]; if(tint){ ctx.fillStyle=tint; ctx.fillRect(0,0,W,H); }
+    const tint = cfg.mood==="battle" && $("app").classList.contains("gentle") ? "rgba(255,60,40,.08)" : TINT[cfg.mood]; if(tint){ ctx.fillStyle=tint; ctx.fillRect(0,0,W,H); }
     // particles
     const m = cfg.mood;
     for(const p of parts){

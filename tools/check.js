@@ -1033,6 +1033,8 @@ try {
    fails; a standard hit is reported, and fails only for gore words. */
 const R28_SKIP_FB = ["Poison","Hostage","Ultimatum","Countdown to dawn","Captured"];
 const R28_BANNED_FB = ["blood","bloody","gore","gory","corpse","murder","murdered","torture","tortured","behead"];
+/* Phrases the Lead allowed in gentle (mild, or not about injury): removed before the scan. */
+const R28_ALLOW = ["old wound", "wounded courier", "bloodline", "my blood's up", "bleeding on my shoes"];
 const R28_GORE = ["gore","gory","guts","entrails","dismember","decapitat","behead","severed","disembowel","mutilat"];
 let ENG28 = null, R28_LINES = null;
 try {
@@ -1052,6 +1054,7 @@ try {
   R28_LINES = ENG28.intensityLines ? ENG28.intensityLines() : null;
   const skipList = R28_LINES && Array.isArray(R28_LINES.skipTitles) ? R28_LINES.skipTitles : R28_SKIP_FB;
   const skip = new Set(skipList.map(t => String(t).trim().toLowerCase()));
+  skip.add("dead weight"); skip.add("truce, sort of");   // bond scenes (BOND_SCENES), skipped in gentle by the engine's own list
   // Standard: byte-identical to the pre-P-013 engine, before and after a round trip through gentle.
   let nStd = 0;
   for(const round of ["fresh", "after gentle"]){
@@ -1072,7 +1075,8 @@ try {
     for(const world of R24_WORLDS) for(let seed = 0; seed < 3; seed++){
       for(const [label, s, act, tag] of r24Cases(ENG28P, world, seed).out){
         picked.length = 0;
-        ENG28P.scene(s, act, tag); out.scenes++;
+        const sc = ENG28P.scene(s, act, tag); out.scenes++;
+        if(level === "gentle" && /\bWounded\b/.test(sc.episodeTitle + " " + sc.nextEpisodeTitle)) out.hits.push(`${world} ${seed} ${label}: title "${sc.episodeTitle || sc.nextEpisodeTitle}"`);
         for(const t of picked) if(skip.has(t.toLowerCase())) out.hits.push(`${world} ${seed} ${label}: ${t}`);
         // eventCard (the Claude prompt's card): outside a chain its first words are the event title.
         for(let k = 0; k < 3; k++){
@@ -1100,7 +1104,8 @@ try {
   const esc = w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const reB = words.length ? new RegExp(`\\b(${words.map(esc).join("|")})\\b`, "gi") : null;
   const reG = new RegExp(`\\b(${R28_GORE.join("|")})`, "gi");
-  const text = sc => [...sc.beats.map(b => b.text), ...sc.choices.map(c => c.text), sc.special ? sc.special.text : ""].join(" \n ");
+  const allowRe = new RegExp(R28_ALLOW.map(esc).join("|"), "gi");
+  const text = sc => [sc.episodeTitle, sc.nextEpisodeTitle, ...sc.beats.map(b => b.text), ...sc.choices.map(c => c.text), sc.special ? sc.special.text : ""].join(" \n ").replace(/\u2019/g, "'").replace(allowRe, " ");
   const scan = level => {
     ENG28.setIntensity(level);
     const out = {n: 0, hits: {}, gore: {}, ex: []};
