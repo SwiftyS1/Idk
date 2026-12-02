@@ -208,3 +208,8 @@ Format: **ID. Title** · what happened · root cause · rule · how it's checked
 - Root cause: the row grew but the scroll position didn't change, and focus used preventScroll.
 - Rule: any inline expand or confirm inside a scrolling area calls `scrollIntoView({block:"nearest"})`, and is measured at 320x568, 360x640 and landscape. Feedback for the player's own action (like the rewind toast) jumps the toast queue rather than waiting behind badges, which still must never be dropped (L33).
 - Check: R27g.
+
+## L38: A trailing comment can swallow code on the same line (P-013)
+- **What:** a fix appended `// P-013: display only` in the middle of a one-line statement chain, before `info.append(b);`. The comment silently disabled the append, so every cast name vanished from the Menu. All 122 checks and two QA rounds missed it, because no check looked for the names.
+- **Rule:** never add a `//` comment to a line that has more statements after the insertion point. Put the comment at the very end or on its own line. After editing a dense one-line chain, diff the line against the old one and confirm that every statement is still live.
+- **Check:** R28h now asserts that every cast member's name is in the Menu cast list.

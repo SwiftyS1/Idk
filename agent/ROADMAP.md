@@ -19,6 +19,7 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 ## Proposed
 - P-011 Promises (master priority #7), pending.
 - P-012 Rewind last choice (master priority #9), pending; builds on P-011.
+- P-013 Story intensity, Gentle / Standard (master priority #10), pending; builds on P-012.
 
 ## Small fixes found along the way
 - Check the bond banner position on landscape phones (artist).
@@ -33,6 +34,7 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 - Promises: quote the vow (or a reaction) in the next built-in scene; let the 'You promised' note jump the toast queue (writer/engineer).
 - Rewind: in built-in mode a re-pick changes only the first beats; consider a visible cue or varying the next scene by pick (engineer/writer).
 - Pre-existing: at 320x568 and landscape the Narrator nameplate overlaps the location label (artist).
+- Intensity: Gentle-only variants for the romantic/sad/calm moods (each has under 20 cards); reword the 'bleed on the other shoe' choice so 'Truce, sort of' can return in Gentle; check a Gentle battle still feels exciting (writer/QA).
 - Clash outcome lines feel generic in the kitchen and idol worlds; add world-flavoured variants (writer).
 
 ## Done (approved by the owner)

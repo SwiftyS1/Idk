@@ -2270,12 +2270,19 @@ async function r28Runtime(page, ready){
       await p.click("#menuBtn"); await p.waitForTimeout(150);
       const shown = await p.evaluate(() => document.getElementById("castList").textContent);
       if(!shown.includes(g ? "missing" : "dead") || (g && /\bdead\b/.test(shown))) bad.push(`${lv}: Menu cast shows "${shown.slice(0, 80)}"`);
+      // Every cast member's name is in the Menu (a trailing comment once swallowed the name append).
+      const names = await p.evaluate(() => [...document.querySelectorAll("#castList .member b")].map(b => b.textContent));
+      if(!names.includes(N.A) || !names.includes(N.R) || names.length !== 3) bad.push(`${lv}: Menu cast names ${JSON.stringify(names)}`);
+      // N1: switching level with the Menu open updates the cast status at once.
+      await p.click(`#intensityRow .opt[data-level=${g ? "standard" : "gentle"}]`); await p.waitForTimeout(120);
+      const after = await p.evaluate(() => document.getElementById("castList").textContent);
+      if(!after.includes(g ? "dead" : "missing") || (!g && /\bdead\b/.test(after))) bad.push(`${lv}: after switching in the open Menu the cast shows "${after.slice(0, 80)}"`);
       const st = await read(p);
       if((st.cast.find(c => c.name === N.A) || {}).status !== "dead") bad.push(`${lv}: the save's status changed`);
       if(p.errs.length) bad.push(lv + errs(p));
       await p.close();
     }
-    ok("R28h gentle never lists a cast member as dead (prompt and Menu); the save keeps the status", !bad.length, bad.slice(0, 4).join("; ") || "standard keeps [dead] and the rule; gentle shows missing in the prompt and Menu, save unchanged");
+    ok("R28h gentle never lists a cast member as dead (prompt and Menu, names shown, follows a switch in the open Menu); the save keeps the status", !bad.length, bad.slice(0, 4).join("; ") || "standard keeps [dead] and the rule; gentle shows missing in the prompt and Menu, save unchanged");
   }
 
   // R28f: both rows fit at 320, 360, 390 and 1280 with no sideways scroll, and every level button is at least 44 px.
