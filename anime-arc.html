@@ -2919,6 +2919,62 @@ const Engine = (() => {
     "Another season is on its way, and {H} is ready."
   ];
 
+  // Dialogue tones (P-010): flavour-only delivery lines. Never change stats. Lines are plain text; the engine adds the speaker code.
+  const TONE_LINES = {
+    hero: {
+      calm: {
+        power:  ["Steady breath. I know exactly what to do.", "One clean move. That is all it takes.", "I have got this. Watch closely."],
+        bond:   ["We can do this together. I believe in us.", "Take my hand. We will get through this side by side.", "I trust you. Let us do it as a team."],
+        resolve:["I am not going anywhere. I will see this through.", "Easy now. I will hold the line as long as it takes.", "No matter what comes, I will stay right here."],
+        custom: ["Let me try this. I think it will work.", "Quietly now. I have an idea.", "Here is what I am going to do."]
+      },
+      fierce: {
+        power:  ["Here I go! Nothing is stopping me now!", "Everything I have, right here, right now!", "This is my moment, and I am taking it!"],
+        bond:   ["We are in this together, and we will not lose!", "Fight with me! We are stronger as one!", "I will not let you face this alone!"],
+        resolve:["I refuse to give up! Not today!", "I will stand here until the very end!", "Bring it on! I am not backing down!"],
+        custom: ["Watch this! I am going all in!", "I have made up my mind, and I am doing it!", "This is my call, and I am going for it!"]
+      },
+      joking: {
+        power:  ["Okay, hold my snacks. This will be great.", "Time for my big move. Try not to blink!", "Plan A is to be awesome. There is no plan B."],
+        bond:   ["Good news, friends. You get to be on my team!", "Teamwork time! I call dibs on the fun part.", "Do not worry, I brought the good vibes."],
+        resolve:["I am stubborn like a stuck door. Good luck moving me!", "Giving up? Sorry, I left that at home.", "I am staying put. I even brought a snack."],
+        custom: ["Fun idea incoming. What could possibly go wrong?", "I have a plan. It is half a plan, but still!", "Let me wing it. I am great at winging it."]
+      }
+    },
+    react: {
+      ally: {
+        calm:   ["That steady voice always helps me breathe easier.", "Your calm makes me feel brave too, {H}.", "I feel safer already. Thanks for staying cool."],
+        fierce: ["Your fire lights me up, {H}!", "That spark of yours is catching. I am with you!", "Now that is the energy I needed!"],
+        joking: ["Ha! You always make me smile at the right time.", "You are ridiculous, {H}. Please never change.", "Okay, that actually helped me relax a little."]
+      },
+      rival: {
+        calm:   ["Hmph. Cool as ever. I will match that.", "You stay calm? Fine, I will try to keep up, {H}.", "So composed. It is almost annoying how well that works."],
+        fierce: ["Now that is a challenge I want to answer!", "Fired up, huh? Good. I am not holding back either.", "That fire is real. I respect it, {H}."],
+        joking: ["Tch, joking at a time like this? Fine, that was a little funny.", "You never take anything seriously. Somehow it works.", "Keep laughing, {H}. I will be right behind you."]
+      },
+      mentor: {
+        calm:   ["A quiet heart sees the path most clearly.", "Calm is its own kind of strength, {H}.", "Well done. Stillness often wins what force cannot."],
+        fierce: ["Let that fire guide you, but keep your heart open.", "Passion is a fine flame, {H}. Keep it bright.", "That determination will take you far."],
+        joking: ["A smile can carry a heavy road, {H}.", "Good humour is a strength, too. Do not lose it.", "Laughter in hard times is a rare gift."]
+      }
+    },
+    epilogue: {
+      calm:   "This season, {H} faced every storm with a steady heart, and the world noticed.",
+      fierce: "This season, {H} burned bright and never backed down, and the world felt it.",
+      joking: "This season, {H} met every challenge with a grin, and the world smiled back."
+    },
+    badges: {
+      calm:   { name: "Cool Head",   desc: "You spoke with a steady, quiet confidence all season." },
+      fierce: { name: "Firebrand",   desc: "You spoke with fire and never backed down all season." },
+      joking: { name: "Class Clown", desc: "You kept every scene light and made your friends laugh all season." }
+    },
+    tips: {
+      calm:   "Say it with a steady voice",
+      fierce: "Say it with fire",
+      joking: "Say it with a grin"
+    }
+  };
+
   // Emotion stickers (P-009): words that signal an emotion in a spoken line. Whole-word, case-insensitive.
   const EMOTE_WORDS = {
     sweat:   ["um","uh","hehe","awkward","awkwardly","nervous","nerves","uh oh","oops","whoops","sorry","gulp","jitters","scared","scary","afraid","worried","worry","panicked","yikes","so awkward"],
