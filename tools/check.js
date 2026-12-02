@@ -962,7 +962,7 @@ try {
     ["I can't forgive that.", "heart"], ["Not bad, but not enough yet.", "gloom"], ["Information first, panic later.", "sweat"], ["Don't look down!", "blush"], ["I'm not angry. I never thought anyone would beat my rules.", "anger"], ["...It reminds me why I teach.", "question"]]){
     const g = E.emoteFor(t, undefined, words); if(g === not) bad.push(`${JSON.stringify(t)} -> ${g}`);
   }
-  ok("R23f emote word-list guard: known loose matches don't fire", !bad.length, bad.join("; ") || "7 loose-match lines get no wrong sticker");
+  ok("R23f emote word-list guard: known loose matches don't fire", !bad.length, bad.join("; ") || "13 loose-match lines get no wrong sticker");
 } catch(e){ ok("R23f emote word-list guard: known loose matches don't fire", false, e.message); }
 
 /* ---------- runtime checks ---------- */
