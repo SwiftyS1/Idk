@@ -18,8 +18,8 @@
 | 2 | ✅ Lasting consequences (P-006) | choices that come back make the AI story feel real | M |
 | 3 | ✅ Battle clash mini-game (P-007) | turns fights from reading into playing | M |
 | 4 | ✅ Opening/ending credits per season (P-008) | instant "this is a real anime" feeling | S |
-| 5 | Emotion stickers on portraits (sweat drop, anger mark, sparkles) | cheap, very anime, adds life to every line | S |
-| 6 | Dialogue tones (calm / angry / joking) | more personal choices with no new content | M |
+| 5 | ✅ Emotion stickers on portraits (P-009) (sweat drop, anger mark, sparkles) | cheap, very anime, adds life to every line | S |
+| 6 | ✅ Dialogue tones (P-010) | more personal choices with no new content | M |
 | 7 | Promises tracker | ties choices to bonds; great for bond moments | S |
 | 8 | ✅ Daily letter (P-004) | a gentle reason to come back | S |
 | 9 | Rewind last choice (once per episode) | removes regret, great for kids | S |

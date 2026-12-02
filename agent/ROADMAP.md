@@ -17,8 +17,7 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 - Accessibility: larger text option, high-contrast mode.
 
 ## Proposed
-- P-009 Emotion stickers (master priority #5), pending.
-- P-010 Dialogue tones (master priority #6), pending; builds on P-009.
+(none pending)
 
 ## Small fixes found along the way
 - Check the bond banner position on landscape phones (artist).
@@ -33,6 +32,7 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 - Clash outcome lines feel generic in the kitchen and idol worlds; add world-flavoured variants (writer).
 
 ## Done (approved by the owner)
+- P-010 Dialogue tones and P-009 Emotion stickers (approved together, 2026-12-02).
 - P-008 Opening and ending credits and P-007 Battle clash (approved together, 2026-12-01).
 - P-006 Lasting choices, P-005 More story chains, P-004 Daily letter, P-003 Season finales + endings shelf, P-002 Save codes + phone top-bar fix (approved together via "approve P-006", 2026-11-30).
 - P-001 Bond moments: backstory interludes at bond 3/6/9 for the ally, rival and mentor (approved 2026-11-30).
