@@ -605,13 +605,13 @@ button{cursor:pointer}
 .emote[data-emote="sweat"]::after{animation:emote-slide 1.6s ease-in-out infinite alternate}
 .emote[data-emote="sparkle"]::after{animation:emote-twinkle 1.4s ease-in-out infinite}
 .emote[data-emote="heart"]::after{animation:emote-beat 1.1s ease-in-out infinite}
-.emote.pop[data-emote]::after{animation:emote-pop .4s cubic-bezier(.2,1.5,.4,1) backwards}
-.emote.pop[data-emote="anger"]::after{animation:emote-pop .4s cubic-bezier(.2,1.5,.4,1) backwards,emote-throb .55s .4s ease-in-out infinite alternate}
-.emote.pop[data-emote="sweat"]::after{animation:emote-pop .4s cubic-bezier(.2,1.5,.4,1) backwards,emote-slide 1.6s .4s ease-in-out infinite alternate}
-.emote.pop[data-emote="sparkle"]::after{animation:emote-pop .4s cubic-bezier(.2,1.5,.4,1) backwards,emote-twinkle 1.4s .4s ease-in-out infinite}
-.emote.pop[data-emote="heart"]::after{animation:emote-pop .4s cubic-bezier(.2,1.5,.4,1) backwards,emote-beat 1.1s .4s ease-in-out infinite}
-.emote.pop[data-emote="gloom"]::after{animation:emote-gloom .9s ease-out backwards}
-.emote.pop[data-emote="blush"]::after{animation:emote-blush .5s ease-out backwards}
+.emote.popin[data-emote]::after{animation:emote-pop .4s cubic-bezier(.2,1.5,.4,1) backwards}
+.emote.popin[data-emote="anger"]::after{animation:emote-pop .4s cubic-bezier(.2,1.5,.4,1) backwards,emote-throb .55s .4s ease-in-out infinite alternate}
+.emote.popin[data-emote="sweat"]::after{animation:emote-pop .4s cubic-bezier(.2,1.5,.4,1) backwards,emote-slide 1.6s .4s ease-in-out infinite alternate}
+.emote.popin[data-emote="sparkle"]::after{animation:emote-pop .4s cubic-bezier(.2,1.5,.4,1) backwards,emote-twinkle 1.4s .4s ease-in-out infinite}
+.emote.popin[data-emote="heart"]::after{animation:emote-pop .4s cubic-bezier(.2,1.5,.4,1) backwards,emote-beat 1.1s .4s ease-in-out infinite}
+.emote.popin[data-emote="gloom"]::after{animation:emote-gloom .9s ease-out backwards}
+.emote.popin[data-emote="blush"]::after{animation:emote-blush .5s ease-out backwards}
 @keyframes emote-pop{0%{opacity:0;transform:scale(.2) rotate(-12deg)}55%{opacity:1;transform:scale(1.2) rotate(4deg)}80%{transform:scale(.93)}100%{transform:scale(1)}}
 @keyframes emote-throb{from{transform:scale(1)}to{transform:scale(1.13)}}
 @keyframes emote-slide{from{transform:translateY(0)}to{transform:translateY(6px)}}
@@ -620,7 +620,7 @@ button{cursor:pointer}
 @keyframes emote-gloom{from{opacity:0;transform:scaleY(.4)}to{opacity:1;transform:scaleY(1)}}
 @keyframes emote-blush{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:scale(1)}}
 /* .pop is also the stat-pop class (fades out, z-index 10): the sticker box keeps none of that. The reduced-motion "*" rule does not reach ::after. */
-.emote.pop{animation:none;z-index:3;font-size:inherit;text-shadow:none;white-space:normal}
+.emote.popin{animation:none;z-index:3;font-size:inherit;text-shadow:none;white-space:normal}
 @media (prefers-reduced-motion:reduce){.emote[data-emote]::after{animation:none!important}}
 @media (max-width:560px){.emote{bottom:220px;height:40vh}#portrait.hero+.emote{right:auto;left:50%;transform:translateX(-50%)}#app.choosing .emote{opacity:0}}
 /* Reduced motion: no slams, flash or scrolling. Everything stays put, centred and readable; a long roll scrolls by hand. */
