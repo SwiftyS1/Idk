@@ -17,7 +17,7 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 - Accessibility: larger text option, high-contrast mode.
 
 ## Proposed
-(none pending)
+- P-009 Emotion stickers (master priority #5), pending.
 
 ## Small fixes found along the way
 - Check the bond banner position on landscape phones (artist).
@@ -27,6 +27,7 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 - Menu cast card shows a lowercase 'the ...' name on old saves; capitalise for display (engineer).
 - Full Bloom part 5 says 'far across the field' even when the scene is indoors (writer).
 
+- Emotion sticker words: sarcastic "thanks" and praise lines with "scared"/"panicked" still get a sticker (writer).
 - Clash outcome lines feel generic in the kitchen and idol worlds; add world-flavoured variants (writer).
 
 ## Done (approved by the owner)

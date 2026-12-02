@@ -19,6 +19,42 @@ Template for each entry (newest first):
 
 ---
 
+## P-009 · Emotion stickers · PENDING
+- Date: 2026-12-02
+- Branch: `proposal/p-009-emotes`
+- Builds on: the approved version (P-008 and earlier).
+- Preview: https://claude.ai/artifact/QNW2pTdUCRXQAfLeE8J2hM (private; separate save from the live game)
+- What changed:
+  - **Anime emotion stickers.** When a character speaks, a small sticker can pop onto their portrait beside the head: sweat drop, anger mark, sparkles, heart, shock lines, question mark, gloom lines or blush. It never covers the eyes or mouth.
+  - **Chosen from what they say.** About 230 hand-picked words and phrases, plus "?!" for shock. About 23% of spoken lines get one; the rest stay clean on purpose, because a wrong sticker is worse than none.
+  - **Calm rules.** Narration and thoughts never get one. The same speaker with the same feeling doesn't pop it twice. Stickers clear for title cards, end cards, credits, the battle clash, the daily letter and while you choose.
+  - **Little animations.** Anger throbs, sweat slides, sparkles twinkle and the heart beats; gloom and blush fade in. Reduced motion shows them still.
+  - **Menu switch.** "Emotion stickers" is on by default, and turning it off is remembered.
+  - **Claude mode.** Claude can pick a sticker for each line. Only the 8 known stickers are accepted.
+- Why: master priority #5 (emotion stickers: "cheap, very anime, adds life to every line").
+- Team:
+  - writer: the word lists, then 1 fix round;
+  - engineer: sticker logic, saves, toggle, Claude field, 8 new checks, then 1 fix round;
+  - artist: 8 stickers and their animations;
+  - QA: playtest plus 2 re-tests.
+- Lead fixes:
+  - renamed the animation class (`.pop` clashed with the "+1" stat pop and the credits cleanup);
+  - fix round 2 dropped 9 more wrong-firing words.
+- Fix rounds: 2.
+- Checks: `node tools/check.js` gives **81/81**. New: R23a–f (rules and coverage, stickers in play, Menu toggle, Claude mode, no sticker over any overlay or while choosing with a real clash, all 8 styled, a guard list of 13 lines that must not mis-fire).
+- QA:
+  - The first pass found 2 issues, both fixed:
+    - a sticker appeared on the clash outcome line while the choices were up (desktop);
+    - about 22% of stickers were wrong ("maybe" giving sweat, anger on jokes, a heart on a villain's threat).
+  - Re-test 1: the choosing bug passed; wrong stickers were still at about 13%.
+  - Re-test 2: **PASS**, with about 7-9% wrong stickers (target under 10%) and a clean phone playthrough.
+  - Passed throughout: phone and desktop layout, a real clash, a real letter, mashing, Skip, reduced motion, reloads, old saves, tampered saves and Claude values.
+- Lessons added: L34 (per-line decorations must respect the choosing state), L35 (a preview published from the repo file updated the live link; see below).
+- **Incident, already undone:** while publishing this preview, the Lead first published from the repo file, which is tied to the live link. For about a minute the live link showed this unapproved build (version 15). The Lead republished the approved P-008 build to it at once (version 16, checked by reading it back), then published this preview separately. The /dev-team steps now forbid publishing from the repo file.
+- Known nits: sarcastic "thanks" can still get a heart; a few praise lines get sweat ("scared", "panicked"). Coverage is 22.8%, under the original 25% target, chosen for accuracy.
+- Not tested: real phones, live Claude-written stickers (mocked only), the save-code round trip with stickers off.
+
+
 ## P-008 · Opening and ending credits · APPROVED (2026-12-01, by the owner)
 - Date: 2026-12-01
 - Branch: `proposal/p-008-credits`

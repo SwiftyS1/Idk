@@ -184,3 +184,15 @@ Format: **ID. Title** · what happened · root cause · rule · how it's checked
 - Root cause: the queue limit dropped the oldest entries without checking their kind. Only echo toasts were protected.
 - Rule: a queue with a limit must say which kinds may never be dropped (badges, echoes). Test it by filling the queue, then adding a protected item.
 - Check: R22f.
+
+**L34. A per-line decoration shown on a screen state it doesn't belong to**
+- What (P-009 QA): after a battle clash, the outcome line was shown while the choices were up, and it got an emotion sticker that covered the scene on desktop.
+- Root cause: `emoteBlocked()` listed overlays only. `showClashLine` calls `showLine` after the choosing state starts, and only `showBeat` had been considered.
+- Rule: gate a new per-line decoration on the same state flags as the screen it sits on (overlays AND `#app.choosing`), and check every caller of `showLine`, not just the main one.
+- Check: R23e (a real clash played to its outcome, with an observer on `#emote`).
+
+**L35. Publishing a preview from the repo file republished the LIVE game**
+- What (P-009): the Lead published `/home/user/Idk/anime-arc.html` to make the P-009 preview. That path is the one the live link was published from, so the publish updated the live link (version 15) with an unapproved build. The Lead noticed at once and republished the approved build from `claude/brave-gates-mhh4pi` (version 16, no sticker code, confirmed by reading it back).
+- Root cause: the Artifact tool maps a file path to the artifact it was first published from. The repo file is the live link's path.
+- Rule: NEVER publish `anime-arc.html` from the repo path. Always copy it to the scratchpad as `p###/anime-arc.html` and publish that copy, without `url`. Read the result line: it must show a NEW URL, not 8shxFXadsUBJpEvPb2zzdu. If it shows the live URL, restore the approved build at once from `git show claude/brave-gates-mhh4pi:anime-arc.html` and tell the owner.
+- Check: not automatable in tools/check.js. It is in the /dev-team publish step.

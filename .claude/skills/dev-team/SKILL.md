@@ -44,7 +44,7 @@ Route each reproduced bug to its owning role (with worktree isolation again), me
 
 ## 7. Ship the proposal
 - `node tools/check.js` must pass. Take one phone screenshot of the new feature.
-- Publish `anime-arc.html` as a **new private preview artifact**. Never use the live link.
+- Publish `anime-arc.html` as a **new private preview artifact**. Never use the live link. Copy it to the scratchpad as `p###/anime-arc.html` and publish THAT copy (never the repo path, which is bound to the live link; L35). Check the result shows a new URL.
 - Add a `P-###` entry to `agent/PROPOSALS.md`, noting which roles contributed and the QA results. Update `agent/ROADMAP.md`.
 - Commit and push **your own branch only**.
 - Report to the owner in under 200 words:
