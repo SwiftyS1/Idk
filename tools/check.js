@@ -1576,7 +1576,7 @@ async function r26Runtime(page, ready){
         right: Math.max(...lis.map(l => l.getBoundingClientRect().right)), n: lis.length, st: lis.map(l => l.dataset.st), words: lis.map(l => (l.querySelector(".pst") || {}).textContent)}; });
     if(m.n !== 6 || m.st.join() !== sts.slice().reverse().join()) bad.push("list " + JSON.stringify(m.st));
     if(m.sw > 320 || m.ulSW > m.ulW + 1 || m.right > 320.5 || m.panelSW > m.panelW + 1) bad.push("overflow " + JSON.stringify(m));
-    if(!m.words.includes("Still waiting for the right moment") || m.words.some(x => /broke|fail|lost/i.test(x || ""))) bad.push("status words " + JSON.stringify(m.words));
+    if(!m.words.includes("Let go gently") || m.words.some(x => /broke|fail|lost/i.test(x || ""))) bad.push("status words " + JSON.stringify(m.words));
     await p.keyboard.press("Escape");
     await p.evaluate(() => { const T = window.__arcTest.toast; T("First"); for(let i = 1; i <= 6; i++) T("Note " + i); T("Promise kept: Mio", "promise"); for(let i = 7; i <= 9; i++) T("Note " + i); });
     let seen = false;
