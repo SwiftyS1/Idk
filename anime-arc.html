@@ -775,6 +775,31 @@ button{cursor:pointer}
   .rewind-row.confirm{animation:none!important}
   #app.rewinding::before{background:rgba(20,16,44,.18);animation:none!important;opacity:1}
 }
+/* P-013 Story intensity (artist). Menu #intensityRow and setup #setupIntensity share .intensity-row: two equal .opt cards with a 24px
+   icon (.ii, a mask in currentColor, so the shape alone tells them apart: a leaf for Gentle, a star for Standard). Side by side when each
+   card gets 150px or more, stacked below that (the Menu panel at 320px). */
+.intensity-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin-top:4px}
+#setupIntensity{max-width:560px}
+.intensity-row .opt{display:grid;grid-template-columns:24px minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:10px;align-items:start;min-height:44px;padding:12px 14px 12px 12px;color:var(--fg)}
+.intensity-row .opt .ii{grid-row:1/span 2;width:24px;height:24px;color:var(--muted);background:currentColor;-webkit-mask:var(--ic) center/24px 24px no-repeat;mask:var(--ic) center/24px 24px no-repeat;transition:color .15s}
+.intensity-row .opt b,.intensity-row .opt small{grid-column:2}
+.intensity-row .opt b{margin:2px 0 3px}
+.intensity-row .opt:hover{border-color:rgba(255,255,255,.3)}
+.intensity-row .opt[aria-pressed=true]:hover{border-color:var(--hot)}
+.intensity-row .opt[aria-pressed=true] .ii{color:var(--hot)}
+.intensity-row .opt[data-level=gentle]{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 19.5C4 11 9.5 4.5 20 4c-.3 10.5-6.5 16-15.5 15.5Z'/%3E%3Cpath d='M3 21l11-11M10 14.2h4.6M14 10V6.6'/%3E%3C/svg%3E")}
+.intensity-row .opt[data-level=standard]{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black' stroke='black' stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath d='M12 2.6l2.85 5.95 6.45.85-4.75 4.45 1.2 6.45L12 17.15 6.25 20.3l1.2-6.45L2.7 9.4l6.45-.85Z'/%3E%3C/svg%3E")}
+#intensityStatus{margin:8px 0 0}
+/* Gentle (#app.gentle): no screen shake and no white/black flash. impact() shakes #app and flashes #flash with the Web Animations API;
+   !important author styles outrank animations in the cascade, so these hold the transform and opacity still while they run. */
+#app.gentle{transform:none!important;translate:none!important}
+#app.gentle #flash{opacity:0!important}
+/* Gentle clash miss: a soft lavender "not this time" instead of the red flash and shake, and the pip shows a dash instead of a red X. */
+#app.gentle .clash-bar,#app.gentle .clash-bar.flash-miss{translate:none!important}
+#app.gentle .clash-bar.flash-miss{animation:none!important;border-color:#c3b4f5;background:linear-gradient(180deg,rgba(195,180,245,.2),rgba(110,90,170,.26)),linear-gradient(180deg,#241d48,#120e2a);box-shadow:inset 0 2px 8px rgba(0,0,0,.5),0 0 0 4px rgba(195,180,245,.24)}
+#app.gentle .clash-pips .pip.miss{border-color:#c3b4f5;border-style:dashed;background:rgba(195,180,245,.1)}
+#app.gentle .clash-pips .pip.miss::before{background:#c3b4f5;transform:none;width:10px;margin-left:-5px}
+#app.gentle .clash-pips .pip.miss::after{display:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* Lead fix (P-008 round 2): on very short narrow phones the OP keeps only the people; World and Story still roll in the ED. */
