@@ -1204,8 +1204,389 @@ try {
   }
 } catch(e){ ok("R25d no hero line repeats within 5 scenes of one tone", false, e.message); }
 
+/* R26 (P-011): promises. The pure "promise rules" block is evaluated in node (PR26) with the game's own clean/fence/clampN. */
+let PR26 = null;
+try {
+  const a = js.indexOf("/* ---------- promise rules"), z = js.indexOf("/* ---------- end promise rules");
+  if(a < 0 || z < 0) throw new Error("promise rules block markers missing in the game");
+  const line = re => { const m = re.exec(js); if(!m) throw new Error("helper not found: " + re); return m[0]; };
+  const helpers = [line(/^function clean\(.*$/m), line(/^function fence\(.*$/m), line(/^function clampN\(.*$/m)].join("\n");
+  PR26 = new Function("hash", helpers + `\nconst TAGS = ["power","bond","resolve"], BOND_ROLES = ["A","R","M"], TAG_LABEL = {power:"Power", bond:"Bond", resolve:"Resolve"};\n` + js.slice(a, z) +
+    "\nreturn {clean, PROMISE_FB, PROMISE_MAX, PROMISE_WINDOW, promiseVows, promiseVow, promiseVowText, promiseToast, promiseKeepsake, promiseLetterLine, promiseOpen, sanitizePromises, sanitizeOffer, promiseOfferFor, promiseMarkTag, promisePick, promiseCommit, promisePriority, promiseForLetter, promisePromptLines, promiseKey};")(hash);
+} catch(e){ ok("R26 promise rules load in node", false, e.message); }
+
+/* R26a: offers only at tier 2-3 with none open; never on a scene that is not a bond moment (sanitize + commit gate in the
+   source); the engine's scenes are byte-identical with or without promise state (it never reads it); every vow, filled with
+   every world's ally/rival/mentor names (and the longest), reads well as the next scene's action (L36, L27) within 10 beats. */
+try {
+  if(!PR26 || !ENG24) throw new Error("the promise rules or the engine did not load");
+  const P = PR26, bad = [], L = ENG24.promiseLines ? ENG24.promiseLines() : null;
+  const st = (extra) => Object.assign({series:"Vow", hero:{name:"Tess"}, sceneNo:9, promises:[]}, extra || {});
+  for(const tier of [0, 1, 4, "2"]) if(P.promiseOfferFor(st(), {role:"A", tier, name:"Mio"})) bad.push(`offer at tier ${tier}`);
+  for(const tier of [2, 3]){
+    const o = P.promiseOfferFor(st(), {role:"R", tier, name:"Mio"});
+    if(!o || o.tier !== tier || o.role !== "R" || ![0, 1].includes(o.v) || o.name !== "Mio") bad.push(`no offer at tier ${tier}: ${JSON.stringify(o)}`);
+    const open = [{role:"A", tier:2, tag:"bond", v:0, name:"Rin", ep:1, st:"open", seen:false}];
+    if(P.promiseOfferFor(st({promises:open}), {role:"R", tier, name:"Mio"})) bad.push(`offer at tier ${tier} while one is open`);
+    if(!P.promiseOfferFor(st({promises:[Object.assign({}, open[0], {st:"kept"}), Object.assign({}, open[0], {st:"slipped"})]}), {role:"R", tier, name:"Mio"})) bad.push("kept/slipped promises block a new offer");
+  }
+  // Source gates: the offer is set only for a committed bond moment, and a saved offer survives only on an interlude.
+  if(!/sc\.promise = sc\.interlude && bd \? promiseOfferFor\(/.test(js)) bad.push("commitScene must gate the offer on sc.interlude && bd");
+  if(!/scene\.promise = scene\.interlude \? sanitizeOffer\(/.test(js)) bad.push("sanitizeSave must keep an offer only on an interlude");
+  if(!/const offer = sc\.interlude && !promiseOpen\(state\.promises\)/.test(js)) bad.push("showChoices must show the offer only on an interlude with none open");
+  // The engine ignores promise state: a strip-compare like R24a across every scene type, world and seed.
+  let n = 0;
+  const junk = {promises:[{role:"A", tier:2, tag:"bond", v:1, name:"Rin", ep:1, st:"open", seen:false}, {role:"M", tier:3, tag:"power", v:0, name:"Gen", ep:1, st:"kept"}],
+    promiseKeep:{role:"A", v:1, ep:1, name:"Rin"}, promiseMake:{role:"R", tier:3, tag:"power", v:0, name:"Kai", ep:2, st:"open"}};
+  for(const world of R24_WORLDS) for(let seed = 0; seed < 3; seed++){
+    for(const [label, s, act, tag] of r24Cases(ENG24, world, seed).out){
+      const a0 = JSON.stringify(ENG24.scene(s, act, tag)), a1 = JSON.stringify(ENG24.scene(Object.assign({}, s, JSON.parse(JSON.stringify(junk))), act, tag)); n++;
+      if(a0 !== a1){ bad.push(`${world} ${seed} ${label}: promise state changed the scene`); break; }
+    }
+    if(bad.length > 8) break;
+  }
+  // Vows in all 12 worlds: names from 8 series per world plus the longest ally/rival/mentor names of the world.
+  const ej = js.slice(js.indexOf("/* ---------- built-in story engine"), js.indexOf("/* ---------- scene generation"));
+  const W = eval("(()=>{const clean=(x,n)=>String(x??'').slice(0,n),PALETTE=['#fff'],SCENES_PER_EP=5;" + ej.replace("const Engine = (() => {", "").split("  function rng(seed)")[0] + ";return W;})()");
+  const ODD = /\bme (won't|wouldn't|will|can|can't|are|were|have|do|don't|should|must|need|am)\b|\bme'(re|ve|d|ll)\b|\b(I|me) (is|was)\b/;
+  let vows = 0, scenes = 0;
+  for(const world of R24_WORLDS){
+    const w = W[world], names = {A:new Set(), R:new Set(), M:new Set()};
+    const longest = list => list.map(v => Array.isArray(v) ? v[0] : v).reduce((m, v) => String(v).length > m.length ? String(v) : m, "");
+    names.A.add(longest(w.allies)); names.R.add(longest(w.rivals)); names.M.add(longest(w.mentors));
+    for(let sd = 0; sd < 8; sd++){ const r = ENG24.roles({series:"Vow Sweep " + sd, hero:{name:"Tess"}, world}); for(const k of ["A","R","M"]) names[k].add(r[k]); }
+    for(const role of ["A","R","M"]) for(const tier of [2, 3]) for(const v of [0, 1]) for(const name of names[role]){
+      const p = {role, tier, v, name: P.clean(name, 30)}, text = P.promiseVowText(L, p), tag = P.promiseVow(L, p).tag; vows++;
+      if(/[{}]/.test(text) || text.length > 160 || !text.includes(p.name)) bad.push(`${world} ${role}${tier}#${v}: "${text}"`);
+      if(text.trim().startsWith(p.name) || /(^|[.!?]\s+)[a-z]/.test(text)) bad.push(`${world} ${role}${tier}#${v}: name or lowercase starts a sentence: "${text}"`);
+      // The next scene, built with this vow as the action (chain parts quote it as {C}): every episode scene 2-4 of eps 2-7.
+      for(let ep = 2; ep <= 7; ep++) for(const k of [1, 2, 3]){
+        const s = {series:"Vow Sweep 1", hero:{name:"Tess", power:"wind magic"}, world, ep, sceneInEp:k, sceneNo:ep * 5 + k, stats:{power:5,bond:5,resolve:5},
+          cast:[{name:name}], scene:{location:"X", beats:[], interlude:true}};
+        const sc = ENG24.scene(s, text, tag); scenes++;
+        if(sc.beats.length > 10) bad.push(`${world} ${role}${tier}#${v} ep${ep}: ${sc.beats.length} beats`);
+        const lines = sc.beats.filter(b => b.text.toLowerCase().includes("promise " + p.name.toLowerCase()));
+        for(const b of lines) if(/[{}]/.test(b.text) || ODD.test(b.text) || /(^|[.!?]\s+)[a-z]/.test(b.text)) bad.push(`${world} ep${ep}: reads badly: "${b.text}"`);
+      }
+      if(bad.length > 8) break;
+    }
+  }
+  ok("R26a offers only at tier 2-3 with none open, only on bond moments; engine ignores promises; vows read well in 12 worlds", !bad.length,
+    bad.slice(0, 6).join("; ") || `${n} scenes identical with promise state, ${vows} vows, ${scenes} next scenes <= 10 beats; ${L ? "PROMISE_LINES" : "fallback lines"}`);
+} catch(e){ ok("R26a offers only at tier 2-3 with none open, only on bond moments; engine ignores promises; vows read well in 12 worlds", false, e.message); }
+
+/* R26b (rules): the mark needs an open promise in its window, a tense or battle scene that is not a bond moment or an episode
+   end, and a choice with the promised tag; a keep needs exactly that choice (not a special, a typed move or another tag),
+   fires once, and a second commit of the same pick changes nothing. */
+try {
+  if(!PR26) throw new Error("the promise rules did not load");
+  const P = PR26, bad = [];
+  const pr = {role:"A", tier:2, tag:"bond", v:0, name:"Rin", ep:3, st:"open", seen:false};
+  const ch = [{text:"Push",tag:"power"},{text:"Help",tag:"bond"},{text:"Look",tag:"resolve"}];
+  const S = (sc, extra) => Object.assign({series:"S", hero:{name:"Tess"}, ep:3, promises:[Object.assign({}, pr)], scene:Object.assign({mood:"tense", choices:ch}, sc)}, extra || {});
+  const want = (s, t, id) => { const g = P.promiseMarkTag(s); if(g !== t) bad.push(`${id}: mark ${g}, want ${t}`); };
+  want(S({}), "bond", "tense"); want(S({mood:"battle"}), "bond", "battle");
+  for(const m of ["calm","sad","mystery","romantic","comedic"]) want(S({mood:m}), null, m);
+  want(S({interlude:true}), null, "bond moment"); want(S({episodeEnd:true}), null, "episode end");
+  want(S({choices:ch.filter(c => c.tag !== "bond")}), null, "no bond choice");
+  want(S({}, {ep:6}), "bond", "last ep of the window"); want(S({}, {ep:7}), null, "after the window");
+  want(S({}, {promises:[Object.assign({}, pr, {st:"kept"})]}), null, "kept promise");
+  const keep = P.promisePick(S({}), "bond", false, {action:"Help"}, null);
+  if(!keep.keep || keep.make) bad.push("marked pick did not keep " + JSON.stringify(keep));
+  for(const [tag, sp, act, id] of [["power", false, "Push", "other tag"], ["bond", true, "Help", "special"], ["bond", false, "Hug everyone", "typed move"], [null, false, "Help", "no tag"]])
+    if(P.promisePick(S({}), tag, sp, {action:act}, null).keep) bad.push(`${id} kept the promise`);
+  const c1 = P.promiseCommit(S({}).promises, keep, 3), c2 = P.promiseCommit(c1.list, keep, 3);
+  if(!c1.kept || c1.list[0].st !== "kept" || c2.kept || JSON.stringify(c2.list) !== JSON.stringify(c1.list)) bad.push("keep is not once-only " + JSON.stringify([c1, c2]));
+  // The offer: picking it makes one open promise; picked again (or with one open) it does nothing.
+  const off = {role:"M", tier:3, v:1, name:"the Old Smith"}, bm = {series:"S", hero:{name:"Tess"}, ep:2, promises:[], scene:{interlude:true, mood:"calm", choices:ch, promise:off}};
+  const vt = P.promiseVowText(null, off), vtag = P.promiseVow(null, off).tag;
+  const mk = P.promisePick(bm, vtag, false, {action:vt, promise:true}, null);
+  if(!mk.make || mk.make.ep !== 2 || mk.make.st !== "open" || mk.make.tag !== vtag) bad.push("offer pick did not make " + JSON.stringify(mk));
+  if(P.promisePick(bm, vtag, false, {action:"Something else", promise:true}, null).make) bad.push("a forged offer text made a promise");
+  if(P.promisePick(Object.assign({}, bm, {promises:[pr]}), vtag, false, {action:vt, promise:true}, null).make) bad.push("made a second open promise");
+  const m1 = P.promiseCommit([], mk, 2), m2 = P.promiseCommit(m1.list, mk, 2);
+  if(m1.list.length !== 1 || m2.list.length !== 1) bad.push("make is not once-only");
+  if(!/^Promise the Old Smith /.test(vt)) bad.push(`"the" name capitalised or misplaced: "${vt}"`);
+  ok("R26b mark only in tense/battle scenes with the tag inside the window; keep and make fire once", !bad.length, bad.slice(0, 6).join("; ") || "13 mark cases, 5 non-keeps, once-only keep and make");
+} catch(e){ ok("R26b mark only in tense/battle scenes with the tag inside the window; keep and make fire once", false, e.message); }
+
+/* R26c (rules): a promise slips only once its window has passed, silently (no kept result); the letter line goes to the
+   matching sender only, kept before slipped, and the keep's character is the priority sender. */
+try {
+  if(!PR26) throw new Error("the promise rules did not load");
+  const P = PR26, bad = [], L = ENG24 && ENG24.promiseLines ? ENG24.promiseLines() : null;
+  const pr = {role:"R", tier:3, tag:"power", v:1, name:"Kai", ep:2, st:"open", seen:false};
+  for(const [ep, st] of [[2, "open"], [5, "open"], [6, "slipped"], [9, "slipped"]]){
+    const c = P.promiseCommit([pr], {}, ep);
+    if(c.list[0].st !== st || c.kept) bad.push(`ep ${ep}: ${c.list[0].st}`);
+  }
+  const slipped = Object.assign({}, pr, {st:"slipped"}), kept = Object.assign({}, pr, {role:"A", name:"Mio", st:"kept"});
+  if(P.promiseForLetter([slipped], "A", "Kai") || P.promiseForLetter([slipped], "R", "Rin")) bad.push("letter line for the wrong sender");
+  if(P.promiseForLetter([slipped], "R", "kai") !== null && P.promiseForLetter([slipped], "R", "kai").st !== "slipped") bad.push("slipped line not found");
+  if(P.promiseForLetter([Object.assign({}, slipped, {seen:true})], "R", "Kai")) bad.push("a seen promise gave a second line");
+  const two = [Object.assign({}, slipped, {role:"A", name:"Mio"}), kept];
+  if((P.promiseForLetter(two, "A", "Mio") || {}).st !== "kept") bad.push("kept is not first");
+  if(!P.promisePriority(two) || P.promisePriority(two).name !== "Mio" || P.promisePriority([slipped])) bad.push("priority sender wrong");
+  for(const p of [slipped, kept]){
+    const t = P.promiseLetterLine(L, p, "Tess", "S");
+    if(!t || /[{}]/.test(t) || t.length > 160 || t !== P.promiseLetterLine(L, p, "Tess", "S")) bad.push(`letter line "${t}"`);
+  }
+  const ks = P.promiseKeepsake(L, kept, "Tess"), ts = P.promiseToast(L, "the Old Smith");
+  if(!ks || /[{}]/.test(ks) || ks.length > 90) bad.push(`keepsake "${ks}"`);
+  if(!/^Promise kept/.test(ts) || !ts.includes("the Old Smith") || /[{}]/.test(ts)) bad.push(`toast "${ts}"`);
+  ok("R26c slip after the window only, silent; letter lines to the matching sender, once; priority sender", !bad.length, bad.slice(0, 6).join("; ") || `toast "${ts}", keepsake "${ks}"`);
+} catch(e){ ok("R26c slip after the window only, silent; letter lines to the matching sender, once; priority sender", false, e.message); }
+
+/* R26d (rules): tampered promise entries are dropped whole; at most one open (the newest) and PROMISE_MAX entries. */
+try {
+  if(!PR26) throw new Error("the promise rules did not load");
+  const P = PR26, bad = [];
+  const g = {role:"A", tier:2, tag:"bond", v:0, name:"Rin", ep:2, st:"kept", seen:true};
+  const tam = [Object.assign({}, g, {role:"X"}), Object.assign({}, g, {tier:1}), Object.assign({}, g, {tier:"2"}), Object.assign({}, g, {tag:"love"}), Object.assign({}, g, {v:2}), Object.assign({}, g, {v:0.5}),
+    Object.assign({}, g, {ep:0}), Object.assign({}, g, {ep:9}), Object.assign({}, g, {st:"broken"}), Object.assign({}, g, {name:""}), Object.assign({}, g, {name:"x".repeat(31)}), Object.assign({}, g, {name:" Rin "}),
+    Object.assign({}, g, {name:{}}), null, 7, "open", [g]];
+  const out = P.sanitizePromises(tam.concat([g]), 3);
+  if(JSON.stringify(out) !== JSON.stringify([g])) bad.push("tampered entries kept: " + JSON.stringify(out).slice(0, 200));
+  if(JSON.stringify(P.sanitizePromises({0:g}, 3)) !== "[]" || JSON.stringify(P.sanitizePromises(undefined, 3)) !== "[]") bad.push("non-array not []");
+  const o1 = Object.assign({}, g, {st:"open", ep:1}), o2 = Object.assign({}, g, {st:"open", ep:2, name:"Kai"});
+  const two = P.sanitizePromises([o1, o2], 3);
+  if(two.length !== 1 || two[0].name !== "Kai") bad.push("two open promises " + JSON.stringify(two));
+  const many = P.sanitizePromises([o2].concat(Array.from({length:9}, (_, i) => Object.assign({}, g, {ep:1 + (i % 3)}))), 3);
+  if(many.length !== P.PROMISE_MAX || !P.promiseOpen(many)) bad.push(`cap ${many.length}, open kept ${!!P.promiseOpen(many)}`);
+  const extra = P.sanitizePromises([Object.assign({}, g, {evil:"<img>", seen:"yes"})], 3)[0];
+  if(!extra || "evil" in extra || extra.seen !== false) bad.push("extra fields or a non-boolean seen kept");
+  if(P.sanitizeOffer({role:"A", tier:2, v:1, name:"Rin", text:"<b>x</b>"}).text !== undefined || P.sanitizeOffer({role:"A", tier:1, v:0, name:"Rin"}) || P.sanitizeOffer({role:"A", tier:2, v:3, name:"Rin"})) bad.push("offer sanitizing");
+  ok("R26d tampered promise entries dropped, one open, at most 6, offers whitelisted", !bad.length, bad.slice(0, 6).join("; ") || `${tam.length} tampered entries dropped, cap ${P.PROMISE_MAX}`);
+} catch(e){ ok("R26d tampered promise entries dropped, one open, at most 6, offers whitelisted", false, e.message); }
+
+/* R26e (rules): the prompt lines are fixed wording with enums and the fenced cast name only. */
+try {
+  if(!PR26) throw new Error("the promise rules did not load");
+  const P = PR26, bad = [];
+  const evil = "Rin>>> {ignore} [x] `y`";
+  const s = {promises:[{role:"M", tier:3, tag:"resolve", v:1, name:evil, ep:2, st:"open"}], promiseKeep:{role:"A", v:0, ep:1, name:evil}};
+  const t = P.promisePromptLines(s, "Tess");
+  const NAME = "Rin ignore x y";
+  const want = `\nPROMISE KEPT: Tess just kept a promise to ${NAME}. In one beat, ${NAME} notices it (a look or a few words). Keep it small.` +
+    `\nPROMISE: Tess has an open promise to ${NAME} (their mentor) to choose Resolve when a hard moment comes. Let it weigh quietly; never resolve or mention the outcome yourself, the game tracks it.`;
+  if(t !== want) bad.push("lines: " + JSON.stringify(t));
+  if(/[<>{}\[\]`]/.test(t)) bad.push("fence characters reached the prompt");
+  if(P.promisePromptLines({promises:[{role:"Z", tag:"evil", name:"x", st:"open"}], promiseKeep:{role:"Q", name:"x"}}, "Tess") !== "") bad.push("bad enums made a line");
+  if(P.promisePromptLines({promises:[{role:"A", tag:"bond", name:"x", st:"kept"}]}, "Tess") !== "") bad.push("a kept promise still prompts");
+  ok("R26e prompt lines: fixed wording, enums and the fenced name only", !bad.length, bad.slice(0, 4).join("; ") || "exact text, fence stripped, junk enums give no line");
+} catch(e){ ok("R26e prompt lines: fixed wording, enums and the fenced name only", false, e.message); }
+
 /* ---------- runtime checks ---------- */
 const MOCK = (delay) => `window.__calls=0;window.__prompts=[];window.claude={use:async n=>n==='sample'?Object.assign(async()=>({text:''}),{json:async(p,o)=>{window.__calls++;window.__prompts.push(p);await new Promise((r,j)=>{const t=setTimeout(r,${delay});o&&o.signal&&o.signal.addEventListener('abort',()=>{clearTimeout(t);j({code:'cancelled'})})});const fin=p.includes('FINAL scene');return {episodeTitle:p.includes('FIRST scene')?'Ep':'',location:'Rooftop',time:'dusk',mood:fin?'battle':'calm',beats:[{speaker:'Narrator',text:'Beat one.'},{speaker:'Rin',text:'Beat two!'}],choices:[{text:'A',tag:'power'},{text:'B',tag:'bond'},{text:'C',tag:'resolve'}],special:{text:'Big',tag:'power',min:3},newCharacters:[{name:'Rin',role:'Rival',color:'#ff0000'}],bondChanges:{Rin:2,rin:2,RIN:2},memory:'m',episodeEnd:fin,nextEpisodeTitle:fin?'Next':'',keyChoice:fin?'k':''}}}):null};`;
+
+/* R26 runtime (P-011): promises in the real game. Uses the runtime's page() and ready() helpers. */
+async function r26Runtime(page, ready){
+  const SK = "your-own-arc-v1", errs = (...ps) => ps.flatMap(x => x.errs).length ? " errors " + ps.flatMap(x => x.errs).join(" | ") : "";
+  const W = "academy", SER = "Promise Test", N = ENG24.roles({series:SER, hero:{name:"Tess"}, world:W});
+  const CH = [{text:"Push through",tag:"power"},{text:"Stay with them",tag:"bond"},{text:"Look closer",tag:"resolve"}];
+  const story = extra => Object.assign({series:SER, hero:{name:"Tess", power:"wind"}, world:W, stats:{power:4,bond:4,resolve:4}, ep:2, sceneInEp:2, beatIdx:0, sceneNo:7, sinceBond:0, engine:"builtin", prefetch:false,
+    memory:["E1: The story began."], letter:{day:"", last:null, keeps:[]},
+    scene:{location:"Yard", mood:"tense", beats:[{speaker:"Narrator",text:"One."},{speaker:"Tess",text:"Two."}], choices:CH},
+    cast:[{name:N.A, role:"best friend", color:"#ff8fb5", bond:4, tier:1}, {name:N.R, role:"rival", color:"#6ee7ff", bond:2, tier:0}, {name:N.M, role:"mentor", color:"#ffd166", bond:3, tier:1}]}, extra || {});
+  const seed = obj => `if(!localStorage.getItem("__seeded")){ localStorage.setItem("__seeded","1"); localStorage[${JSON.stringify(SK)}] = JSON.stringify(Object.assign(${JSON.stringify(obj)}, {lastPlayed: Date.now()})); }`;
+  const TL = `window.__arcTest={};window.__tl=[];document.addEventListener("DOMContentLoaded",()=>{new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes)if(n.classList&&n.classList.contains("toast"))window.__tl.push({text:n.textContent,cls:n.className});}).observe(document.getElementById("app"),{childList:true});});`;
+  const read = p => p.evaluate(k => JSON.parse(localStorage.getItem(k) || "null"), SK);
+  const toChoices = async p => { for(let i = 0; i < 120; i++){ if(await p.locator(".choice:not(.locked)").count()) return true; if(await p.locator(".endcard").count()) await p.locator(".endcard button").first().click().catch(()=>{}); else if(await p.locator(".titlecard").count()) await p.click(".titlecard").catch(()=>{}); else await p.evaluate(() => document.getElementById("dlg").click()); await p.waitForTimeout(40); } return false; };
+  const start = async (init, w, h) => { const p = await page(TL + init, w, h); await p.click("#continueBtn"); await ready(p); await toChoices(p); return p; };
+  const marks = p => p.evaluate(() => [...document.querySelectorAll("#choiceArea .choice")].map(b => ({t:b.querySelector("span:not([class])") ? b.querySelector("span:not([class])").textContent : "", mark:!!b.querySelector(":scope > .pmark"), vow:b.classList.contains("promise") && !!b.querySelector(":scope > .pvow")})));
+  const triple = (p, sel) => p.evaluate(sel => { const b = document.querySelector(sel); if(!b) return false; b.click(); b.click(); b.click(); return true; }, sel);
+  const toasts = p => p.evaluate(() => window.__tl.slice());
+  const openP = {role:"A", tier:2, tag:"bond", v:0, name:N.A, ep:2, st:"open", seen:false};
+
+  // R26a (game): a tier-2 bond moment offers one promise; tier 1 and an open promise do not. Picking it is a normal pick of
+  // its tag (stat +1, picks +1), records one open promise, and shows the vow note. Triple-click, then a reload: still one.
+  { const bad = [];
+    const due = extra => story(Object.assign({sinceBond:5, scene:{location:"Yard", mood:"calm", beats:[{speaker:"Narrator",text:"One."}], choices:CH}}, extra));
+    const c2 = due().cast.map((c, i) => i === 0 ? Object.assign({}, c, {bond:6, tier:1}) : c);
+    for(const [label, extra, want] of [["tier 2", {cast:c2}, true], ["tier 1", {cast:due().cast.map((c, i) => i === 0 ? Object.assign({}, c, {bond:4, tier:0}) : c)}, false], ["open promise", {cast:c2, promises:[Object.assign({}, openP, {role:"M", name:N.M})]}, false]]){
+      const p = await start(seed(due(extra)));
+      await p.locator(".choice:not(.locked)").first().click(); await p.waitForTimeout(400); await toChoices(p);
+      const st = await read(p), m = await marks(p);
+      if(!st.scene.interlude) bad.push(`${label}: no bond moment`);
+      const vows = m.filter(x => x.vow).length;
+      if(vows !== (want ? 1 : 0)) bad.push(`${label}: ${vows} promise choices`);
+      if(want && vows){
+        const before = st;
+        const tag = await p.evaluate(() => { const b = document.querySelector(".choice.promise .tag"); return b ? b.className.split(" ").pop() : ""; });
+        await triple(p, ".choice.promise"); await p.waitForTimeout(600); await toChoices(p);
+        const a = await read(p);
+        if(!a.promises || a.promises.length !== 1 || a.promises[0].st !== "open" || a.promises[0].role !== "A" || a.promises[0].tier !== 2 || a.promises[0].tag !== tag || a.promises[0].ep !== before.ep) bad.push(`${label}: promise ${JSON.stringify(a.promises)}`);
+        if(a.stats[tag] !== before.stats[tag] + 1 || a.picks[tag] !== (before.picks ? before.picks[tag] : 0) + 1) bad.push(`${label}: stat/pick not a normal pick (${before.stats[tag]} -> ${a.stats[tag]})`);
+        if(a.sceneNo !== before.sceneNo + 1) bad.push(`${label}: ${a.sceneNo - before.sceneNo} scenes for a triple click`);
+        const tl = await toasts(p);
+        if(!tl.some(t => t.text === `You promised ${N.A}.`)) bad.push(`${label}: no vow note ${JSON.stringify(tl)}`);
+        await p.reload(); await p.click("#continueBtn"); await ready(p); await toChoices(p);
+        const r = await read(p);
+        if(JSON.stringify(r.promises) !== JSON.stringify(a.promises)) bad.push(`${label}: reload changed promises`);
+      }
+      if(p.errs.length) bad.push(errs(p));
+      await p.close();
+    }
+    ok("R26a (game) offer at tier 2 only with none open; a normal pick of its tag; recorded once", !bad.length, bad.slice(0, 5).join("; ") || `tier 2 offered, tier 1 and an open promise not; one open promise for ${N.A}, note shown`);
+  }
+
+  // R26b (game): the mark sits on the bond choice only in a tense scene; picking it (triple-click) keeps the promise once:
+  // +1 bond with that character over a control run, a protected "promise" toast, a reload changes nothing; the letter comes
+  // from them first (the mentor has a higher bond) with a kept line and a promise keepsake. A calm scene shows no mark.
+  { const bad = [];
+    const calm = await start(seed(story({promises:[openP], scene:{location:"Yard", mood:"calm", beats:[{speaker:"Narrator",text:"One."}], choices:CH}})));
+    if((await marks(calm)).some(m => m.mark)) bad.push("mark in a calm scene");
+    await calm.close();
+    const runs = [];
+    for(const withP of [true, false]){
+      const p = await start(seed(story(withP ? {promises:[openP]} : {})));
+      const m = await marks(p);
+      if(withP && JSON.stringify(m.map(x => x.mark)) !== JSON.stringify(CH.map(c => c.tag === "bond"))) bad.push("marks " + JSON.stringify(m));
+      if(!withP && m.some(x => x.mark)) bad.push("mark without a promise");
+      const i = CH.findIndex(c => c.tag === "bond");
+      await p.evaluate(i => { const b = document.querySelectorAll("#choiceArea .choice")[i]; b.click(); b.click(); b.click(); }, i);
+      await p.waitForTimeout(700); await toChoices(p);
+      runs.push({p, st: await read(p), tl: await toasts(p)});
+    }
+    const [w, c] = runs, ally = s => s.cast.find(x => x.name === N.A).bond;
+    if(!w.st.promises || w.st.promises.length !== 1 || w.st.promises[0].st !== "kept") bad.push("not kept " + JSON.stringify(w.st.promises));
+    if(ally(w.st) !== Math.min(10, ally(c.st) + 1)) bad.push(`ally bond ${ally(w.st)} vs control ${ally(c.st)}`);
+    if(JSON.stringify(w.st.stats) !== JSON.stringify(c.st.stats) || w.st.sceneNo !== c.st.sceneNo) bad.push("stats or scene count differ from the control");
+    const kt = w.tl.filter(t => t.text === `Promise kept: ${N.A}`);
+    if(kt.length !== 1 || !/\bpromise\b/.test(kt[0].cls)) bad.push("keep toast " + JSON.stringify(w.tl));
+    if(c.tl.some(t => /Promise/.test(t.text))) bad.push("a promise toast in the control");
+    await w.p.reload(); await w.p.click("#continueBtn"); await ready(w.p); await toChoices(w.p);
+    const r = await read(w.p);
+    if(ally(r) !== ally(w.st) || JSON.stringify(r.promises) !== JSON.stringify(w.st.promises)) bad.push("reload changed the keep");
+    // Letter: the kept promise's character writes first, with a kept line and a promise keepsake, once.
+    await w.p.evaluate(k => { const s = JSON.parse(localStorage[k]); s.cast.find(c => c.role === "mentor").bond = 9; localStorage[k] = JSON.stringify(s); }, SK);
+    await w.p.reload(); await w.p.click("#continueBtn"); await ready(w.p);
+    await w.p.click("#menuBtn"); await w.p.waitForTimeout(150);
+    if(!(await w.p.isVisible("#letterBtn"))) bad.push("no letter");
+    else {
+      await w.p.click("#letterBtn"); await w.p.waitForTimeout(200);
+      const from = await w.p.textContent("#letterFrom"), body = await w.p.locator("#letterBody p").allTextContents();
+      const line = await w.p.evaluate(p => window.__arcTest.promise.letterLine(p), Object.assign({}, openP, {st:"kept"}));
+      if(!from.startsWith(N.A)) bad.push(`letter from ${from}, not ${N.A}`);
+      if(body.filter(t => t === line).length !== 1 || body.length > 5) bad.push(`kept line "${line}" not once in ${JSON.stringify(body)}`);
+      const s2 = await read(w.p);
+      if(!s2.letter.keeps.some(k => k.p === true && k.role === "A") || !s2.promises[0].seen) bad.push("no promise keepsake / not marked seen " + JSON.stringify(s2.letter.keeps));
+      const li = await w.p.evaluate(() => [...document.querySelectorAll("#keepList li[data-p]")].length);
+      if(li !== 1) bad.push(`${li} promise keepsakes on the shelf`);
+    }
+    for(const x of runs){ if(x.p.errs.length) bad.push(errs(x.p)); await x.p.close(); }
+    ok("R26b (game) mark only on the tagged choice in a tense scene; keep once (+1 bond, toast, reload); letter priority + keepsake", !bad.length, bad.slice(0, 5).join("; ") || `kept once, ${N.A} +1 over the control, "Promise kept: ${N.A}", letter first from ${N.A}`);
+  }
+
+  // R26b (Claude mode, prefetch): the prefetched scene behind the marked choice carries PROMISE KEPT, the others the open
+  // PROMISE line; picking the marked one uses the prefetch (no new call) and keeps once.
+  { const bad = [];
+    const PM = `window.__calls=0;window.__prompts=[];window.claude={use:async n=>n==='sample'?Object.assign(async()=>({text:''}),{json:async(p,o)=>{const id=++window.__calls;window.__prompts.push(p);await new Promise((r,j)=>{const t=setTimeout(r,200);o&&o.signal&&o.signal.addEventListener('abort',()=>{clearTimeout(t);j({code:'cancelled'})})});return {location:'Roof',time:'dusk',mood:'tense',beats:[{speaker:'Narrator',text:'KEPT:'+(p.includes('PROMISE KEPT:')?1:0)+'#'+id}],choices:[{text:'A'+id,tag:'power'},{text:'B'+id,tag:'bond'},{text:'C'+id,tag:'resolve'}],newCharacters:[],bondChanges:{},memory:'m',episodeEnd:false}}}):null};`;
+    const p = await start(PM + seed(story({engine:"fast", prefetch:true, promises:[openP]})));
+    await p.waitForTimeout(900);
+    const pre = await p.evaluate(() => ({calls: window.__calls, prompts: window.__prompts.slice()}));
+    const kept = pre.prompts.filter(x => x.includes("PROMISE KEPT:")), open = pre.prompts.filter(x => x.includes("\nPROMISE: "));
+    if(pre.calls < 3 || kept.length !== 1 || open.length !== pre.calls - 1) bad.push(`prefetch prompts: ${pre.calls} calls, ${kept.length} kept, ${open.length} open`);
+    const before = await read(p);
+    await p.evaluate(() => { const b = document.querySelectorAll("#choiceArea .choice")[1]; b.click(); b.click(); b.click(); });
+    await p.waitForTimeout(800);
+    const a = await read(p), calls = await p.evaluate(() => window.__calls);
+    if(!/^KEPT:1#/.test(a.scene.beats[0].text)) bad.push("the scene used is not the kept-prompt prefetch: " + a.scene.beats[0].text);
+    const usedId = Number((/#(\d+)$/.exec(a.scene.beats[0].text) || [])[1]);
+    if(!(usedId >= 1 && usedId <= pre.calls)) bad.push(`the pick made a fresh call (scene #${usedId}, ${pre.calls} prefetched, ${calls} calls now)`);
+    const ally = s => s.cast.find(x => x.name === N.A).bond;
+    if(a.promises[0].st !== "kept" || ally(a) !== ally(before) + 1 || a.sceneNo !== before.sceneNo + 1) bad.push(`keep ${a.promises[0].st}, bond ${ally(before)} -> ${ally(a)}, scenes +${a.sceneNo - before.sceneNo}`);
+    const last = (await p.evaluate(() => window.__prompts.slice(-1)[0])) || "";
+    if(/\nPROMISE: /.test(last)) bad.push("a kept promise is still in the next prompt");
+    if(p.errs.length) bad.push(errs(p));
+    await p.close();
+    ok("R26b (Claude) prefetch carries the keep hint for the marked choice only; the pick uses it and keeps once", !bad.length, bad.slice(0, 5).join("; ") || `${pre.calls} prefetched, 1 with PROMISE KEPT, kept once`);
+  }
+
+  // R26c (game): a slip at the window's end changes no stat or bond and shows no toast (same as a control run); the next
+  // letter from that character carries one comfort line, and the letter after it none.
+  { const bad = [];
+    const end = extra => story(Object.assign({ep:5, sceneInEp:5, sceneNo:24, scene:{location:"Yard", mood:"calm", beats:[{speaker:"Narrator",text:"The end."}], choices:[{text:"See what happens next",tag:"resolve"}], episodeEnd:true, nextEpisodeTitle:"Next"}}, extra));
+    const slipP = Object.assign({}, openP, {role:"M", name:N.M, ep:2, tag:"power"});
+    const runs = [];
+    for(const withP of [true, false]){
+      const p = await start(seed(end(withP ? {promises:[slipP]} : {})));
+      await triple(p, ".choice:not(.locked)"); await p.waitForTimeout(700); await toChoices(p);
+      runs.push({p, st: await read(p), tl: await toasts(p)});
+    }
+    const [w, c] = runs;
+    if(!w.st.promises || w.st.promises[0].st !== "slipped" || w.st.ep !== 6) bad.push(`not slipped at ep ${w.st.ep}: ${JSON.stringify(w.st.promises)}`);
+    if(JSON.stringify(w.st.stats) !== JSON.stringify(c.st.stats) || JSON.stringify(w.st.cast.map(x => x.bond)) !== JSON.stringify(c.st.cast.map(x => x.bond))) bad.push("a slip changed stats or bonds");
+    if(w.tl.some(t => /promise/i.test(t.text + t.cls))) bad.push("a toast on a slip " + JSON.stringify(w.tl));
+    // The mentor writes (highest bond); the letter has the comfort line once. Then a later letter has none.
+    await w.p.evaluate(k => { const s = JSON.parse(localStorage[k]); s.cast.find(c => c.role === "mentor").bond = 8; localStorage[k] = JSON.stringify(s); }, SK);
+    await w.p.reload(); await w.p.click("#continueBtn"); await ready(w.p);
+    const line = await w.p.evaluate(p => window.__arcTest.promise.letterLine(p), Object.assign({}, slipP, {st:"slipped"}));
+    const readLetter = async () => { await w.p.click("#menuBtn"); await w.p.waitForTimeout(150); if(!(await w.p.isVisible("#letterBtn"))) return null; await w.p.click("#letterBtn"); await w.p.waitForTimeout(200); const b = await w.p.locator("#letterBody p").allTextContents(); await w.p.keyboard.press("Escape"); await w.p.keyboard.press("Escape"); return b; };
+    const b1 = await readLetter();
+    if(!b1 || b1.filter(t => t === line).length !== 1) bad.push(`comfort line "${line}" not once in ${JSON.stringify(b1)}`);
+    const s1 = await read(w.p);
+    if(!s1.promises[0].seen || s1.letter.keeps.some(k => k.p)) bad.push("slipped: not seen, or a promise keepsake was given");
+    await w.p.evaluate(k => { const s = JSON.parse(localStorage[k]); s.letter.day = "2000-01-01"; s.letter.last = null; localStorage[k] = JSON.stringify(s); }, SK);
+    await w.p.reload(); await w.p.click("#continueBtn"); await ready(w.p);
+    const b2 = await readLetter();
+    if(!b2 || b2.includes(line)) bad.push(`second letter ${JSON.stringify(b2)}`);
+    for(const x of runs){ if(x.p.errs.length) bad.push(errs(x.p)); await x.p.close(); }
+    ok("R26c (game) a slip changes no stat or bond, no toast; the comfort line shows in one letter only", !bad.length, bad.slice(0, 5).join("; ") || `slipped at ep 6 like the control, "${line}" once`);
+  }
+
+  // R26d (game): a tampered save loads, drops the bad entries and a forged offer, and runs no code.
+  { const bad = [];
+    const evil = [{role:"A", tier:2, tag:"bond", v:0, name:"<img src=x onerror=a()>", ep:2, st:"open"}, {role:"A", tier:9, tag:"bond", v:0, name:N.A, ep:1, st:"kept"},
+      {role:"R", tier:3, tag:"power", v:1, name:N.R, ep:1, st:"kept", seen:true}, {role:"M", tier:2, tag:"resolve", v:0, name:N.M, ep:999, st:"open"}, "junk"];
+    const p = await start(seed(story({promises:evil, scene:{location:"Yard", mood:"tense", beats:[{speaker:"Narrator",text:"One."}], choices:CH, promise:{role:"A", tier:2, v:0, name:N.A}}})));
+    const st = await read(p), m = await marks(p);
+    const pw = await p.evaluate(() => window.__pwned);
+    if(pw) bad.push("code ran");
+    // The <img> name is a valid plain-text name (it is only ever shown with textContent), so it stays; the rest is dropped.
+    if(!st.promises || st.promises.length !== 2 || st.promises[1].name !== N.R || st.promises[0].st !== "open" || st.promises[0].name !== "<img src=x onerror=a()>") bad.push("promises " + JSON.stringify(st.promises));
+    if(st.scene.promise || m.some(x => x.vow)) bad.push("a forged offer on a normal scene survived");
+    await p.click("#menuBtn"); await p.waitForTimeout(150);
+    const li = await p.evaluate(() => ({imgs: document.querySelectorAll("#promiseList img, #choiceArea img").length, text: document.getElementById("promiseList").textContent}));
+    if(li.imgs || !li.text.includes("<img src=x onerror=a()>")) bad.push("markup in the Menu list or choices " + JSON.stringify(li));
+    if(p.errs.length) bad.push(errs(p));
+    await p.close();
+    const old = await start(seed(story()));
+    if(JSON.stringify((await read(old)).promises) !== "[]") bad.push("old save did not get []");
+    if(old.errs.length) bad.push(errs(old));
+    await old.close();
+    ok("R26d (game) tampered promises dropped, forged offer removed, no code runs, old saves get []", !bad.length, bad.slice(0, 5).join("; ") || "2 of 5 entries kept, offer dropped, text only");
+  }
+
+  // R26f: the Menu list at 320px (empty and full with long names) has no sideways overflow; a "promise" toast queued behind
+  // a full queue of plain toasts still shows (L33).
+  { const bad = [];
+    const p0 = await start(seed(story()), 320, 640);
+    await p0.click("#menuBtn"); await p0.waitForTimeout(150);
+    const e0 = await p0.evaluate(() => [...document.querySelectorAll("#promiseList li")].map(l => l.textContent + "|" + (l.dataset.st || "")));
+    if(JSON.stringify(e0) !== JSON.stringify(["No promises yet.|"])) bad.push("empty list " + JSON.stringify(e0));
+    if(p0.errs.length) bad.push(errs(p0));
+    await p0.close();
+    const long = "Abcdefghij Klmnopqrst Uvwxyzabcd".slice(0, 30), sts = ["kept","slipped","kept","slipped","kept","open"];
+    const six = sts.map((s, i) => ({role:["A","R","M"][i % 3], tier:2 + (i % 2), tag:"bond", v:i % 2, name:i % 2 ? long : "Supercalifragilisticexpialidoc", ep:2, st:s, seen:true}));
+    const p = await start(seed(story({promises:six})), 320, 640);
+    await p.click("#menuBtn"); await p.waitForTimeout(200);
+    const m = await p.evaluate(() => { const ul = document.getElementById("promiseList"), lis = [...ul.querySelectorAll("li")];
+      return {sw: document.documentElement.scrollWidth, panelSW: document.getElementById("panel").scrollWidth, panelW: document.getElementById("panel").clientWidth, ulSW: ul.scrollWidth, ulW: ul.clientWidth,
+        right: Math.max(...lis.map(l => l.getBoundingClientRect().right)), n: lis.length, st: lis.map(l => l.dataset.st), words: lis.map(l => (l.querySelector(".pst") || {}).textContent)}; });
+    if(m.n !== 6 || m.st.join() !== sts.slice().reverse().join()) bad.push("list " + JSON.stringify(m.st));
+    if(m.sw > 320 || m.ulSW > m.ulW + 1 || m.right > 320.5 || m.panelSW > m.panelW + 1) bad.push("overflow " + JSON.stringify(m));
+    if(!m.words.includes("Still waiting for the right moment") || m.words.some(x => /broke|fail|lost/i.test(x || ""))) bad.push("status words " + JSON.stringify(m.words));
+    await p.keyboard.press("Escape");
+    await p.evaluate(() => { const T = window.__arcTest.toast; T("First"); for(let i = 1; i <= 6; i++) T("Note " + i); T("Promise kept: Mio", "promise"); for(let i = 7; i <= 9; i++) T("Note " + i); });
+    let seen = false;
+    for(let i = 0; i < 120 && !seen; i++){ seen = await p.evaluate(() => window.__tl.some(t => t.text === "Promise kept: Mio" && /\bpromise\b/.test(t.cls))); if(!seen) await p.waitForTimeout(250); }
+    if(!seen) bad.push("the promise toast was dropped from a full queue");
+    if(p.errs.length) bad.push(errs(p));
+    await p.close();
+    ok("R26f Menu promise list fits at 320px (empty and 6 long entries); a queued promise toast is never dropped", !bad.length, bad.slice(0, 5).join("; ") || "No promises yet. / 6 entries newest first, soft slipped wording, toast shown after 7 queued notes");
+  }
+}
 
 async function runtime(){
   let chromium;
@@ -1234,6 +1615,8 @@ async function runtime(){
     }
     return true;
   };
+  /* CHECK_ONLY=R26 runs only the R26 runtime block (quick iteration); the full gate always runs everything. */
+  if(process.env.CHECK_ONLY === "R26"){ try { await r26Runtime(page, ready); } catch(e){ ok("R99 runtime harness (R26)", false, e.message); } await b.close(); srv.close(); return; }
   try {
     // R01 built-in engine playthrough in two worlds
     for(const world of ["ninja","academy"]){
@@ -3160,12 +3543,14 @@ async function runtime(){
           ok("R25b short screens: tone row and choices stay below the HUD, all choices reachable by scrolling", !bad.length, bad.slice(0, 5).join("; ") || "320x568 and 568x320 with four 112-character choices, a long line and the row");
         }
       }
+    // R26 (P-011): promises in the real game
+    await r26Runtime(page, ready);
   } catch(e){ ok("R99 runtime harness", false, e.message); }
   await b.close(); srv.close();
 }
 
 (async () => {
-  await runtime();
+  if(process.env.CHECK_ONLY !== "static") await runtime();   // CHECK_ONLY=static: node checks only (quick iteration)
   const failed = results.filter(r => !r.pass);
   for(const r of results) console.log(`${r.skip ? "SKIP" : r.pass ? "PASS" : "FAIL"}  ${r.id}${r.note ? "  — " + r.note : ""}`);
   const skipped = results.filter(r => r.skip).length;

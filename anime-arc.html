@@ -1741,7 +1741,9 @@ function promiseFill(t, name, hero, n){
 const promiseVow = (L, p) => promiseVows(L, p.role, p.tier)[clampN(p.v, 0, PROMISE_VOWS - 1, 0)];
 const promiseVowText = (L, p) => promiseFill(promiseVow(L, p).t, p.name, "", 160);
 function promiseToast(L, name){
-  const t = L && typeof L === "object" && promiseTxtOk(L.toast, 60) && L.toast.includes("{N}") ? L.toast : PROMISE_FB.toast;
+  // The writer's toast with {N}, or a plain label ("Promise kept") that gets ": {N}" added.
+  const w = L && typeof L === "object" && promiseTxtOk(L.toast, 60) ? L.toast.trim().replace(/[:.!\s]+$/, "") : "";
+  const t = !w ? PROMISE_FB.toast : w.includes("{N}") ? w : `${w}: {N}`;
   return promiseFill(t, name, "", 90);
 }
 function promiseKeepsake(L, p, hero){
