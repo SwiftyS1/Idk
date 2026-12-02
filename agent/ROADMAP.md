@@ -18,6 +18,7 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 
 ## Proposed
 - P-009 Emotion stickers (master priority #5), pending.
+- P-010 Dialogue tones (master priority #6), pending; builds on P-009.
 
 ## Small fixes found along the way
 - Check the bond banner position on landscape phones (artist).
@@ -28,6 +29,7 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 - Full Bloom part 5 says 'far across the field' even when the scene is indoors (writer).
 
 - Emotion sticker words: sarcastic "thanks" and praise lines with "scared"/"panicked" still get a sticker (writer).
+- Tone lines: tag react beats win/lose/neutral so joking lines can soften after injuries; feed mood into the Claude DELIVERY line (writer/engineer).
 - Clash outcome lines feel generic in the kitchen and idol worlds; add world-flavoured variants (writer).
 
 ## Done (approved by the owner)

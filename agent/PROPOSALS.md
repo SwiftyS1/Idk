@@ -19,6 +19,61 @@ Template for each entry (newest first):
 
 ---
 
+## P-010 · Dialogue tones · PENDING
+- Date: 2026-12-02
+- Branch: `proposal/p-010-tones`
+- Builds on: P-009 (pending). Approving P-010 also approves P-009.
+- Preview: https://claude.ai/artifact/S2NxiFJd44WoSoHKHnG3op (private; separate save from the live game)
+- What changed:
+  - **Choose how you say it.** A row of 3 optional chips sits above the choices: Calm (droplet), Fierce (flame) and Joking (grin).
+    - No tone picked plays exactly as before, so there are no extra taps.
+    - A picked tone stays set from scene to scene; tap it again to clear it. The T key cycles through the tones.
+    - The choice text and its stat tag never change, so you always see what you're saying.
+  - **Flavour only.** A tone never changes stats, bonds, unlocks or endings, so no tone is "the right answer".
+    - In the built-in story, your hero adds a short line in that tone after the moment. Then your ally, rival or mentor answers your attitude.
+    - Sad scenes keep only calm lines. In battles your hero speaks, but nobody answers, so an opponent never reacts like a friend.
+    - Lines never claim a win or a loss, and none repeats within 5 scenes.
+  - **Your style.** The Menu shows "Your style: mostly Calm (12) · Fierce 3 · Joking 5". There are 3 badges at 10 uses each: Cool Head, Firebrand and Class Clown. Season finales add a line about your usual style once you've used tones 5 or more times.
+  - **Claude mode.** Claude is told the delivery (calm, fierce or joking only, never your typed text) and your usual style. Changing the tone throws away a scene that was prepared in advance.
+  - **Small screens.** While choosing, the dialogue box is capped below the top bar. The choice list scrolls, with a soft fade hint. Landscape phones get a side-by-side layout.
+- Why: master priority #6, dialogue tones. The research covered Mass Effect, Dragon Age 2 and Inquisition, Fallout 4 (don't hide what is said behind an icon), Persona, Disco Elysium and Undertale ACT (`agent/RESEARCH.md`).
+- Team:
+  - researcher: brief;
+  - writer: 60 hero lines, 45 reactions, plus epilogues, badges and tips, then a full rewrite;
+  - engineer: logic, saves, chips, T key, Claude prompt and prefetch, mood rules, rotation, 11 new checks;
+  - artist: chips and icons, small-screen and landscape layout, 1 check;
+  - QA: playtest plus 3 re-tests.
+- Lead fixes: 8 lines rewritten so they fit both a win and a loss; check R25e; lesson L36.
+- Fix rounds: 3.
+- Checks: `node tools/check.js` gives **96/96**. New:
+  - R24a–f:
+    - no-tone output is byte-identical to before across about 5,000 scenes;
+    - toned scenes change nothing but the added lines;
+    - 10 lines or fewer per scene;
+    - the chip UI, the T key, reloads and the pop only on a fresh pick;
+    - tampered saves;
+    - the Claude DELIVERY line and prefetch discard;
+    - badges, the Menu line and the epilogue.
+  - R25a–e: natural contractions, the small-screen layout, the mood rules across 12 worlds, no repeats within 5, and no outcome-claiming words.
+- QA:
+  - The first pass found 5 issues, all fixed:
+    - lines that announced a move after the scene had already told how it went;
+    - joking lines in sad scenes, and the opponent reacting;
+    - stiff "I will / Let us" wording;
+    - a line repeated in 31% of toned scenes;
+    - the tone row under the top bar with very long Claude choices on small phones and in landscape.
+  - Re-test 1: everything passed except lines that claimed success after an injury.
+  - Re-test 2: 7% clearly wrong.
+  - Re-test 3: **0 of 40 clearly wrong. PASS.**
+  - Passed throughout: fairness (identical stats and bonds with every tone across 3 worlds), mashing 1,450 inputs, reload and triple-click counts, the T key, tampered saves, badges, a real season finale, reduced motion, and the P-009 stickers.
+- Lessons added: L36 (a line spliced into a scene must fit every beat that can come before it).
+- Known nits:
+  - A joking line can still feel a little brisk right after a friend gets hurt ("Group hug later!"). That is the tone the player picked.
+  - At 320×568, the last choice or the custom box can need a small scroll.
+  - In Claude mode, Claude still gets the tone in sad scenes and decides how to use it.
+- Not tested: real phones (especially iOS Safari scrolling), live Claude-written tone scenes (mocked only), screen readers.
+
+
 ## P-009 · Emotion stickers · PENDING
 - Date: 2026-12-02
 - Branch: `proposal/p-009-emotes`
