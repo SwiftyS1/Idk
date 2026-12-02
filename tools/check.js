@@ -958,7 +958,8 @@ try {
   const bad = [];
   if(!words) bad.push("EMOTE_WORDS not merged");
   else for(const [t, not] of [["Hold on, I'm coming.", "shock"], ["Maybe they couldn't.", "sweat"], ["Stop it, you are embarrassing me.", "anger"], ["That's why we fight.", "question"],
-    ["Group photo! Everyone squeeze in!", "shock"], ["It suits you! Honestly!", "shock"], ["Round one! Begin!", "shock"]]){
+    ["Group photo! Everyone squeeze in!", "shock"], ["It suits you! Honestly!", "shock"], ["Round one! Begin!", "shock"],
+    ["I can't forgive that.", "heart"], ["Not bad, but not enough yet.", "gloom"], ["Information first, panic later.", "sweat"], ["Don't look down!", "blush"], ["I'm not angry. I never thought anyone would beat my rules.", "anger"], ["...It reminds me why I teach.", "question"]]){
     const g = E.emoteFor(t, undefined, words); if(g === not) bad.push(`${JSON.stringify(t)} -> ${g}`);
   }
   ok("R23f emote word-list guard: known loose matches don't fire", !bad.length, bad.join("; ") || "7 loose-match lines get no wrong sticker");
