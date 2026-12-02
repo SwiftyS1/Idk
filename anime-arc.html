@@ -797,8 +797,8 @@ button{cursor:pointer}
 /* Gentle clash miss: a soft lavender "not this time" instead of the red flash and shake, and the pip shows a dash instead of a red X. */
 #app.gentle .clash-bar,#app.gentle .clash-bar.flash-miss{translate:none!important}
 #app.gentle .clash-bar.flash-miss{animation:none!important;border-color:#c3b4f5;background:linear-gradient(180deg,rgba(195,180,245,.2),rgba(110,90,170,.26)),linear-gradient(180deg,#241d48,#120e2a);box-shadow:inset 0 2px 8px rgba(0,0,0,.5),0 0 0 4px rgba(195,180,245,.24)}
-#app.gentle .clash-pips .pip.miss{border-color:#c3b4f5;border-style:dashed;background:rgba(195,180,245,.1)}
-#app.gentle .clash-pips .pip.miss::before{background:#c3b4f5;transform:none;width:10px;margin-left:-5px}
+#app.gentle .clash-pips .pip.miss{border:2px solid #c3b4f5;background:rgba(195,180,245,.14)}
+#app.gentle .clash-pips .pip.miss::before{background:#c3b4f5;transform:none;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%}
 #app.gentle .clash-pips .pip.miss::after{display:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
@@ -1999,8 +1999,10 @@ function buildPrompt(s, action){
   const v = VIBES.find(x=>x.id===s.vibe) || VIBES[0];
   const k = s.sceneInEp + 1;
   const hero = fence(s.hero.name,24), power = fence(s.hero.power,80);
+  const gentleP = isGentle();   // P-013: in gentle, a cast member who died in a standard story reads as missing (prompt only)
+  const shownStatus = c => gentleP && c.status === "dead" ? "missing" : c.status;
   const castSorted = [...s.cast].sort((x,y)=>Math.abs(y.bond)-Math.abs(x.bond));
-  const cast = castSorted.length ? castSorted.slice(0,10).map(c=>`- ${c.name} [${c.status}]: ${c.role} (bond ${c.bond}${c.bond>=7?", very close":c.bond<=-3?", hostile":""})`).join("\n") + (castSorted.length>10 ? `\n- also: ${castSorted.slice(10).map(c=>c.name).join(", ")}` : "")
+  const cast = castSorted.length ? castSorted.slice(0,10).map(c=>`- ${c.name} [${shownStatus(c)}]: ${c.role} (bond ${c.bond}${c.bond>=7?", very close":c.bond<=-3?", hostile":""})`).join("\n") + (castSorted.length>10 ? `\n- also: ${castSorted.slice(10).map(c=>c.name).join(", ")}` : "")
     : "- (nobody yet: introduce 1-2 memorable core characters, e.g. a loyal friend and a rival or mentor)";
   const bible = s.bible.summary ? `STORY BIBLE (canon, never contradict):\n${s.bible.summary}\nFacts:\n${s.bible.facts.map(f=>"- "+f).join("\n")||"- (none)"}\nOpen threads to pay off later:\n${s.bible.threads.map(t=>"- "+t).join("\n")||"- (none)"}\n\n` : "";
   const mem = s.memory.filter(m => m !== CLASH_SKIP_MEM).slice(s.bible.summary ? -10 : -24).join("\n") || "(the series is just starting)";
@@ -2044,7 +2046,7 @@ WORLD: ${w.desc}.
 TONE: ${v.line}. Keep everything suitable for teens. ${IT.floor}${gentle ? "\n" + IT.gentlePrompt : ""}
 PROTAGONIST: ${hero}, archetype "${a.name}" (${a.blurb}). Power/skill: ${power}.
 PROTAGONIST STATS (shape what succeeds): Power ${s.stats.power}, Bonds ${s.stats.bond}, Resolve ${s.stats.resolve}. Low stats mean attempts can fail or cost something; high stats unlock bigger moments (power awakenings at high Resolve, allies arriving to help at high Bonds).
-CAST SO FAR (status in brackets; dead characters stay dead):
+CAST SO FAR (status in brackets${gentleP ? "" : "; dead characters stay dead"}):
 ${cast}
 
 ${bible}RECENT SCENES (one line each):
@@ -3377,7 +3379,7 @@ const Engine = (() => {
     labels: { gentle: "Gentle", standard: "Standard" },
     desc: {
       gentle: "Softer stakes, no injuries, and nobody dies. Fights are all spectacle.",
-      standard: "Full drama and real stakes, still fine for teens. This is the default."
+      standard: "Full drama and real stakes. This is the default."
     },
     setupHelp: "You can change this any time in the Menu.",
     menuStatus: "Story intensity: {L}",
@@ -4484,7 +4486,7 @@ function setIntensityLevel(lv){
   // Scenes written ahead were written at the old level: drop them, and write the choices again while they are on screen.
   clearPrefetch();
   if(state && state.prefetch && $("choiceArea").dataset.mode === "choices") startPrefetch();
-  if(state) toastFront(intensityText().toast[lv]);   // feedback for the player's own action (L37); setup shows the pressed state
+  if(state) toastIntensity(intensityText().toast[lv]);   // feedback for the player's own action (L37); setup shows the pressed state
 }
 /* Test hook (R28): only when a test page set window.__arcTest before load. Reads the merged text; runs impact() with the
    effects calls recorded instead of played. */
@@ -5453,8 +5455,9 @@ function toastNext(){
   if(cur) toastT = setTimeout(()=>{ cur.el.remove(); if(toastCur === cur) toastCur = null; }, Math.max(0, TOAST_LIFE - (Date.now() - cur.at)));
 }
 /* Shows next: straight away if nothing protected is up, else at the front of the queue. */
-function toastFront(msg){
+function toastFront(msg, kind){
   const item = {msg: String(msg ?? ""), cls: "", keep: true};
+  if(kind) item.kind = String(kind);
   if(!toastHeld() && (!toastCur || !toastCur.el.isConnected || Date.now() - toastCur.at >= TOAST_MIN)){ toastShow(item); return; }
   toastQ.unshift(item); toastTrim();
 }
@@ -5463,6 +5466,19 @@ function toast(msg, cls){
   const item = {msg: String(msg ?? ""), cls: ["echo","badge","promise","vow"].includes(cls) ? cls : ""};
   if(!toastHeld() && (!toastCur || !toastCur.el.isConnected || Date.now() - toastCur.at >= TOAST_MIN)){ toastShow(item); return; }
   toastQ.push(item); toastTrim();
+}
+/* P-013: the story-intensity toast. Only the newest one matters: it rewrites an intensity toast already on screen (and
+   restarts its reading time), or else drops any queued one and goes to the front. Spamming the toggle never piles up toasts,
+   and the last one always names the current level. */
+function toastIntensity(msg){
+  msg = String(msg ?? "");
+  toastQ = toastQ.filter(q => q.kind !== "intensity");
+  if(toastCur && toastCur.item.kind === "intensity" && toastCur.el.isConnected && !toastHeld()){
+    toastCur.item.msg = msg; toastCur.el.textContent = msg; toastCur.at = Date.now();
+    clearTimeout(toastT); toastT = setTimeout(toastNext, TOAST_MIN);
+    return;
+  }
+  toastFront(msg, "intensity");
 }
 /* Test hook (R20f): only when a test page set window.__arcTest before load. toast() shows text only (textContent). */
 try{ if(window.__arcTest && typeof window.__arcTest === "object") window.__arcTest.toast = (m, c) => toast(clean(m, 200), c); }catch(e){}
@@ -6056,7 +6072,7 @@ function openPanel(showLog){
     const d = document.createElement("div"); d.className="dot"; d.style.background=safeColor(c.color,i);
     d.innerHTML = animeSVG(c.bond===null ? state.hero.look : castLook(c.name, c.color, state.world), {id:"m"+i, expression:"smile", noGlow:true});
     const info = document.createElement("div"); const b=document.createElement("b"); b.textContent=c.name;
-    const s=document.createElement("small"); s.textContent = c.status && c.status!=="alive" ? `${c.role} · ${c.status}` : c.role; info.append(b);
+    const s=document.createElement("small"); const stv = c.status === "dead" && isGentle() ? "missing" : c.status; s.textContent = stv && stv!=="alive" ? `${c.role} · ${stv}` : c.role;   // P-013: display only info.append(b);
     if(c.bond===null && state.edited){ const t = document.createElement("span"); t.className = "tag-edited"; t.textContent = "Edited save"; info.append(" ", t); }
     if(c.bond!==null){ const t = clampN(c.tier,0,3,0), pill = document.createElement("span"); pill.className = `tier tier-${t}`; pill.textContent = TIER_NAMES[t]; info.append(" ", pill); }
     info.append(s);

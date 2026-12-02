@@ -2238,6 +2238,46 @@ async function r28Runtime(page, ready){
       bad.slice(0, 6).join("; ") || "impact spies in both levels, clash miss in both levels, toggle with 3 prefetches, export to a fresh page, reload, rewind + re-pick");
   }
 
+  // R28g (P-013 QA B2-1): spamming the toggle never piles up toasts; the toast on screen always names the current level.
+  { const bad = [];
+    const p = await start(seed(story()));
+    const t = await T(p);
+    await p.click("#menuBtn"); await p.waitForTimeout(150);
+    for(let i = 0; i < 20; i++) await p.locator(`#intensityRow button[data-level="${i % 2 ? "standard" : "gentle"}"]`).click();
+    const now = await p.evaluate(() => [...document.querySelectorAll(".toast")].map(x => x.textContent));
+    if(now.length !== 1 || now[0] !== t.toast.standard) bad.push(`after 20 presses the screen shows ${JSON.stringify(now)}, want "${t.toast.standard}"`);
+    await p.click("#closePanel"); await p.waitForTimeout(7000);
+    const all = await p.evaluate(() => window.__tl.slice()), mine = all.filter(x => x === t.toast.gentle || x === t.toast.standard);
+    if(mine.length > 2) bad.push(`${mine.length} intensity toasts shown for 20 presses`);
+    const left = await p.evaluate(() => [...document.querySelectorAll(".toast")].map(x => x.textContent));
+    if(left.some(x => x === t.toast.gentle)) bad.push("a stale Gentle toast showed after the last (Standard) press");
+    if((await readPrefs(p)).intensity !== "standard") bad.push("level after 20 presses is not standard");
+    if(p.errs.length) bad.push(errs(p));
+    ok("R28g intensity toasts do not pile up and the shown one matches the final level", !bad.length, bad.slice(0, 4).join("; ") || `20 presses: 1 toast on screen with the final level, ${mine.length} toast(s) in all`);
+    await p.close();
+  }
+
+  // R28h (P-013 QA B2-2): a cast member already "dead" from a standard story is never described as dead in gentle: the prompt
+  // lists them as missing without the "dead stay dead" rule, and the Menu shows "missing". The save keeps "dead".
+  { const bad = [];
+    const sv = story({engine:"fast", cast:[{name:N.A, role:"best friend", color:"#ff8fb5", bond:4, tier:1, status:"dead"}, {name:N.R, role:"rival", color:"#6ee7ff", bond:2, tier:0}]});
+    for(const lv of ["standard", "gentle"]){
+      const p = await start(MOCK(30) + (lv === "gentle" ? GENTLE : "") + seed(sv));
+      const g = lv === "gentle";
+      const pr = await p.evaluate(() => window.__arcTest.emote.prompt());
+      if(/\[dead\]|stay dead/.test(pr) === g) bad.push(`${lv}: prompt ${g ? "still says dead" : "lost the dead status / rule"}`);
+      if(g && !pr.includes(`- ${N.A} [missing]`)) bad.push("gentle: the dead cast member is not listed as missing");
+      await p.click("#menuBtn"); await p.waitForTimeout(150);
+      const shown = await p.evaluate(() => document.getElementById("castList").textContent);
+      if(!shown.includes(g ? "missing" : "dead") || (g && /\bdead\b/.test(shown))) bad.push(`${lv}: Menu cast shows "${shown.slice(0, 80)}"`);
+      const st = await read(p);
+      if((st.cast.find(c => c.name === N.A) || {}).status !== "dead") bad.push(`${lv}: the save's status changed`);
+      if(p.errs.length) bad.push(lv + errs(p));
+      await p.close();
+    }
+    ok("R28h gentle never lists a cast member as dead (prompt and Menu); the save keeps the status", !bad.length, bad.slice(0, 4).join("; ") || "standard keeps [dead] and the rule; gentle shows missing in the prompt and Menu, save unchanged");
+  }
+
   // R28f: both rows fit at 320, 360, 390 and 1280 with no sideways scroll, and every level button is at least 44 px.
   { const bad = [];
     const measure = (p, sel, box) => p.evaluate(([sel, box]) => {
