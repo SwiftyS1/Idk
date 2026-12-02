@@ -950,6 +950,18 @@ try {
   ok("R23a emote rules: whitelist, whole words, priority, punctuation, no N/T, no repeats, coverage", !bad.length, bad.slice(0, 6).join("; ") ||
     `${cases.length} word cases, ${P.length} punctuation cases, 9 junk explicit values dropped; coverage ${(share * 100).toFixed(1)}% of ${lines.length} spoken lines (${Object.entries(per).map(([k, v]) => k + " " + v).join(", ")}), ${nl} N/T lines never get one; ${words ? "writer's EMOTE_WORDS" : "built-in word list (EMOTE_WORDS not merged yet)"}`);
 } catch(e){ ok("R23a emote rules: whitelist, whole words, priority, punctuation, no N/T, no repeats, coverage", false, e.message); }
+/* R23f (P-009 fix round): known loose matches in the writer's EMOTE_WORDS stay fixed. Each line must not get the sticker named. */
+try {
+  const a = js.indexOf("/* ---------- emote rules"), z = js.indexOf("/* ---------- end emote rules");
+  const E = new Function(js.slice(a, z) + "\nreturn {emoteFor};")();
+  const words = ENG && typeof ENG.emoteWords === "function" ? ENG.emoteWords() : null;
+  const bad = [];
+  if(!words) bad.push("EMOTE_WORDS not merged");
+  else for(const [t, not] of [["Hold on, I'm coming.", "shock"], ["Maybe they couldn't.", "sweat"], ["Stop it, you are embarrassing me.", "anger"], ["That's why we fight.", "question"]]){
+    const g = E.emoteFor(t, undefined, words); if(g === not) bad.push(`${JSON.stringify(t)} -> ${g}`);
+  }
+  ok("R23f emote word-list guard: known loose matches don't fire", !bad.length, bad.join("; ") || "4 loose-match lines get no wrong sticker");
+} catch(e){ ok("R23f emote word-list guard: known loose matches don't fire", false, e.message); }
 
 /* ---------- runtime checks ---------- */
 const MOCK = (delay) => `window.__calls=0;window.__prompts=[];window.claude={use:async n=>n==='sample'?Object.assign(async()=>({text:''}),{json:async(p,o)=>{window.__calls++;window.__prompts.push(p);await new Promise((r,j)=>{const t=setTimeout(r,${delay});o&&o.signal&&o.signal.addEventListener('abort',()=>{clearTimeout(t);j({code:'cancelled'})})});const fin=p.includes('FINAL scene');return {episodeTitle:p.includes('FIRST scene')?'Ep':'',location:'Rooftop',time:'dusk',mood:fin?'battle':'calm',beats:[{speaker:'Narrator',text:'Beat one.'},{speaker:'Rin',text:'Beat two!'}],choices:[{text:'A',tag:'power'},{text:'B',tag:'bond'},{text:'C',tag:'resolve'}],special:{text:'Big',tag:'power',min:3},newCharacters:[{name:'Rin',role:'Rival',color:'#ff0000'}],bondChanges:{Rin:2,rin:2,RIN:2},memory:'m',episodeEnd:fin,nextEpisodeTitle:fin?'Next':'',keyChoice:fin?'k':''}}}):null};`;
@@ -2598,6 +2610,36 @@ async function runtime(){
             if(r === "heart") bad.push(id + " open: a new sticker showed");
           }
           ok("R23c no sticker over a title card, end card, credits, clash or letter (L32)", !bad.length && !p.errs.length, (bad.slice(0, 6).join("; ") + errs(p)) || "title card, end card and credits clear it on open; none can be set under any of the five");
+          await p.close(); }
+
+        // R23e (P-009 fix round): play a real clash (manual; untouched rounds time out, so a real grade) to its outcome line;
+        // #emote never carries data-emote while #app.choosing (a MutationObserver from page load), also after a reload at the choices.
+        { const bad = [];
+          const WATCH = `window.__clashManual=1;window.__arcTest={};window.__emoChoosing=[];window.__emoSeen=[];document.addEventListener("DOMContentLoaded",()=>{const a=document.getElementById("app"),e=document.getElementById("emote");if(!e)return;const f=()=>{const v=e.getAttribute("data-emote");if(v)window.__emoSeen.push(v);if(v&&a.classList.contains("choosing"))window.__emoChoosing.push(v+" @ "+(document.getElementById("line").dataset.full||""));};new MutationObserver(f).observe(e,{attributes:true,attributeFilter:["data-emote"]});new MutationObserver(f).observe(a,{attributes:true,attributeFilter:["class"]});});`;
+          const bsave = story("Clash Emote", {stats:{power:4,bond:4,resolve:4}, ep:2, sceneInEp:2, sceneNo:7, sinceBond:0, clashEp:2,
+            scene:{location:"Arena", mood:"battle", beats:[{speaker:"Narrator",text:"Steel rings."},{speaker:"Mio",text:"No way! Look out!"}], choices:[{text:"Strike first",tag:"power"},{text:"Cover Mio",tag:"bond"},{text:"Hold steady",tag:"resolve"}], clash:{grade:""}}});
+          const p = await page(WATCH + seed(bsave));
+          await p.click("#continueBtn"); await ready(p);
+          let opened = false;
+          for(let i = 0; i < 80 && !opened; i++){ opened = await p.evaluate(() => !document.getElementById("clash").hidden); if(!opened){ await p.evaluate(() => document.getElementById("dlg").click()); await p.waitForTimeout(60); } }
+          if(!opened) bad.push("clash never opened");
+          let up = false;
+          for(let i = 0; i < 400 && !up; i++){ up = (await p.locator(".choice:not(.locked)").count()) > 0; if(!up) await p.waitForTimeout(50); }
+          if(!up) bad.push("no choices after the clash");
+          await p.waitForTimeout(200);
+          const st = await readKey(p, SK), g = st && st.scene && st.scene.clash && st.scene.clash.grade;
+          if(!["S","A","B","C"].includes(g)) bad.push("clash had no real grade: " + JSON.stringify(g));
+          const outcome = await p.evaluate(() => (document.getElementById("line").dataset.full || ""));
+          if(!outcome || outcome === "No way! Look out!") bad.push("no clash outcome line shown");
+          const v1 = await p.evaluate(() => ({c: window.__emoChoosing, seen: window.__emoSeen, now: document.getElementById("emote").getAttribute("data-emote")}));
+          if(!v1.seen.length) bad.push("no sticker before the clash (the test line should give one)");
+          if(v1.c.length || v1.now) bad.push("sticker while choosing: " + JSON.stringify(v1.c) + " now " + v1.now);
+          await p.reload(); await p.click("#continueBtn");
+          for(let i = 0; i < 60 && !(await p.locator(".choice:not(.locked)").count()); i++) await p.waitForTimeout(50);
+          await p.waitForTimeout(200);
+          const v2 = await p.evaluate(() => ({c: window.__emoChoosing, now: document.getElementById("emote").getAttribute("data-emote")}));
+          if(v2.c.length || v2.now) bad.push("after a reload at the choices: " + JSON.stringify(v2));
+          ok("R23e no sticker while choosing, through a real clash outcome and a reload", !bad.length && !p.errs.length, (bad.slice(0, 5).join("; ") + errs(p)) || `grade ${g}, outcome line "${outcome.slice(0, 50)}", stickers before: ${JSON.stringify(v1.seen)}`);
           await p.close(); }
 
         // R23d (L31): the artist's CSS for .emote[data-emote=X] changes computed styles for each of the 8 values.

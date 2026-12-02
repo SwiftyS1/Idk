@@ -3901,7 +3901,7 @@ function speakerInfo(sp){
 let emotePrev = null;
 const prefsEmote = () => prefs.emote !== false;
 const emoteWords = () => { try{ const w = Engine.emoteWords && Engine.emoteWords(); return w && typeof w === "object" ? w : null; }catch(e){ return null; } };
-const emoteBlocked = () => !!document.querySelector(".titlecard,.endcard,.eyecatch") || !$("credits").hidden || !$("clash").hidden || !$("letterCard").hidden;
+const emoteBlocked = () => $("app").classList.contains("choosing") || !!document.querySelector(".titlecard,.endcard,.eyecatch") || !$("credits").hidden || !$("clash").hidden || !$("letterCard").hidden;
 function setEmote(v){
   const el = $("emote"); if(!el) return;
   v = sanitizeEmote(v);
@@ -4018,7 +4018,7 @@ function showChoices(){
   const sc = state.scene;
   clearTimeout(autoT); stopSkip();
   $("nextHint").hidden = true;
-  $("app").classList.add("choosing");
+  $("app").classList.add("choosing"); clearEmote();   // P-009 fix: the clash outcome line (showClashLine) comes just before this
   const area = $("choiceArea"); area.replaceChildren(); area.dataset.mode = "choices";
   const wrap = document.createElement("div"); wrap.className = "choices";
   let i = 0;
