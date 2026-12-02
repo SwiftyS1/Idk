@@ -1024,6 +1024,106 @@ try {
   ok("R24a tone is flavour only: no-tone scenes match the pre-tone engine, toned scenes only add the pair", !bad.length, bad.slice(0, 6).join("; ") || `${n} scenes x 6 junk/no tones identical, ${nTone} toned scenes change nothing but the pair`);
 } catch(e){ ok("R24a tone is flavour only: no-tone scenes match the pre-tone engine, toned scenes only add the pair", false, e.message); }
 
+/* R28 (P-013): story intensity. R28c: the engine is built three ways in node: as shipped (ENG28), with every
+   "gentle:begin ... gentle:end" block stripped (ENG28_0, the engine before P-013), and as shipped with pickR recording
+   the titles of the event templates it picks (ENG28P). Standard scenes and event cards must be byte-identical to ENG28_0's
+   (also after switching to gentle and back). In gentle, no skipped title is ever picked, by the scene builder or eventCard,
+   over every scene type x 12 worlds x 3 seeds; the same sweep in standard does pick them (the check is not vacuous).
+   R28d: every scene's text (beats, choices, special) in both levels is scanned for the writer's bannedWords. A gentle hit
+   fails; a standard hit is reported, and fails only for gore words. */
+const R28_SKIP_FB = ["Poison","Hostage","Ultimatum","Countdown to dawn","Captured"];
+const R28_BANNED_FB = ["blood","bloody","gore","gory","corpse","murder","murdered","torture","tortured","behead"];
+const R28_GORE = ["gore","gory","guts","entrails","dismember","decapitat","behead","severed","disembowel","mutilat"];
+let ENG28 = null, R28_LINES = null;
+try {
+  const GB = /\/\* gentle:begin \*\/[\s\S]*?\/\* gentle:end \*\//g;
+  const blocks = (R24_SRC.match(/\/\* gentle:begin \*\//g) || []).length, ends = (R24_SRC.match(/\/\* gentle:end \*\//g) || []).length;
+  const PICK = "const pickR = (r, a) => a[Math.floor(r() * a.length)];";
+  if(!R24_SRC.includes(PICK)) throw new Error("pickR definition not found in the engine");
+  const picked = [];
+  const MK = code => new Function("hash", "clean", "PALETTE", "SCENES_PER_EP", "BOND_ROLES", "__picked", code + "\nreturn Engine;")(hash, (x, n) => String(x ?? "").replace(/\s+/g, " ").trim().slice(0, n), ["#ffffff"], 5, ["A","R","M"], picked);
+  ENG28 = MK(R24_SRC);
+  const ENG28_0 = MK(R24_SRC.replace(GB, ""));
+  const ENG28P = MK(R24_SRC.replace(PICK, "const pickR = (r, a) => { const v = a[Math.floor(r() * a.length)]; if(v && typeof v.t === \"string\" && Array.isArray(v.b) && Array.isArray(v.c)) __picked.push(v.t); return v; };"));
+  const bad = [];
+  if(blocks < 5 || blocks !== ends || /gentle:(begin|end)/.test(R24_SRC.replace(GB, ""))) bad.push(`expected matched gentle:begin/end blocks (found ${blocks}/${ends})`);
+  if(typeof ENG28.setIntensity !== "function") bad.push("Engine.setIntensity missing");
+  if(typeof ENG28.intensityLines !== "function") bad.push("Engine.intensityLines missing");
+  R28_LINES = ENG28.intensityLines ? ENG28.intensityLines() : null;
+  const skipList = R28_LINES && Array.isArray(R28_LINES.skipTitles) ? R28_LINES.skipTitles : R28_SKIP_FB;
+  const skip = new Set(skipList.map(t => String(t).trim().toLowerCase()));
+  // Standard: byte-identical to the pre-P-013 engine, before and after a round trip through gentle.
+  let nStd = 0;
+  for(const round of ["fresh", "after gentle"]){
+    if(round === "after gentle"){ ENG28.setIntensity("gentle"); ENG28.setIntensity("standard"); }
+    for(const world of R24_WORLDS) for(let seed = 0; seed < 6; seed++){
+      for(const [label, s, act, tag] of r24Cases(ENG28, world, seed).out){
+        nStd++;
+        if(JSON.stringify(ENG28.scene(s, act, tag)) !== JSON.stringify(ENG28_0.scene(s, act, tag))){ bad.push(`${round} ${world} ${seed} ${label}: standard scene differs from the pre-P-013 engine`); break; }
+        if(ENG28.eventCard(s) !== ENG28_0.eventCard(s)){ bad.push(`${round} ${world} ${seed} ${label}: standard event card differs`); break; }
+      }
+      if(bad.length > 6) break;
+    }
+  }
+  // Gentle vs standard picks over the same sweep (ENG28P records the event templates the scene builder picks).
+  const sweep = level => {
+    ENG28P.setIntensity(level);
+    const out = {scenes: 0, cards: 0, hits: [], cardHits: []};
+    for(const world of R24_WORLDS) for(let seed = 0; seed < 3; seed++){
+      for(const [label, s, act, tag] of r24Cases(ENG28P, world, seed).out){
+        picked.length = 0;
+        ENG28P.scene(s, act, tag); out.scenes++;
+        for(const t of picked) if(skip.has(t.toLowerCase())) out.hits.push(`${world} ${seed} ${label}: ${t}`);
+        // eventCard (the Claude prompt's card): outside a chain its first words are the event title.
+        for(let k = 0; k < 3; k++){
+          const card = ENG28P.eventCard(Object.assign({}, s, {sceneNo: s.sceneNo + k * 1000})); out.cards++;
+          const m = /^(.+?) \((calm|tense|battle|romantic|mystery|sad|comedic)\):/.exec(card);
+          if(m && skip.has(m[1].toLowerCase())) out.cardHits.push(`${world} ${seed} ${label}: card ${m[1]}`);
+        }
+      }
+    }
+    ENG28P.setIntensity("standard");
+    return out;
+  };
+  const g = sweep("gentle"), st = sweep("standard");
+  if(g.scenes < 200) bad.push(`only ${g.scenes} gentle scenes`);
+  if(g.hits.length) bad.push(`gentle scenes picked skipped cards: ${g.hits.slice(0, 3).join("; ")}`);
+  if(g.cardHits.length) bad.push(`gentle event cards used skipped cards: ${g.cardHits.slice(0, 3).join("; ")}`);
+  if(!st.hits.length || !st.cardHits.length) bad.push(`the standard sweep picked skipped cards ${st.hits.length}x in scenes and ${st.cardHits.length}x in cards, so the gentle result proves nothing`);
+  ok("R28c gentle skips the peril cards (scenes and event cards); standard is byte-identical to the pre-P-013 engine", !bad.length,
+    bad.slice(0, 6).join("; ") || `${nStd} standard scenes + cards identical; gentle: ${g.scenes} scenes and ${g.cards} cards with 0 of ${skip.size} skipped titles (standard picked them ${st.hits.length}x + ${st.cardHits.length} cards); ${R28_LINES && Array.isArray(R28_LINES.skipTitles) ? "writer's skipTitles" : "fallback skip list (no INTENSITY_LINES yet)"}`);
+} catch(e){ ok("R28c gentle skips the peril cards (scenes and event cards); standard is byte-identical to the pre-P-013 engine", false, e.message); }
+
+try {
+  if(!ENG28) throw new Error("no engine from R28c");
+  const words = (R28_LINES && Array.isArray(R28_LINES.bannedWords) ? R28_LINES.bannedWords : R28_BANNED_FB).filter(w => typeof w === "string" && w.trim()).map(w => w.trim().toLowerCase());
+  const esc = w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const reB = words.length ? new RegExp(`\\b(${words.map(esc).join("|")})\\b`, "gi") : null;
+  const reG = new RegExp(`\\b(${R28_GORE.join("|")})`, "gi");
+  const text = sc => [...sc.beats.map(b => b.text), ...sc.choices.map(c => c.text), sc.special ? sc.special.text : ""].join(" \n ");
+  const scan = level => {
+    ENG28.setIntensity(level);
+    const out = {n: 0, hits: {}, gore: {}, ex: []};
+    for(const world of R24_WORLDS) for(let seed = 0; seed < 3; seed++){
+      for(const [label, s, act, tag] of r24Cases(ENG28, world, seed).out){
+        const t = text(ENG28.scene(s, act, tag)); out.n++;
+        for(const m of (reB ? t.match(reB) || [] : [])){ const w = m.toLowerCase(); out.hits[w] = (out.hits[w] || 0) + 1; if(out.ex.length < 3) out.ex.push(`${world} ${label}: "${m}"`); }
+        for(const m of t.match(reG) || []){ const w = m.toLowerCase(); out.gore[w] = (out.gore[w] || 0) + 1; }
+      }
+    }
+    ENG28.setIntensity("standard");
+    return out;
+  };
+  const g = scan("gentle"), st = scan("standard");
+  const fmt = o => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([w, n]) => `${w} ${n}`).join(", ") || "none";
+  const bad = [];
+  if(g.n < 200 || st.n < 200) bad.push(`only ${g.n}/${st.n} scenes scanned`);
+  if(Object.keys(g.hits).length) bad.push(`gentle hits: ${fmt(g.hits)} (e.g. ${g.ex.join("; ")})`);
+  if(Object.keys(g.gore).length || Object.keys(st.gore).length) bad.push(`gore words: gentle ${fmt(g.gore)}; standard ${fmt(st.gore)}`);
+  ok("R28d banned-word scan: none in gentle, no gore in either level (standard hits reported)", !bad.length,
+    bad.slice(0, 4).join("; ") || `${g.n} gentle + ${st.n} standard scenes, ${words.length} ${R28_LINES && Array.isArray(R28_LINES.bannedWords) ? "writer's" : "fallback"} words; gentle none; standard (informational): ${fmt(st.hits)}`);
+} catch(e){ ok("R28d banned-word scan: none in gentle, no gore in either level (standard hits reported)", false, e.message); }
+
 /* R24b: beats <= 10 for every tone x scene type x world x seed, the pair appears exactly when expected (a choice was made,
    not a bond moment or the season finale, and it fits), the hero speaks it first and a known ally/rival/mentor answers
    (one who speaks in the scene first). The writer's TONE_LINES, when present, have the agreed shape. */
@@ -1960,6 +2060,208 @@ async function r27Runtime(page, ready, ECHO_URL){
   }
 }
 
+/* R28 runtime (P-013): story intensity in the real game. Uses the runtime's page() and ready() helpers. The level is a
+   device preference (your-own-arc-prefs-v1 .intensity); every test page is a fresh profile, so it is seeded with PREFS. */
+async function r28Runtime(page, ready){
+  const SK = "your-own-arc-v1", PK = "your-own-arc-prefs-v1";
+  const errs = (...ps) => ps.flatMap(x => x.errs).length ? " errors " + ps.flatMap(x => x.errs).join(" | ") : "";
+  const W = "academy", SER = "Intensity Test", N = ENG24.roles({series:SER, hero:{name:"Tess"}, world:W});
+  const CH = [{text:"Push through",tag:"power"},{text:"Stay with them",tag:"bond"},{text:"Look closer",tag:"resolve"}];
+  const story = extra => Object.assign({series:SER, hero:{name:"Tess", power:"wind"}, world:W, stats:{power:4,bond:4,resolve:4}, ep:2, sceneInEp:1, beatIdx:0, sceneNo:7, sinceBond:0, engine:"builtin", prefetch:false,
+    memory:["E1: The story began."], letter:{day:"", last:null, keeps:[]},
+    scene:{location:"Yard", mood:"tense", beats:[{speaker:"Narrator",text:"One."},{speaker:"Tess",text:"Two."}], choices:CH},
+    cast:[{name:N.A, role:"best friend", color:"#ff8fb5", bond:4, tier:1}, {name:N.R, role:"rival", color:"#6ee7ff", bond:2, tier:0}, {name:N.M, role:"mentor", color:"#ffd166", bond:3, tier:1}]}, extra || {});
+  const seed = obj => `if(!localStorage.getItem("__seeded")){ localStorage.setItem("__seeded","1"); localStorage[${JSON.stringify(SK)}] = JSON.stringify(Object.assign(${JSON.stringify(obj)}, {lastPlayed: Date.now()})); }`;
+  const PREFS = obj => `if(!localStorage.getItem("__seededPrefs")){localStorage.setItem("__seededPrefs","1");localStorage.setItem(${JSON.stringify(PK)},${JSON.stringify(JSON.stringify(obj))});}`;
+  const GENTLE = PREFS({intensity:"gentle"});
+  const TL = `window.__arcTest={};window.__tl=[];document.addEventListener("DOMContentLoaded",()=>{new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes)if(n.classList&&n.classList.contains("toast"))window.__tl.push(n.textContent);}).observe(document.getElementById("app"),{childList:true});});`;
+  const read = p => p.evaluate(k => JSON.parse(localStorage.getItem(k) || "null"), SK);
+  const readPrefs = p => p.evaluate(k => JSON.parse(localStorage.getItem(k) || "{}"), PK);
+  const toChoices = async p => { for(let i = 0; i < 120; i++){ if(await p.locator(".choice:not(.locked)").count()) return true; if(await p.locator(".endcard").count()) await p.locator(".endcard button").first().click().catch(()=>{}); else if(await p.locator(".titlecard").count()) await p.click(".titlecard").catch(()=>{}); else await p.evaluate(() => document.getElementById("dlg").click()); await p.waitForTimeout(40); } return false; };
+  const start = async (init, w, h) => { const p = await page(TL + init, w, h); await p.click("#continueBtn"); await ready(p); await toChoices(p); return p; };
+  const waitScene = async (p, n0) => { let st = null; for(let j = 0; j < 150; j++){ st = await read(p); if(st && st.sceneNo > n0) break; await p.waitForTimeout(40); } return st; };
+  const T = p => p.evaluate(() => window.__arcTest.intensity.text());
+  const counting = d => MOCK(d).replace("clearTimeout(t);j(", "window.__aborts=(window.__aborts||0)+1;clearTimeout(t);j(");
+
+  // R28a: the floor sentence is in every prompt; the gentle paragraph only in gentle, with "a setback" for clash C and no
+  // "dead" in the statuses offered. The prompt really sent after a pick carries it too.
+  { const bad = [];
+    const sv = story({engine:"fast", scene:{location:"Arena", mood:"battle", beats:[{speaker:"Narrator",text:"Steel rings."}], choices:CH, clash:{grade:"C"}}});
+    for(const lv of ["standard", "gentle"]){
+      const p = await start(MOCK(30) + (lv === "gentle" ? GENTLE : "") + seed(sv));
+      const t = await T(p), pr = await p.evaluate(() => window.__arcTest.emote.prompt());
+      const g = lv === "gentle";
+      if(!pr.includes(t.floor)) bad.push(`${lv}: floor sentence missing`);
+      if(pr.includes(t.gentlePrompt) !== g) bad.push(`${lv}: gentle paragraph ${g ? "missing" : "present"}`);
+      if(!pr.includes(g ? "C a setback" : "C a beating they survive")) bad.push(`${lv}: clash C wording`);
+      if(/\balive\|ally\|rival\|enemy\|missing\|dead\b/.test(pr) === g) bad.push(`${lv}: status list ${g ? "still offers dead" : "lost dead"}`);
+      await p.locator(".choice:not(.locked)").first().click();
+      for(let i = 0; i < 60 && !(await p.evaluate(() => window.__prompts.length)); i++) await p.waitForTimeout(50);
+      const sent = await p.evaluate(() => window.__prompts[window.__prompts.length - 1] || "");
+      if(!sent.includes(t.floor) || sent.includes(t.gentlePrompt) !== g) bad.push(`${lv}: the prompt sent to Claude ${sent ? "has the wrong intensity lines" : "never came"}`);
+      if(p.errs.length) bad.push(lv + errs(p));
+      await p.close();
+    }
+    ok("R28a prompt: floor sentence always, gentle paragraph only in gentle (clash C is a setback, no dead status offered)", !bad.length, bad.slice(0, 5).join("; ") || "standard and gentle, shown prompt and the one sent after a pick");
+  }
+
+  // R28b: a model that kills a character: "dead" is stored as "missing" in gentle, "dead" in standard.
+  { const bad = [];
+    const KILL = MOCK(30).replace("memory:'m'", `statusChanges:{${JSON.stringify(N.A)}:'dead',${JSON.stringify(N.R)}:'ally'},memory:'m'`);
+    for(const lv of ["standard", "gentle"]){
+      const p = await start(KILL + (lv === "gentle" ? GENTLE : "") + seed(story({engine:"fast"})));
+      const n0 = (await read(p)).sceneNo;
+      await p.locator(".choice:not(.locked)").first().click();
+      const st = await waitScene(p, n0), a = st.cast.find(c => c.name === N.A), r = st.cast.find(c => c.name === N.R);
+      const want = lv === "gentle" ? "missing" : "dead";
+      if(st.sceneNo !== n0 + 1) bad.push(`${lv}: scene never arrived`);
+      else if(!a || a.status !== want || !r || r.status !== "ally") bad.push(`${lv}: ${N.A} ${a && a.status}, ${N.R} ${r && r.status} (want ${want}, ally)`);
+      if(p.errs.length) bad.push(lv + errs(p));
+      await p.close();
+    }
+    ok("R28b a \"dead\" status becomes \"missing\" in gentle and stays \"dead\" in standard", !bad.length, bad.slice(0, 4).join("; ") || "mocked statusChanges dead + ally in both levels");
+  }
+
+  // R28e: gentle effects, the toggle mid-scene, saves/export/reload, rewind, and the preference staying out of saves.
+  { const bad = [];
+    // (1) impact(): gentle makes no shake, no flash and no thump (the whoosh stays); standard does all three.
+    for(const lv of ["standard", "gentle"]){
+      const p = await page(TL + (lv === "gentle" ? GENTLE : "") + seed(story()));
+      const r = await p.evaluate(() => {
+        const calls = window.__arcTest.intensity.impact(["battle", "sad", "romantic"]);
+        return {calls, cls: document.getElementById("app").classList.contains("gentle"), rm: matchMedia("(prefers-reduced-motion: reduce)").matches};
+      });
+      if(r.rm) bad.push("headless browser reports reduced motion; the standard half proves nothing");
+      if(lv === "gentle" && (r.calls.join() !== "whoosh" || !r.cls)) bad.push(`gentle impact calls ${JSON.stringify(r.calls)}, #app.gentle ${r.cls}`);
+      if(lv === "standard" && (!r.calls.includes("thump") || !r.calls.includes("animate#app") || !r.calls.includes("animate#flash") || r.cls)) bad.push(`standard impact calls ${JSON.stringify(r.calls)}, #app.gentle ${r.cls}`);
+      if(p.errs.length) bad.push(lv + errs(p));
+      await p.close();
+    }
+    // (2) a clash miss (a round left to time out): no red shake class in gentle; standard still has it.
+    for(const lv of ["standard", "gentle"]){
+      const MAN = `window.__clashManual=1;window.__miss=0;document.addEventListener("DOMContentLoaded",()=>{const b=document.querySelector(".clash-bar");if(b)new MutationObserver(()=>{if(b.classList.contains("flash-miss"))window.__miss++;}).observe(b,{attributes:true,attributeFilter:["class"]});});`;
+      const sv = story({clashEp:2, sceneInEp:2, scene:{location:"Arena", mood:"battle", beats:[{speaker:"Narrator",text:"Steel rings."},{speaker:"Tess",text:"Here I come!"}], choices:CH, clash:{grade:""}}});
+      const p = await page(TL + MAN + (lv === "gentle" ? GENTLE : "") + seed(sv));
+      await p.click("#continueBtn"); await ready(p);
+      let open = false;
+      for(let i = 0; i < 80 && !open; i++){ open = await p.evaluate(() => !document.getElementById("clash").hidden); if(!open){ await p.evaluate(() => document.getElementById("dlg").click()); await p.waitForTimeout(60); } }
+      if(!open){ bad.push(`${lv}: clash never opened`); await p.close(); continue; }
+      let r1 = false;
+      for(let i = 0; i < 120 && !r1; i++){ r1 = await p.evaluate(() => { const c = window.__arcTest.clash(); return !!c && c.round >= 1; }); if(!r1) await p.waitForTimeout(50); }
+      const v = await p.evaluate(() => ({miss: window.__miss, pip: !!document.querySelector(".clash-pips .pip.miss")}));
+      if(!r1 || !v.pip) bad.push(`${lv}: the timed-out round was not marked a miss`);
+      else if(lv === "gentle" ? v.miss : !v.miss) bad.push(`${lv}: flash-miss added ${v.miss}x`);
+      await p.evaluate(() => { const k = document.getElementById("clashSkip"); if(k) k.click(); });
+      if(p.errs.length) bad.push(lv + errs(p));
+      await p.close();
+    }
+    // (3) switching to gentle mid-scene with Instant choices: the scene stays, the prefetch is dropped and written again at
+    // the new level, a toast confirms it, focus stays on the button, and the save never holds the level.
+    { const p = await start(counting(4000) + seed(story({engine:"fast", prefetch:true})));
+      for(let i = 0; i < 60 && (await p.evaluate(() => window.__calls)) < 3; i++) await p.waitForTimeout(50);
+      const before = await read(p), line0 = await p.textContent("#line"), c0 = await p.evaluate(() => window.__calls);
+      await p.click("#menuBtn"); await p.waitForTimeout(150);
+      await p.click('#intensityRow button[data-level="gentle"]'); await p.waitForTimeout(300);
+      const t = await T(p);
+      const v = await p.evaluate(() => ({aborts: window.__aborts || 0, calls: window.__calls, fresh: window.__prompts.slice(-3), app: document.getElementById("app").classList.contains("gentle"),
+        pressed: [...document.querySelectorAll("#intensityRow button, #setupIntensity button")].map(b => b.dataset.level + ":" + b.getAttribute("aria-pressed")).join(),
+        focus: document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.level : "", status: document.getElementById("intensityStatus").textContent, toasts: window.__tl.slice()}));
+      const after = await read(p);
+      if(c0 < 3) bad.push(`toggle: only ${c0} prefetches before the switch`);
+      if(v.aborts < 3) bad.push(`toggle: ${v.aborts} prefetches aborted`);
+      if(v.calls < c0 + 3 || !v.fresh.every(x => x.includes(t.gentlePrompt))) bad.push(`toggle: prefetch not rewritten in gentle (${c0} -> ${v.calls} calls)`);
+      if(JSON.stringify(after.scene) !== JSON.stringify(before.scene) || after.sceneNo !== before.sceneNo) bad.push("toggle: the scene changed");
+      if(!v.app || v.pressed !== "gentle:true,standard:false,gentle:true,standard:false") bad.push(`toggle: #app.gentle ${v.app}, pressed ${v.pressed}`);
+      if(v.focus !== "gentle") bad.push(`toggle: focus on ${JSON.stringify(v.focus)}`);
+      if(v.status !== t.menuStatus.replace("{L}", t.labels.gentle)) bad.push(`toggle: status line "${v.status}"`);
+      if(!v.toasts.includes(t.toast.gentle)) bad.push(`toggle: toasts ${JSON.stringify(v.toasts)}`);
+      if((await readPrefs(p)).intensity !== "gentle") bad.push("toggle: preference not stored");
+      if(/"intensity"|"gentle"/.test(await p.evaluate(k => localStorage.getItem(k) || "", SK))) bad.push("toggle: the save mentions the intensity");
+      await p.click("#closePanel"); await p.waitForTimeout(100);
+      if(await p.textContent("#line") !== line0) bad.push("toggle: the line on screen changed");
+      if(!(await p.evaluate(() => document.activeElement && document.activeElement.id === "dlg"))) bad.push("toggle: focus not back on #dlg after closing the Menu");
+      // Export a save code in gentle: it imports on a fresh (standard) page, and the level does not travel with it.
+      await p.click("#menuBtn"); await p.waitForTimeout(150);
+      await p.click('#codeMenu button:has-text("Show save code")');
+      let code = ""; for(let i = 0; i < 40 && !code; i++){ code = await p.locator("#codeMenu textarea[readonly]").inputValue().catch(()=>""); if(!code) await p.waitForTimeout(50); }
+      if(!code.startsWith("YOA1.")) bad.push("export: no save code");
+      else {
+        const [, mode, payload] = code.split(".");
+        try{ let buf = Buffer.from(payload.replace(/-/g, "+").replace(/_/g, "/"), "base64"); if(mode === "z") buf = require("zlib").inflateRawSync(buf); if(/"intensity"|"gentle"/.test(buf.toString("utf8"))) bad.push("export: the code carries the intensity"); }catch(e){ bad.push("export: code did not decode " + e.message); }
+        const q = await page(null);
+        await q.click("#codeToggle"); await q.fill("#codeSetupIn", code);
+        await q.click('#codeSetup button:has-text("Load from code")'); await q.waitForTimeout(300);
+        if(await q.locator("#codeSetup .code-preview").isVisible()){ await q.click('#codeSetup button:has-text("Start this story")'); await ready(q); }
+        const qs = await read(q);
+        if(!qs || qs.series !== SER || qs.sceneNo !== before.sceneNo) bad.push("export: the code did not load");
+        if((await q.evaluate(() => document.getElementById("app").classList.contains("gentle"))) || (await readPrefs(q)).intensity === "gentle") bad.push("export: the gentle level followed the code");
+        if(q.errs.length) bad.push("import" + errs(q));
+        await q.close();
+      }
+      // Reload: the preference survives, the story continues.
+      await p.reload(); await p.waitForTimeout(200);
+      const rl = await p.evaluate(() => ({app: document.getElementById("app").classList.contains("gentle"), set: (document.querySelector('#setupIntensity button[data-level="gentle"]') || {}).getAttribute ? document.querySelector('#setupIntensity button[data-level="gentle"]').getAttribute("aria-pressed") : ""}));
+      if(!rl.app || rl.set !== "true") bad.push(`reload: gentle not kept (${JSON.stringify(rl)})`);
+      await p.click("#continueBtn"); await ready(p); await toChoices(p);
+      if(((await read(p)) || {}).sceneNo !== before.sceneNo) bad.push("reload: the story did not continue");
+      if(p.errs.length) bad.push("toggle" + errs(p));
+      await p.close();
+    }
+    // (4) rewind works in gentle (built-in engine): pick, rewind, pick again.
+    { const p = await start(GENTLE + seed(story()));
+      const n0 = (await read(p)).sceneNo;
+      let okR = false;
+      for(let k = 0; k < 4 && !okR; k++){
+        const m = (await read(p)).sceneNo;
+        await p.locator("#choiceArea .choice:not(.locked)").first().click(); await waitScene(p, m); await toChoices(p);
+        okR = (await p.evaluate(() => window.__arcTest.rewind.avail())).ok;
+      }
+      if(!okR) bad.push("rewind: never available");
+      else {
+        const pre = (await read(p)).sceneNo;
+        const went = await p.evaluate(() => window.__arcTest.rewind.go()); await p.waitForTimeout(400); await toChoices(p);
+        const st = await read(p);
+        if(!went || st.sceneNo !== pre - 1) bad.push(`rewind: ${went}, scene ${pre} -> ${st.sceneNo}`);
+        await p.locator("#choiceArea .choice:not(.locked)").first().click(); const st2 = await waitScene(p, st.sceneNo);
+        if(st2.sceneNo !== pre) bad.push(`rewind: re-pick reached scene ${st2.sceneNo}, want ${pre}`);
+        if(!(await p.evaluate(() => document.getElementById("app").classList.contains("gentle")))) bad.push("rewind: gentle lost");
+      }
+      if(n0 < 0 || p.errs.length) bad.push("rewind" + errs(p));
+      await p.close();
+    }
+    ok("R28e gentle: no shake/flash/thump, no red clash miss; mid-scene toggle keeps the scene and rewrites the prefetch; export, reload and rewind work; the level stays out of saves", !bad.length,
+      bad.slice(0, 6).join("; ") || "impact spies in both levels, clash miss in both levels, toggle with 3 prefetches, export to a fresh page, reload, rewind + re-pick");
+  }
+
+  // R28f: both rows fit at 320, 360, 390 and 1280 with no sideways scroll, and every level button is at least 44 px.
+  { const bad = [];
+    const measure = (p, sel, box) => p.evaluate(([sel, box]) => {
+      const row = document.querySelector(sel); if(!row || !row.offsetParent) return {err: "row not shown"};
+      row.scrollIntoView({block: "nearest"});
+      const bs = [...row.querySelectorAll("button[data-level]")].map(b => b.getBoundingClientRect()), c = document.querySelector(box);
+      return {n: bs.length, small: bs.filter(r => r.width < 44 || r.height < 44).map(r => `${Math.round(r.width)}x${Math.round(r.height)}`), out: bs.filter(r => r.left < -0.5 || r.right > innerWidth + 0.5).length,
+        sw: document.documentElement.scrollWidth, vw: innerWidth, bsw: c ? c.scrollWidth - c.clientWidth : 0};
+    }, [sel, box]);
+    for(const [w, h] of [[320, 640], [360, 740], [390, 844], [1280, 800]]){
+      const a = await page(TL, w, h);
+      const m1 = await measure(a, "#setupIntensity", "#setup");
+      const b2 = await start(seed(story()), w, h);
+      await b2.click("#menuBtn"); await b2.waitForTimeout(150);
+      const m2 = await measure(b2, "#intensityRow", "#panel");
+      for(const [where, m] of [["setup", m1], ["menu", m2]]){
+        if(m.err){ bad.push(`${w} ${where}: ${m.err}`); continue; }
+        if(m.n !== 2) bad.push(`${w} ${where}: ${m.n} buttons`);
+        if(m.small.length) bad.push(`${w} ${where}: buttons under 44px ${m.small.join(",")}`);
+        if(m.out) bad.push(`${w} ${where}: ${m.out} buttons off screen`);
+        if(m.sw > m.vw || m.bsw > 0) bad.push(`${w} ${where}: sideways scroll (page ${m.sw}/${m.vw}, box +${m.bsw})`);
+      }
+      if(a.errs.length || b2.errs.length) bad.push(w + errs(a, b2));
+      await a.close(); await b2.close();
+    }
+    ok("R28f intensity rows fit at 320/360/390/1280 with 44px buttons and no sideways scroll", !bad.length, bad.slice(0, 6).join("; ") || "setup and Menu rows at 4 widths");
+  }
+}
+
 async function runtime(){
   let chromium;
   try { ({chromium} = require("playwright")); } catch(e){ ok("R00 playwright available", false, "install or use the preinstalled Playwright"); return; }
@@ -1988,6 +2290,7 @@ async function runtime(){
     return true;
   };
   /* CHECK_ONLY=R26 runs only the R26 runtime block (quick iteration); the full gate always runs everything. */
+  if(process.env.CHECK_ONLY === "R28"){ try { await r28Runtime(page, ready); } catch(e){ ok("R99 runtime harness (R28)", false, e.message); } await b.close(); srv.close(); return; }
   if(process.env.CHECK_ONLY === "R27"){ try { await r27Runtime(page, ready, ECHO_URL); } catch(e){ ok("R99 runtime harness (R27)", false, e.message); } await b.close(); srv.close(); return; }
   if(process.env.CHECK_ONLY === "R26"){ try { await r26Runtime(page, ready); } catch(e){ ok("R99 runtime harness (R26)", false, e.message); } await b.close(); srv.close(); return; }
   try {
@@ -3920,6 +4223,8 @@ async function runtime(){
     await r26Runtime(page, ready);
     // R27 (P-012): rewind last choice
     await r27Runtime(page, ready, ECHO_URL);
+    // R28 (P-013): story intensity
+    await r28Runtime(page, ready);
   } catch(e){ ok("R99 runtime harness", false, e.message); }
   await b.close(); srv.close();
 }

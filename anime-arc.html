@@ -841,6 +841,11 @@ button{cursor:pointer}
         <div class="chips" id="vibeChips"></div>
       </div>
       <div class="field">
+        <div class="lbl">Story intensity</div>
+        <div id="setupIntensity" class="intensity-row" role="group" aria-label="Story intensity"></div>
+        <p class="note" id="setupIntensityNote"></p>
+      </div>
+      <div class="field">
         <div class="lbl">Your look</div>
         <div id="lookEditor"></div>
       </div>
@@ -894,6 +899,8 @@ button{cursor:pointer}
     </div>
     <label class="toggle" style="margin-top:12px"><input type="checkbox" id="prefetchToggle"> <span><b>Instant choices.</b> Writes each choice's next scene while you read, so picks feel instant. Uses up to 3 times more of your Claude usage.</span></label>
     <p class="usage" id="usageLine"></p>
+    <div id="intensityRow" class="intensity-row" role="group" aria-label="Story intensity"></div>
+    <p class="usage" id="intensityStatus"></p>
     <label class="toggle" style="margin-top:12px"><input type="checkbox" id="clashToggle"> <span><b>Battle clashes: <span id="clashState">on</span>.</b> A quick timing game in one battle scene per episode. Off goes straight to the choices.</span></label>
     <label class="toggle" style="margin-top:12px"><input type="checkbox" id="creditsToggle"> <span><b>Opening &amp; ending credits: <span id="creditsState">on</span>.</b> A short opening before each season and an ending roll after each finale. Tap to skip them.</span></label>
     <label class="toggle" style="margin-top:12px"><input type="checkbox" id="emoteToggle"> <span><b>Emotion stickers: <span id="emoteState">on</span>.</b> Little anime reaction marks (sweat, anger, sparkles, hearts) that pop up next to whoever is talking.</span></label>
@@ -2002,12 +2009,14 @@ function buildPrompt(s, action){
   const toneL = (tu ? `\nDELIVERY: ${tu}. The hero said or did this in a ${tu} way: show it in the hero's first spoken line, and let one character react to that tone. Flavour only: it changes nothing else.` : "")
     + (usual ? `\nHERO'S USUAL STYLE: mostly ${usual}. Let the hero's voice lean that way when no delivery is given.` : "");
   const promiseL = promisePromptLines(s, hero);   // P-011: fixed wording, enums and the fenced name only
-  const clashL = cgr && !bd ? `\nThe hero's clash went ${cgr}. (S is a flawless win, A a clear win, B a hard-fought draw, C a beating they survive.) Let this scene's opening reflect how the fight went.` : "";
+  const gentle = isGentle(), IT = intensityText();   // P-013: device preference; fixed text only, never player text
+  const clashL = cgr && !bd ? `\nThe hero's clash went ${cgr}. (S is a flawless win, A a clear win, B a hard-fought draw, C ${gentle ? "a setback" : "a beating they survive"}.) Let this scene's opening reflect how the fight went.` : "";
+  const statusList = (gentle ? STATUSES.filter(x => x !== "dead") : STATUSES).join("|");
   return `You are the head writer of an original, ongoing anime series in which the reader is the protagonist. Write the NEXT SCENE as a visual-novel scene.
 
 SERIES: "${s.series}"
 WORLD: ${w.desc}.
-TONE: ${v.line}. Keep everything suitable for teens.
+TONE: ${v.line}. Keep everything suitable for teens. ${IT.floor}${gentle ? "\n" + IT.gentlePrompt : ""}
 PROTAGONIST: ${hero}, archetype "${a.name}" (${a.blurb}). Power/skill: ${power}.
 PROTAGONIST STATS (shape what succeeds): Power ${s.stats.power}, Bonds ${s.stats.bond}, Resolve ${s.stats.resolve}. Low stats mean attempts can fail or cost something; high stats unlock bigger moments (power awakenings at high Resolve, allies arriving to help at high Bonds).
 CAST SO FAR (status in brackets; dead characters stay dead):
@@ -2028,7 +2037,7 @@ Show its consequences directly and logically. It may succeed, partly succeed, or
 
 LONG-RUNNING STORY RULES: keep continuity with everything above; plant mysteries and pay them off episodes later; let rivals become allies and allies hide secrets; escalate stakes across episodes toward a season-scale threat; give side characters their own wants. Mix anime flavor: dramatic inner monologue, banter, comedic beats, and big emotional moments. Original characters only.
 
-FORMAT: 4-7 beats. Each beat's "speaker" is "Narrator", "${hero}" (spoken line), "${hero} (thoughts)" (inner monologue), a cast member's exact name, or "???" for someone not yet named. Each "text" under 230 characters, no stage-direction asterisks. A spoken beat may add "emote", one of ${EMOTES.join("|")}, as the speaker's anime reaction mark; leave it out when nothing fits, and never put one on Narrator or thoughts beats. Then exactly 3 distinct choices for what ${hero} does next, each tagged "power" (fight, push, use the ability), "bond" (connect, trust, protect someone) or "resolve" (stand firm, investigate, sacrifice); use each tag once. Also give one "special" move: a bold, dramatic option that needs a stat ("tag") at a level ("min", between ${Math.max(3, Math.min(...TAGS.map(t=>s.stats[t]))+1)} and 12) — sometimes reachable now, sometimes a goal to grow toward. If a character's situation changes, list it in "statusChanges" (values: ${STATUSES.join("|")}).
+FORMAT: 4-7 beats. Each beat's "speaker" is "Narrator", "${hero}" (spoken line), "${hero} (thoughts)" (inner monologue), a cast member's exact name, or "???" for someone not yet named. Each "text" under 230 characters, no stage-direction asterisks. A spoken beat may add "emote", one of ${EMOTES.join("|")}, as the speaker's anime reaction mark; leave it out when nothing fits, and never put one on Narrator or thoughts beats. Then exactly 3 distinct choices for what ${hero} does next, each tagged "power" (fight, push, use the ability), "bond" (connect, trust, protect someone) or "resolve" (stand firm, investigate, sacrifice); use each tag once. Also give one "special" move: a bold, dramatic option that needs a stat ("tag") at a level ("min", between ${Math.max(3, Math.min(...TAGS.map(t=>s.stats[t]))+1)} and 12) — sometimes reachable now, sometimes a goal to grow toward. If a character's situation changes, list it in "statusChanges" (values: ${statusList}).
 
 Reply with ONLY this JSON:
 {"episodeTitle":"only on the first scene of an episode","location":"short place name","time":"day|dusk|night","mood":"calm|tense|battle|romantic|mystery|sad|comedic","beats":[{"speaker":"Narrator","text":"..."},{"speaker":"Name","text":"...","emote":"sweat"}],"choices":[{"text":"...","tag":"power"},{"text":"...","tag":"bond"},{"text":"...","tag":"resolve"}],"special":{"text":"...","tag":"resolve","min":6},"newCharacters":[{"name":"...","role":"one-line description","color":"#hex"}],"bondChanges":{"Name":1},"statusChanges":{},"memory":"one sentence summarising what happened in this scene","episodeEnd":false,"nextEpisodeTitle":"","keyChoice":"","bible":null${bd ? `,"reveal":"short fact about ${bdName}"` : ""}}`;
@@ -2092,7 +2101,7 @@ function applyScene(sc){
   }
   for(const [n,st] of Object.entries(sc.statusChanges)){
     const c = state.cast.find(c=>c.name.toLowerCase()===n.toLowerCase());
-    if(c) c.status = st;
+    if(c) c.status = st === "dead" && isGentle() ? "missing" : st;   // P-013: nobody dies in a gentle story, whatever the model wrote
   }
   if(sc.bible) state.bible = sc.bible;
   if(sc.memory) state.memory.push(`E${state.ep}: ${sc.memory}`);
@@ -3741,6 +3750,24 @@ const Engine = (() => {
     return text ? {speaker: m ? speaker(m[1], x) : "Narrator", text, fallback: !src.length} : null;
   }
 
+  /* gentle:begin */
+  /* P-013 story intensity. The game sets the level (setIntensity); in gentle the event pool loses the writer's skipTitles
+     (INTENSITY_LINES.skipTitles, else a short fallback list). pickR still draws exactly one number, so the rng stream is
+     unchanged. Everything between gentle:begin and gentle:end is stripped by R28c, and standard scenes must stay
+     byte-identical to that stripped engine. */
+  let gentle = false, gentlePoolCache = null;
+  const intensityLines = () => typeof INTENSITY_LINES !== "undefined" && INTENSITY_LINES && typeof INTENSITY_LINES === "object" ? INTENSITY_LINES : null;
+  const GENTLE_SKIP_FB = ["Poison","Hostage","Ultimatum","Countdown to dawn","Captured"];
+  function gentlePool(){
+    if(gentlePoolCache) return gentlePoolCache;
+    const L = intensityLines(), raw = L && Array.isArray(L.skipTitles) ? L.skipTitles : GENTLE_SKIP_FB;
+    const skip = new Set(raw.filter(t => typeof t === "string").map(t => t.trim().toLowerCase()));
+    const pool = EVENTS.filter(e => !skip.has(String(e.t).toLowerCase()));
+    return (gentlePoolCache = pool.length ? pool : EVENTS);
+  }
+  const evPool = () => gentle ? gentlePool() : EVENTS;
+  function setIntensity(level){ gentle = level === "gentle"; }
+  /* gentle:end */
   function eventCard(s){
     const ch = chainFor(s);
     if(ch){
@@ -3749,7 +3776,7 @@ const Engine = (() => {
       return `This episode is the STORYLINE "${ch.t}". Write part ${Math.min(k, ch.parts.length)} of ${ch.parts.length}. Whole-episode outline: ${outline} Keep this part's key beat, carry details from earlier parts, and adapt names to the existing cast and world.`;
     }
     const r = rng(seriesSeed(s) * 31 + (s.sceneNo || 0) * 7919 + 17);
-    const x = ctxFor(s, r), e = pickR(r, EVENTS), tw = pickR(r, TWISTS);
+    const x = ctxFor(s, r), e = pickR(r, /* gentle:begin */ gentle ? evPool() : /* gentle:end */ EVENTS), tw = pickR(r, TWISTS);
     return `${e.t} (${e.mood}): ${cap1(fill(e.m, x))} Place: ${x.L}. Item in play: ${x.O}. Possible twist: ${cap1(fill(tw, x))}`;
   }
 
@@ -3880,8 +3907,8 @@ const Engine = (() => {
       tpl = {mood: part.mood, head: first ? (opener ? opener.b : ["N|{ATMO}"]) : [], b: part.b, c: part.c, m: part.m, chain: true};
     }
     else if(last) tpl = pickR(r, FINALES);
-    else if(first && s.ep > 1) tpl = Object.assign({}, opener || pickR(r, OPENERS), {follow: pickR(r, EVENTS)});
-    else tpl = pickR(r, EVENTS);
+    else if(first && s.ep > 1) tpl = Object.assign({}, opener || pickR(r, OPENERS), {follow: pickR(r, /* gentle:begin */ gentle ? evPool() : /* gentle:end */ EVENTS)});
+    else tpl = pickR(r, /* gentle:begin */ gentle ? evPool() : /* gentle:end */ EVENTS);
     // Lines are tagged by kind so an over-long scene can be trimmed safely (see fitBeats above).
     const raw = [], add = (k, ...ls) => ls.forEach(l => raw.push({k, l}));
     // P-006: an echo of an earlier climax opens the scene. echoDue is re-checked here, so a stale or forged s.echoDue that
@@ -3948,7 +3975,7 @@ const Engine = (() => {
   const emoteWords = () => typeof EMOTE_WORDS !== "undefined" ? EMOTE_WORDS : null;   // P-009: the writer's sticker words
   const promiseLines = () => typeof PROMISE_LINES !== "undefined" && PROMISE_LINES && typeof PROMISE_LINES === "object" ? PROMISE_LINES : null;   // P-011
   const rewindLines = () => typeof REWIND_LINES !== "undefined" && REWIND_LINES && typeof REWIND_LINES === "object" ? REWIND_LINES : null;   // P-012
-  return {scene, promiseLines, rewindLines, eventCard, combos, roles, emoteWords, toneLines, toneFallback: TONE_FB, toneLineOk, castRoles: () => Object.values(W).flatMap(w => ["allies","rivals","mentors","extras"].flatMap(g => (Array.isArray(w[g]) ? w[g] : []).map(x => x[1]))), clashLine, letter, creditsData, chainTitle: s => { const c = chainFor(s); return c ? c.t : ""; }, isChainTitle: t => !!chainByTitle(t), echoRecord, echoDue, echoEligible, echoFill, echoWorlds, echoLabelMax: ECHO_LABEL_MAX, chainTitles: () => [...CHAINS, ...worldChains()].map(c => c.t), hasEcho: (t, tag) => !!echoEntry(t, tag), hasBondScene, bondTheme, seasonEndingText, hasSeasonEnding: id => !!seasonEndingTpl(id), hasSeasonOpeners: () => seasonOpeners().length > 0, counts:{events:EVENTS.length, finales:FINALES.length, twists:TWISTS.length, openers:OPENERS.length, chains:CHAINS.length, worldChains:worldChains().length, worlds:Object.keys(W).length}};
+  return {/* gentle:begin */ setIntensity, intensityLines, gentleSkipped: () => EVENTS.filter(e => !gentlePool().includes(e)).map(e => e.t), /* gentle:end */ scene, promiseLines, rewindLines, eventCard, combos, roles, emoteWords, toneLines, toneFallback: TONE_FB, toneLineOk, castRoles: () => Object.values(W).flatMap(w => ["allies","rivals","mentors","extras"].flatMap(g => (Array.isArray(w[g]) ? w[g] : []).map(x => x[1]))), clashLine, letter, creditsData, chainTitle: s => { const c = chainFor(s); return c ? c.t : ""; }, isChainTitle: t => !!chainByTitle(t), echoRecord, echoDue, echoEligible, echoFill, echoWorlds, echoLabelMax: ECHO_LABEL_MAX, chainTitles: () => [...CHAINS, ...worldChains()].map(c => c.t), hasEcho: (t, tag) => !!echoEntry(t, tag), hasBondScene, bondTheme, seasonEndingText, hasSeasonEnding: id => !!seasonEndingTpl(id), hasSeasonOpeners: () => seasonOpeners().length > 0, counts:{events:EVENTS.length, finales:FINALES.length, twists:TWISTS.length, openers:OPENERS.length, chains:CHAINS.length, worldChains:worldChains().length, worlds:Object.keys(W).length}};
 })();
 
 /* ---------- scene generation ---------- */
@@ -4338,9 +4365,88 @@ const prefs = (() => {
     clash: p.clash!==false, clashSeen: p.clashSeen===true,   // P-007 battle clash (engineer's hook)
     credits: p.credits!==false,   // P-008 opening and ending credits
     emote: p.emote!==false,   // P-009 emotion stickers
+    intensity: p.intensity==="gentle" ? "gentle" : "standard",   // P-013 story intensity (device preference, never in a save)
   };
 })();
 function savePrefs(){ try{ localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); }catch(e){} }
+
+/* ---------- P-013 story intensity ----------
+   Two levels, a device preference (prefs.intensity), never part of a save, an export or a rewind snapshot. Gentle adds a
+   fixed paragraph to the Claude prompt, turns a "dead" status into "missing", skips the writer's peril event cards in the
+   built-in engine, and turns off the impact shake, flash and thump. The floor sentence is in every prompt.
+   The writer's INTENSITY_LINES (read through Engine.intensityLines) may be missing or malformed: every field falls back. */
+const INTENSITY_LEVELS = ["gentle","standard"];
+const INTENSITY_FB = {
+  gentlePrompt: "GENTLE STORY (the player chose a gentler story; this overrides the vibe wherever they conflict): describe no injuries, blood or pain; villains can be menacing but never cruel; the stakes are places, promises, friendships and contests, never lives; no character dies (they go missing, are captured, change sides or retire instead); fights are energy, speed and spectacle; a sad scene always ends with someone there for the hero; cliffhangers lean toward mystery rather than danger.",
+  floor: "Always: no gore, no sexual content, no self-harm, and no real-world hate.",
+  labels: {gentle:"Gentle", standard:"Standard"},
+  desc: {gentle:"Softer stakes. Nobody dies, no injuries, calmer effects.", standard:"The full adventure, written for teens."},
+  setupHelp: "Gentle softens danger, sad moments and screen effects. You can change it any time in the Menu.",
+  menuStatus: "Story intensity: {L}",
+  toast: {gentle:"Story intensity: Gentle. Coming scenes will be softer.", standard:"Story intensity: Standard."},
+};
+const isGentle = () => prefs.intensity === "gentle";
+function intensityText(){
+  let L = null;
+  try{ L = Engine.intensityLines && Engine.intensityLines(); }catch(e){ L = null; }
+  if(!L || typeof L !== "object") L = {};
+  const str = (v, fb, n) => typeof v === "string" && v.trim() ? clean(v, n) : fb;
+  const pair = (o, fb, n) => ({gentle: str(o && o.gentle, fb.gentle, n), standard: str(o && o.standard, fb.standard, n)});
+  const ms = str(L.menuStatus, INTENSITY_FB.menuStatus, 80);
+  return {
+    gentlePrompt: str(L.gentlePrompt, INTENSITY_FB.gentlePrompt, 1400),
+    floor: str(L.floor, INTENSITY_FB.floor, 300),
+    labels: pair(L.labels, INTENSITY_FB.labels, 20),
+    desc: pair(L.desc, INTENSITY_FB.desc, 140),
+    setupHelp: str(L.setupHelp, INTENSITY_FB.setupHelp, 200),
+    menuStatus: ms.includes("{L}") ? ms : INTENSITY_FB.menuStatus,
+    toast: pair(L.toast, INTENSITY_FB.toast, 160),
+  };
+}
+/* Builds one row's two buttons (text only, textContent). Called for #intensityRow (Menu) and #setupIntensity (setup). */
+function buildIntensityRow(id){
+  const row = $(id); if(!row) return;
+  const T = intensityText();
+  row.replaceChildren();
+  for(const lv of INTENSITY_LEVELS){
+    const b = document.createElement("button"); b.type = "button"; b.className = "opt"; b.dataset.level = lv;
+    const ii = document.createElement("span"); ii.className = "ii"; ii.setAttribute("aria-hidden", "true");
+    const t = document.createElement("b"); t.textContent = T.labels[lv];
+    const d = document.createElement("small"); d.textContent = T.desc[lv];
+    b.append(ii, t, d);
+    b.onclick = e => { e.stopPropagation(); setIntensityLevel(lv); };
+    row.append(b);
+  }
+}
+/* Reflects the level everywhere: the engine, #app.gentle (the artist's hook), both rows' aria-pressed, the Menu line. */
+function syncIntensity(){
+  const lv = isGentle() ? "gentle" : "standard", T = intensityText();
+  try{ Engine.setIntensity && Engine.setIntensity(lv); }catch(e){}
+  const app = $("app"); if(app) app.classList.toggle("gentle", lv === "gentle");
+  for(const id of ["intensityRow","setupIntensity"]){
+    const row = $(id); if(!row) continue;
+    row.querySelectorAll("button[data-level]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.level === lv)));
+  }
+  const st = $("intensityStatus"); if(st) st.textContent = T.menuStatus.replace("{L}", T.labels[lv]);
+}
+function setIntensityLevel(lv){
+  if(!INTENSITY_LEVELS.includes(lv) || prefs.intensity === lv) return;
+  prefs.intensity = lv; savePrefs();
+  syncIntensity();
+  // Scenes written ahead were written at the old level: drop them, and write the choices again while they are on screen.
+  clearPrefetch();
+  if(state && state.prefetch && $("choiceArea").dataset.mode === "choices") startPrefetch();
+  if(state) toastFront(intensityText().toast[lv]);   // feedback for the player's own action (L37); setup shows the pressed state
+}
+/* Test hook (R28): only when a test page set window.__arcTest before load. Reads the merged text; runs impact() with the
+   effects calls recorded instead of played. */
+try{ if(window.__arcTest && typeof window.__arcTest === "object") window.__arcTest.intensity = {text: () => intensityText(), impact: moods => {
+  const calls = [], op = sfx.play, an = Element.prototype.animate;
+  sfx.play = k => { calls.push(k); };
+  Element.prototype.animate = function(...a){ calls.push("animate#" + this.id); return an.apply(this, a); };
+  try{ (Array.isArray(moods) ? moods : []).forEach(m => impact(String(m))); } finally { sfx.play = op; Element.prototype.animate = an; }
+  return calls;
+}}; }catch(e){}
 
 const mixer = (() => {
   let ctx = null, musicBus = null, sfxBus = null, duck = null, echo = null;
@@ -4648,8 +4754,8 @@ function renderScene(fresh){
 
 function impact(mood){
   const fl = $("flash");
-  if(mood==="battle"){ sfx.play("thump"); sfx.play("whoosh"); }
-  if(reduceMotion()) return;
+  if(mood==="battle"){ if(!isGentle()) sfx.play("thump"); sfx.play("whoosh"); }
+  if(reduceMotion() || isGentle()) return;   // P-013: gentle has no shake and no flash, like reduced motion
   if(mood==="battle" && $("app").animate) $("app").animate([{transform:"translate(0,0)"},{transform:"translate(-7px,3px)"},{transform:"translate(6px,-4px)"},{transform:"translate(-3px,2px)"},{transform:"translate(0,0)"}], {duration:320, easing:"ease-out"});
   const col = mood==="battle" ? "#ffffff" : mood==="romantic" ? "#ff8fb5" : mood==="sad" ? "#000000" : null;
   if(col && fl.animate){ fl.style.background = col; fl.animate([{opacity: mood==="sad"?.45:.6},{opacity:0}], {duration:mood==="sad"?600:240, easing:"ease-out"}); }
@@ -5133,7 +5239,7 @@ function openClash(sc){
     locked = true;   // one tap per round: a double or triple tap counts once
     if(hit) hits++;
     if(pips[round]) pips[round].classList.add(hit ? "hit" : "miss");
-    bar.classList.add(hit ? "flash-hit" : "flash-miss");   // one 250 ms flash per round, rounds >= 0.9 s apart (< 3 Hz)
+    if(hit || !isGentle()) bar.classList.add(hit ? "flash-hit" : "flash-miss");   // one 250 ms flash per round, rounds >= 0.9 s apart (< 3 Hz); P-013: a gentle miss has no red shake
     later(() => bar.classList.remove("flash-hit", "flash-miss"), 250);
     clashSfx(hit ? "clash_hit" : "clash_miss");
     round++;
@@ -5625,6 +5731,7 @@ function buildOptions(gridId, list, key, cls){
 buildOptions("worldGrid", WORLDS, "world");
 buildOptions("archGrid", ARCHES, "arch");
 buildOptions("vibeChips", VIBES, "vibe", "chip");
+buildIntensityRow("setupIntensity"); buildIntensityRow("intensityRow"); $("setupIntensityNote").textContent = intensityText().setupHelp; syncIntensity();   // P-013
 scene.set({time:"day",mood:"calm",location:"academy"});
 music.start("title");
 
@@ -5956,6 +6063,7 @@ function openPanel(showLog){
   $("engFast").disabled = $("engRich").disabled = !sampleFn;
   $("prefetchToggle").checked = !!state.prefetch;
   $("clashToggle").checked = prefsClash(); $("clashState").textContent = prefsClash() ? "on" : "off";
+  syncIntensity();   // P-013
   $("creditsToggle").checked = prefsCredits(); $("creditsState").textContent = prefsCredits() ? "on" : "off";
   $("emoteToggle").checked = prefsEmote(); $("emoteState").textContent = prefsEmote() ? "on" : "off";
   $("usageLine").textContent = useBuiltin() ? "The built-in story engine is writing, so no Claude usage is being spent." :
