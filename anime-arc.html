@@ -840,6 +840,7 @@ button{cursor:pointer}
     <h3>Characters met</h3>
     <p class="usage" id="metCount"></p>
     <p class="usage" id="toneStyle"></p>
+    <p class="usage" id="rewindStatus" hidden></p>
     <h3>Story so far</h3>
     <ol class="log" id="logList"></ol>
     <h3>Story engine</h3>
@@ -979,6 +980,9 @@ let prefetch = null; // {id, map:{text:{ctl, promise}}}
 let toneT = null;     // P-010: restarts the prefetch a moment after the delivery changes
 let promiseNote = null;  // P-011: the promise toasts the scene just committed should show ({made: name, kept: toast text})
 let echoNote = null;  // P-006: the lasting-choice toast the scene just committed should show ({kind:"rec"} or {kind:"pay", t})
+/* P-012: the whole story as it was just before the last plain choice ({json, sum, ep, at: the sceneNo it leads to}), memory
+   only (lost on reload). Pop and badge timers are tracked so a rewind leaves no stale pop behind. */
+let rewindSnap = null, rewindFxT = null, rewindLockUntil = 0, popTimers = [], badgeTimers = [];
 const SPEED_LABEL = {normal:"Normal", fast:"Fast", instant:"Instant"};
 
 /* ---------- helpers ---------- */
@@ -1196,6 +1200,7 @@ function sanitizeSave(s){
     tone: sanitizeTone(s.tone),     // P-010: the sticky delivery pick (null = plain); old saves have none
     tones: sanitizeTones(s.tones),  // P-010: committed choices per tone, 0..9999 each
     promises: sanitizePromises(s.promises, clampN(s.ep,1,999,1)),   // P-011: old saves get []
+    rewindEp: clampN(s.rewindEp,0,999,0),   // P-012: the episode whose one rewind was used (0 = none yet); old saves get 0
   };
 }
 /* P-006: lasting choices. Each entry: a real chain title, a whitelisted tag, the episode it was chosen in, a plain-text
@@ -1591,6 +1596,7 @@ function updateLetterUI(){
   });
   $("keepWrap").hidden = !keeps.length;
   $("letterWrap").hidden = btn.hidden && !keeps.length;
+  syncRewindUI();   // P-012
 }
 /* Reading or replying changes no stat, episode or scene field, and commitScene only pushes to memory, so a letter is allowed
    while a scene loads (busy): the reply's memory line and save() survive the commit, and the projected state (L05) is a
@@ -3879,7 +3885,8 @@ const Engine = (() => {
   const creditsData = () => ({op: typeof OP_TITLES !== "undefined" ? OP_TITLES : null, ed: typeof ED_TITLES !== "undefined" ? ED_TITLES : null, tag: typeof ED_TAGLINES !== "undefined" ? ED_TAGLINES : null});
   const emoteWords = () => typeof EMOTE_WORDS !== "undefined" ? EMOTE_WORDS : null;   // P-009: the writer's sticker words
   const promiseLines = () => typeof PROMISE_LINES !== "undefined" && PROMISE_LINES && typeof PROMISE_LINES === "object" ? PROMISE_LINES : null;   // P-011
-  return {scene, promiseLines, eventCard, combos, roles, emoteWords, toneLines, toneFallback: TONE_FB, toneLineOk, castRoles: () => Object.values(W).flatMap(w => ["allies","rivals","mentors","extras"].flatMap(g => (Array.isArray(w[g]) ? w[g] : []).map(x => x[1]))), clashLine, letter, creditsData, chainTitle: s => { const c = chainFor(s); return c ? c.t : ""; }, isChainTitle: t => !!chainByTitle(t), echoRecord, echoDue, echoEligible, echoFill, echoWorlds, echoLabelMax: ECHO_LABEL_MAX, chainTitles: () => [...CHAINS, ...worldChains()].map(c => c.t), hasEcho: (t, tag) => !!echoEntry(t, tag), hasBondScene, bondTheme, seasonEndingText, hasSeasonEnding: id => !!seasonEndingTpl(id), hasSeasonOpeners: () => seasonOpeners().length > 0, counts:{events:EVENTS.length, finales:FINALES.length, twists:TWISTS.length, openers:OPENERS.length, chains:CHAINS.length, worldChains:worldChains().length, worlds:Object.keys(W).length}};
+  const rewindLines = () => typeof REWIND_LINES !== "undefined" && REWIND_LINES && typeof REWIND_LINES === "object" ? REWIND_LINES : null;   // P-012
+  return {scene, promiseLines, rewindLines, eventCard, combos, roles, emoteWords, toneLines, toneFallback: TONE_FB, toneLineOk, castRoles: () => Object.values(W).flatMap(w => ["allies","rivals","mentors","extras"].flatMap(g => (Array.isArray(w[g]) ? w[g] : []).map(x => x[1]))), clashLine, letter, creditsData, chainTitle: s => { const c = chainFor(s); return c ? c.t : ""; }, isChainTitle: t => !!chainByTitle(t), echoRecord, echoDue, echoEligible, echoFill, echoWorlds, echoLabelMax: ECHO_LABEL_MAX, chainTitles: () => [...CHAINS, ...worldChains()].map(c => c.t), hasEcho: (t, tag) => !!echoEntry(t, tag), hasBondScene, bondTheme, seasonEndingText, hasSeasonEnding: id => !!seasonEndingTpl(id), hasSeasonOpeners: () => seasonOpeners().length > 0, counts:{events:EVENTS.length, finales:FINALES.length, twists:TWISTS.length, openers:OPENERS.length, chains:CHAINS.length, worldChains:worldChains().length, worlds:Object.keys(W).length}};
 })();
 
 /* ---------- scene generation ---------- */
@@ -3992,6 +3999,7 @@ async function runScene(action, tag, opts = {}){
 
 /* Everything changes only once a scene has really arrived, so Stop, errors and mid-load saves can't desync anything. */
 function commitScene(sc, proj, action, tag, opts){
+  const snap0 = rewindTake(opts);   // P-012: before any change; kept at the end only for a plain choice
   const prevStats = {...state.stats};
   const bd = proj.bondDue || null;
   state.stats = proj.stats; state.ep = proj.ep; state.sceneInEp = proj.sceneInEp;
@@ -4079,18 +4087,156 @@ function commitScene(sc, proj, action, tag, opts){
     state.memory.push(`— Season ${se.season} ending: ${endingInfo(se.id).name} —`);
     award("season");   // only here: a finale the engine decided, never a season mark read back from a save
   }
+  // P-012: no take-back for a system action, a change of episode, a season finale or a pick that ends the episode.
+  rewindSnap = snap0 && !se && !sc.episodeEnd && !sc.seasonEnd && state.ep === snap0.ep ? Object.assign(snap0, {at: state.sceneNo}) : null;
   checkBadges();
   save(); saveMeta();
   renderHud(); updateLetterUI();
   if(tag && prevStats[tag] !== state.stats[tag]) statPop(tag, state.stats[tag]-prevStats[tag]);
-  bonds.forEach((b,i)=> setTimeout(()=> bondPop(b), 350 + i*300));
+  if(popTimers.length > 12) popTimers = popTimers.slice(-12);
+  bonds.forEach((b,i)=> popTimers.push(setTimeout(()=> bondPop(b), 350 + i*300)));
 }
 
 function choose(text, tag, special, promise){
+  if(Date.now() < rewindLockUntil) return;   // P-012: a fast extra tap on "Yes, rewind" must not pick the choice under it
   if(busy || !$("panel").hidden || !$("letterCard").hidden || !$("clash").hidden || !$("credits").hidden) return;
   sfx.play("confirm");
   runScene(text, tag, promise ? {promise:true} : {special:!!special});
 }
+
+
+/* ---------- P-012 rewind last choice: one take-back per episode ----------
+   rewindTake() copies the whole state at the top of commitScene (nothing is copied when the commit never happens: a failed or
+   stopped scene keeps the older snapshot, L05). commitScene keeps it only for a plain choice that stays in the episode and
+   does not end it. rewindLast() restores it through sanitizeSave (L06), carries the live settings over, and marks the
+   episode's rewind as used (state.rewindEp, saved). Badges, endings and meta are never taken back.
+   Collisions (L28): the row is only built with the choices; it is hidden on the first scene, a bond moment, an episode or
+   season end scene, and while the Menu, letter, clash, credits, a title/end card, the loading card or a scene load is up. */
+const REWIND_CARRY = ["tone","engine","textSpeed","prefetch","letter","credits","scenesWritten","edited"];
+const REWIND_FB = {toast:["The moment rewinds. Choose again."], used:["Rewind used this episode"]};
+function rewindLines(){
+  let L = null;
+  try{ L = Engine.rewindLines ? Engine.rewindLines() : null; }catch(e){ L = null; }
+  const hero = state ? state.hero.name : "You";
+  const get = k => {
+    const a = L && typeof L === "object" && Array.isArray(L[k]) ? L[k].filter(x => typeof x === "string").map(x => clean(x.split("{P}").join(hero), 90)).filter(x => x && !/[{}<>]/.test(x)) : [];
+    return a.length ? a : REWIND_FB[k];
+  };
+  return {toast: get("toast"), used: get("used")};
+}
+function rewindLine(kind){ const a = rewindLines()[kind] || REWIND_FB.toast; return a[hash(`${state ? state.series : ""}|${state ? state.ep : 0}|${kind}`) % a.length]; }
+function rewindTake(opts){
+  if(!state || !state.scene || (opts && opts.system)) return null;
+  const json = JSON.stringify(state);
+  return {json, sum: checksum(json), ep: state.ep};
+}
+const rewindSceneBlocked = sc => !sc || !!sc.interlude || !!sc.episodeEnd || !!sc.seasonEnd;
+/* Why the rewind is not available right now: "" (it is), "scene" (bond moment, episode/season end), "used" (already used
+   this episode), "none" (no snapshot for this scene, e.g. the first scene) or "busy" (something else is on screen). */
+function rewindReason(){
+  if(!state || swapping) return "none";
+  if(rewindSceneBlocked(state.scene)) return "scene";
+  if(clampN(state.rewindEp, 0, 999, 0) === state.ep) return "used";
+  const s = rewindSnap;
+  if(!s || s.at !== state.sceneNo || s.ep !== state.ep) return "none";
+  if(busy || !$("setup").hidden || !$("panel").hidden || !$("letterCard").hidden || !$("clash").hidden || !$("credits").hidden || creditsRun || clashRun || titleOpen || eyeEl || document.querySelector(".titlecard,.endcard,.eyecatch")) return "busy";
+  return "";
+}
+function rewindAvailable(){ const reason = rewindReason(); return {ok: !reason, reason}; }
+function rewindRowFill(row){
+  row.classList.remove("confirm"); row.replaceChildren();
+  const reason = rewindReason();
+  const b = document.createElement("button"); b.type = "button"; b.className = "rewind-btn";
+  if(reason === "used"){ b.disabled = true; b.classList.add("used"); b.textContent = rewindLine("used"); }
+  else { b.textContent = "↺ Rewind last choice"; b.title = "Take back your last choice (once per episode)"; b.onclick = e => { e.stopPropagation(); rewindConfirm(row); }; }
+  row.append(b);
+  row.hidden = !(reason === "" || reason === "used");
+  return b;
+}
+function buildRewindRow(){
+  const row = document.createElement("div"); row.id = "rewindRow"; row.className = "rewind-row";
+  row.addEventListener("click", e => e.stopPropagation());
+  row.addEventListener("keydown", e => { if(e.key === "Escape" && row.classList.contains("confirm")){ e.preventDefault(); e.stopPropagation(); rewindRowFill(row).focus({preventScroll:true}); } });
+  rewindRowFill(row);
+  return row;
+}
+/* Inline two-step confirm, so one fast tap never spends the episode's rewind. */
+function rewindConfirm(row){
+  if(!rewindAvailable().ok){ rewindRowFill(row); return; }
+  row.classList.add("confirm"); row.replaceChildren();
+  const q = document.createElement("span"); q.className = "rq"; q.textContent = "Take it back?";
+  const yes = document.createElement("button"); yes.type = "button"; yes.className = "rewind-yes"; yes.textContent = "Yes, rewind";
+  const no = document.createElement("button"); no.type = "button"; no.className = "rewind-no"; no.textContent = "Keep it";
+  yes.onclick = e => { e.stopPropagation(); if(yes.disabled) return; yes.disabled = no.disabled = true; if(!rewindLast() && row.isConnected) rewindRowFill(row); };
+  no.onclick = e => { e.stopPropagation(); rewindRowFill(row).focus({preventScroll:true}); };
+  row.append(q, yes, no);
+  yes.focus({preventScroll:true});
+}
+/* Keeps the row and the Menu line in step with what is on screen (called from updateLetterUI, which follows the overlays).
+   The row is only rebuilt when what it should show changes, so focus on it is not lost. */
+function syncRewindUI(){
+  const reason = state ? rewindReason() : "none";
+  const st = $("rewindStatus");
+  if(st){
+    const r = reason === "busy" ? "" : reason;   // the open Menu itself is not a reason to say "not ready"
+    st.hidden = !state || !(r === "" || r === "used");
+    st.textContent = r === "used" ? "Rewind: used this episode" : "Rewind: ready";
+  }
+  const row = $("rewindRow");
+  if(!row) return;
+  const want = reason === "used" ? "used" : reason === "" ? "ready" : "hidden";
+  const have = row.hidden ? "hidden" : row.querySelector(".used") ? "used" : "ready";
+  if(row.classList.contains("confirm") ? want !== "ready" : want !== have) rewindRowFill(row);
+}
+function rewindCancelFx(){
+  popTimers.forEach(clearTimeout); popTimers = [];
+  const due = badgeTimers.slice(); badgeTimers = [];
+  due.forEach(x => { clearTimeout(x.t); x.fn(); });   // a badge is kept, so its toast shows now rather than after the rewind
+  document.querySelectorAll("#app > .pop").forEach(el => el.remove());
+  document.querySelectorAll("#hud .pulse").forEach(el => el.classList.remove("pulse"));
+  clearBondBanner(); clearEmote();
+}
+function rewindLast(){
+  if(!rewindAvailable().ok){ syncRewindUI(); return false; }
+  const snap = rewindSnap, live = state;
+  busy = true;
+  let s = null;
+  try{ s = checksum(snap.json) === snap.sum ? sanitizeSave(JSON.parse(snap.json)) : null; }catch(e){ s = null; }
+  // A snapshot that does not lead to exactly this scene of this story is refused (tampered, or out of date).
+  if(!s || s.ep !== live.ep || s.sceneNo !== live.sceneNo - 1 || s.series !== live.series || s.hero.name !== live.hero.name || s.world !== live.world){
+    rewindSnap = null; busy = false;
+    toast("That choice can't be taken back.");
+    syncRewindUI();
+    return false;
+  }
+  for(const k of REWIND_CARRY) s[k] = JSON.parse(JSON.stringify(live[k] ?? null));
+  s.letter = sanitizeLetter(s.letter); s.credits = sanitizeCredits(s.credits, s.ep); s.tone = sanitizeTone(s.tone);
+  s.scenesWritten = clampN(s.scenesWritten, 0, 999999, 0); s.edited = s.edited === true; s.prefetch = s.prefetch !== false;
+  if(!["fast","rich","builtin"].includes(s.engine)) s.engine = "fast";
+  if(!["normal","fast","instant"].includes(s.textSpeed)) s.textSpeed = "normal";
+  s.rewindEp = live.ep;
+  rewindSnap = null;
+  stopAuto(); stopSkip();
+  clearPrefetch(); clearTimeout(toneT);
+  echoNote = null; promiseNote = null;
+  rewindCancelFx();
+  hideChoices();
+  state = s;
+  save();
+  rewindLockUntil = Date.now() + 400;
+  const app = $("app"); app.classList.remove("rewinding"); void app.offsetWidth; app.classList.add("rewinding");
+  clearTimeout(rewindFxT); rewindFxT = setTimeout(() => app.classList.remove("rewinding"), 400);
+  try{ sfx.play("rewind"); }catch(e){}   // the artist's cue; an unknown cue is a no-op
+  busy = false;
+  renderScene(false);   // the restored scene is at its end, so this shows its choices again (and a played clash's line)
+  toast(rewindLine("toast"));
+  if($("panel").hidden && $("letterCard").hidden){ const f = $("choiceArea").querySelector(".choice:not(.locked)"); (f || $("dlg")).focus({preventScroll:true}); }
+  startPrefetch();
+  return true;
+}
+/* Test hook (R27): only when a test page set window.__arcTest before load. */
+try{ if(window.__arcTest && typeof window.__arcTest === "object") window.__arcTest.rewind = {avail: () => rewindAvailable(), has: () => !!rewindSnap, go: () => rewindLast(),
+  tamper: (f, resum) => { if(!rewindSnap) return false; rewindSnap.json = String(f(rewindSnap.json)); if(resum) rewindSnap.sum = checksum(rewindSnap.json); return true; }}; }catch(e){}
 
 
 /* ---------- badges ---------- */
@@ -4099,7 +4245,9 @@ function award(id){
   const b0 = BADGES.find(x=>x.id===id); if(!b0) return;
   const b = badgeInfo(b0);
   meta.badges.push(id); saveMeta();
-  setTimeout(()=>{ toast(`Badge unlocked: ${b.name}`, "badge"); sfx.play("badge"); }, 900);
+  // P-012: tracked, so a rewind shows a pending badge toast at once (badges are never taken back) instead of late.
+  const fn = () => { badgeTimers = badgeTimers.filter(x => x.fn !== fn); toast(`Badge unlocked: ${b.name}`, "badge"); sfx.play("badge"); };
+  badgeTimers.push({fn, t: setTimeout(fn, 900)});
 }
 function checkBadges(){
   if(!state) return;
@@ -4595,6 +4743,7 @@ function showChoices(){
     wrap.append(f);
   }
   area.append(wrap);
+  area.append(buildRewindRow());   // P-012: the last child, after the custom form, outside the tap area (L09)
 }
 /* P-010 delivery chips. The artist styles #toneRow.tones, .tone-chip[data-tone=X] .ti (icon) and .tone-chip.on. Shown only
    with 2+ choices, never on an episode end, during the clash or while the setup is open. Tap selects, tap again clears;
@@ -5435,7 +5584,9 @@ $("startBtn").onclick = () => {
     engine: prev.engine || (sampleFn ? "fast" : "builtin"), textSpeed: prev.textSpeed || "normal", prefetch: prev.prefetch!==false,
     lastPlayed:0, edited:false, letter:sanitizeLetter(null), epChain:null, echoes:[], promises:[], clashEp:0, credits:{op:0, ed:0},
     tone: sanitizeTone(prev.tone), tones: sanitizeTones(null),   // P-010: the delivery pick carries over like the text speed; counts start at 0
+    rewindEp: 0,   // P-012
   };
+  rewindSnap = null;
   if(!meta.worlds.includes(sel.world)){ meta.worlds.push(sel.world); saveMeta(); }
   $("setup").hidden = true;
   updateQuick();
@@ -5736,6 +5887,7 @@ function openPanel(showLog){
   codeMenu.reset();
   updateLetterUI();
   $("panel").hidden = false;
+  syncRewindUI();   // P-012: the Menu line, and the row hides behind the open Menu
   $("panel").scrollTop = 0;
   if(showLog===true && !$("backlogWrap").hidden) $("backlogWrap").scrollIntoView({block:"start"});
   $("closePanel").focus();

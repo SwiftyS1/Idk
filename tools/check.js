@@ -1588,6 +1588,353 @@ async function r26Runtime(page, ready){
   }
 }
 
+/* R27 runtime (P-012): rewind last choice, once per episode. Uses the runtime's page() and ready() helpers. */
+async function r27Runtime(page, ready, ECHO_URL){
+  const SK = "your-own-arc-v1", MK = "your-own-arc-meta-v1";
+  const errs = (...ps) => ps.flatMap(x => x.errs).length ? " errors " + ps.flatMap(x => x.errs).join(" | ") : "";
+  const W = "academy", SER = "Rewind Test", N = ENG24.roles({series:SER, hero:{name:"Tess"}, world:W});
+  const CH = [{text:"Push through",tag:"power"},{text:"Stay with them",tag:"bond"},{text:"Look closer",tag:"resolve"}];
+  const story = extra => Object.assign({series:SER, hero:{name:"Tess", power:"wind"}, world:W, stats:{power:4,bond:4,resolve:4}, ep:2, sceneInEp:1, beatIdx:0, sceneNo:7, sinceBond:0, engine:"builtin", prefetch:false,
+    memory:["E1: The story began."], letter:{day:"", last:null, keeps:[]}, tone:"calm",
+    scene:{location:"Yard", mood:"tense", beats:[{speaker:"Narrator",text:"One."},{speaker:"Tess",text:"Two."}], choices:CH},
+    cast:[{name:N.A, role:"best friend", color:"#ff8fb5", bond:4, tier:1}, {name:N.R, role:"rival", color:"#6ee7ff", bond:2, tier:0}, {name:N.M, role:"mentor", color:"#ffd166", bond:3, tier:1}]}, extra || {});
+  const seed = obj => `if(!localStorage.getItem("__seeded")){ localStorage.setItem("__seeded","1"); localStorage[${JSON.stringify(SK)}] = JSON.stringify(Object.assign(${JSON.stringify(obj)}, {lastPlayed: Date.now()})); }`;
+  const TL = `window.__arcTest={};window.__tl=[];window.__pops=[];document.addEventListener("DOMContentLoaded",()=>{new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes){if(n.classList&&n.classList.contains("toast"))window.__tl.push({text:n.textContent,cls:n.className,at:Date.now()});if(n.classList&&n.classList.contains("pop"))window.__pops.push({text:n.textContent,at:Date.now()});}}).observe(document.getElementById("app"),{childList:true});});`;
+  const read = p => p.evaluate(k => JSON.parse(localStorage.getItem(k) || "null"), SK);
+  const toChoices = async p => { for(let i = 0; i < 120; i++){ if(await p.locator(".choice:not(.locked)").count()) return true; if(await p.locator(".endcard").count()) await p.locator(".endcard button").first().click().catch(()=>{}); else if(await p.locator(".titlecard").count()) await p.click(".titlecard").catch(()=>{}); else await p.evaluate(() => document.getElementById("dlg").click()); await p.waitForTimeout(40); } return false; };
+  const start = async (init, w, h, url) => { const p = await page(TL + init, w, h, url); await p.click("#continueBtn"); await ready(p); await toChoices(p); return p; };
+  const waitScene = async (p, n0) => { let st = null; for(let j = 0; j < 150; j++){ st = await read(p); if(st && st.sceneNo > n0) break; await p.waitForTimeout(40); } return st; };
+  const pick = async (p, i) => { const n0 = (await read(p)).sceneNo; await p.locator("#choiceArea .choice:not(.locked)").nth(i).click(); return waitScene(p, n0); };
+  const avail = p => p.evaluate(() => window.__arcTest.rewind.avail());
+  const has = p => p.evaluate(() => window.__arcTest.rewind.has());
+  const rowState = p => p.evaluate(() => { const r = document.getElementById("rewindRow"); if(!r) return "none"; if(r.hidden || !r.offsetParent) return "hidden"; const b = r.querySelector(".rewind-btn"); return b && b.disabled && b.classList.contains("used") ? "used" : r.classList.contains("confirm") ? "confirm" : "ready"; });
+  const rewindUI = async p => { await p.click("#rewindRow .rewind-btn"); await p.click("#rewindRow .rewind-yes"); await p.waitForTimeout(450); };
+  // Pick until the scene on screen can be rewound (a bond moment or an end card can come first).
+  const pickRewindable = async (p, i, max) => { let st = null; for(let k = 0; k < (max || 4); k++){ st = await pick(p, i); await toChoices(p); if((await avail(p)).ok) return st; } return null; };
+  const CARRY = ["tone","engine","textSpeed","prefetch","letter","credits","scenesWritten","edited","rewindEp","lastPlayed"];
+  const canon = v => Array.isArray(v) ? "[" + v.map(canon).join(",") + "]" : v && typeof v === "object" ? "{" + Object.keys(v).sort().map(k => JSON.stringify(k) + ":" + canon(v[k])).join(",") + "}" : JSON.stringify(v);
+  const strip = (s, more) => { const o = JSON.parse(JSON.stringify(s)); [...CARRY, ...(more || [])].forEach(k => delete o[k]); return o; };
+  const diff = (a, b) => Object.keys(Object.assign({}, a, b)).filter(k => canon(a[k]) !== canon(b[k]));
+  const ABORTS = d => MOCK(d).replace("clearTimeout(t);j(", "window.__aborts=(window.__aborts||0)+1;clearTimeout(t);j(").replace("window.__calls++;", "window.__calls++;if(window.__fail)throw {code:'boom'};");
+
+  // R27a: rewind + the same pick again ends in exactly the state a fresh pick from the same pre-pick save gives (all fields but
+  // the carried-over settings), with the built-in engine and with a mocked Claude (prefetch on).
+  { const bad = [];
+    for(const mode of ["builtin", "claude"]){
+      const S = story(mode === "claude" ? {engine:"fast", prefetch:true} : {});
+      const init = (mode === "claude" ? ABORTS(400) : "") + seed(S);
+      const p = await start(init);
+      const pre = await read(p);
+      const a = await pick(p, 1); await toChoices(p);
+      if(a.sceneNo !== pre.sceneNo + 1) bad.push(`${mode}: pick wrote ${a.sceneNo - pre.sceneNo} scenes`);
+      const av = await avail(p);
+      if(!av.ok) bad.push(`${mode}: not available after a plain pick (${av.reason})`);
+      else {
+        await rewindUI(p);
+        const r = await read(p);
+        const d0 = diff(strip(r, ["backlog","beatIdx"]), strip(pre, ["backlog","beatIdx"]));
+        if(d0.length) bad.push(`${mode}: rewound state differs from the pre-pick save in ${d0.join(",")}`);
+        if(r.rewindEp !== pre.ep) bad.push(`${mode}: rewindEp ${r.rewindEp}`);
+        if(r.tone !== a.tone) bad.push(`${mode}: tone not carried over`);
+        if(!(await p.locator("#choiceArea .choice:not(.locked)").count())) bad.push(`${mode}: no choices after the rewind`);
+        const b = await pick(p, 1);
+        const q = await start(init);
+        const c = await pick(q, 1);
+        const d = diff(strip(b), strip(c));
+        if(d.length) bad.push(`${mode}: rewind + re-pick differs from a fresh pick in ${d.join(",")}`);
+        if(b.rewindEp !== pre.ep || c.rewindEp) bad.push(`${mode}: rewindEp ${b.rewindEp} / fresh ${c.rewindEp}`);
+        if(q.errs.length) bad.push(errs(q));
+        await q.close();
+      }
+      if(p.errs.length) bad.push(errs(p));
+      await p.close();
+    }
+    ok("R27a rewind + re-pick deep-equals a fresh pick from the same save (built-in and mocked Claude)", !bad.length, bad.slice(0, 5).join("; ") || "equal in every field but tone, engine, textSpeed, prefetch, letter, credits, scenesWritten, edited, rewindEp, lastPlayed");
+  }
+
+  // R27b: once per episode; "used" survives a reload; a new episode makes it available again.
+  { const bad = [];
+    const p = await start(seed(story()));
+    await pickRewindable(p, 0);
+    await rewindUI(p);
+    let st = await read(p);
+    if(st.rewindEp !== 2) bad.push(`rewindEp ${st.rewindEp} after a rewind`);
+    await pick(p, 0); await toChoices(p);
+    if((await avail(p)).reason !== "used") bad.push("second rewind offered in the same episode: " + JSON.stringify(await avail(p)));
+    if(await rowState(p) !== "used") bad.push("row not in the used state: " + await rowState(p));
+    const used = await p.evaluate(() => { const b = document.querySelector("#rewindRow .rewind-btn"); return b ? b.textContent : ""; });
+    if(!used || /Rewind last choice/.test(used)) bad.push(`used text "${used}"`);
+    const n = (await read(p)).sceneNo;
+    if(await p.evaluate(() => window.__arcTest.rewind.go())) bad.push("the hook rewound twice");
+    if((await read(p)).sceneNo !== n) bad.push("state changed by a refused rewind");
+    await p.click("#menuBtn"); await p.waitForTimeout(150);
+    const ms = await p.evaluate(() => { const e = document.getElementById("rewindStatus"); return e.hidden ? "" : e.textContent; });
+    if(ms !== "Rewind: used this episode") bad.push(`Menu line "${ms}"`);
+    await p.click("#closePanel");
+    await p.reload(); await p.click("#continueBtn"); await ready(p); await toChoices(p);
+    st = await read(p);
+    if(st.rewindEp !== 2 || (await avail(p)).reason !== "used" || await rowState(p) !== "used") bad.push(`after reload: rewindEp ${st.rewindEp}, ${JSON.stringify(await avail(p))}, row ${await rowState(p)}`);
+    // Play on into the next episode: available again there, after its first scene.
+    let again = false;
+    for(let k = 0; k < 12 && !again; k++){
+      await pick(p, 0); await toChoices(p);
+      st = await read(p);
+      if(st.ep >= 3 && (await avail(p)).ok) again = true;
+      if(st.ep === 2 && (await avail(p)).ok) bad.push("available again in episode 2");
+    }
+    if(!again) bad.push(`not available again in episode 3 (ep ${st.ep}, ${JSON.stringify(await avail(p))})`);
+    else if(await rowState(p) !== "ready") bad.push("row not ready in episode 3: " + await rowState(p));
+    if(p.errs.length) bad.push(errs(p));
+    await p.close();
+    // An old save (no rewindEp) loads with 0; a junk value is clamped.
+    const o = await start(seed(story({rewindEp:"<b>9</b>"})));
+    if((await read(o)).rewindEp !== 0) bad.push("junk rewindEp kept: " + (await read(o)).rewindEp);
+    if(o.errs.length) bad.push(errs(o));
+    await o.close();
+    ok("R27b once per episode; used survives a reload; available again next episode", !bad.length, bad.slice(0, 5).join("; ") || "used state + Menu line, refused 2nd rewind, reload keeps it, ready again in ep 3, junk -> 0");
+  }
+
+  // R27c: never on the first scene, a bond moment, an episode end, a season finale; never while the Menu, letter, clash,
+  // credits, a title / end card, the loading card or a load is open.
+  { const bad = [];
+    // First scene of a new story.
+    { const p = await page(TL); await p.fill("#heroName", "Tess"); await p.click("#startBtn"); await ready(p); await toChoices(p);
+      const av = await avail(p);
+      if(av.ok || await rowState(p) !== "hidden") bad.push(`first scene: ${JSON.stringify(av)}, row ${await rowState(p)}`);
+      if(p.errs.length) bad.push(errs(p));
+      await p.close(); }
+    // A bond moment (interlude).
+    { const c2 = story().cast.map((c, i) => i === 0 ? Object.assign({}, c, {bond:6, tier:1}) : c);
+      const p = await start(seed(story({sinceBond:5, cast:c2, scene:{location:"Yard", mood:"calm", beats:[{speaker:"Narrator",text:"One."}], choices:CH}})));
+      const st = await pick(p, 0); await toChoices(p);
+      if(!st.scene.interlude) bad.push("no bond moment came");
+      else if((await avail(p)).ok || await rowState(p) !== "hidden") bad.push(`bond moment: ${JSON.stringify(await avail(p))}, row ${await rowState(p)}`);
+      if(p.errs.length) bad.push(errs(p));
+      await p.close(); }
+    // The episode end and the season finale: the pick into them keeps no snapshot, and the row never shows on them.
+    for(const [label, ep] of [["episode end", 2], ["season finale", 6]]){
+      const p = await start(seed(story({ep, sceneInEp:3, sceneNo:ep * 5 + 3})));
+      let seen = false;
+      for(let k = 0; k < 8 && !seen; k++){
+        const n0 = (await read(p)).sceneNo;
+        await p.locator("#choiceArea .choice:not(.locked)").first().click();
+        const st = await waitScene(p, n0);
+        if(st.scene.episodeEnd){
+          seen = true;
+          if(await has(p)) bad.push(`${label}: snapshot kept for the pick into it`);
+          if(label === "season finale" && !st.scene.seasonEnd) bad.push("finale scene not a season end");
+          await toChoices(p);
+          if((await avail(p)).ok || await rowState(p) !== "hidden") bad.push(`${label}: ${JSON.stringify(await avail(p))}, row ${await rowState(p)}`);
+        } else await toChoices(p);
+      }
+      if(!seen) bad.push(`${label}: never reached`);
+      if(p.errs.length) bad.push(errs(p));
+      await p.close();
+    }
+    // Overlays and states, on a scene that can be rewound.
+    { const p = await start(`window.__creditsManual=true;` + seed(story()));
+      await pickRewindable(p, 0);
+      if(!(await avail(p)).ok) bad.push("states: no rewindable scene");
+      else {
+        await p.click("#menuBtn"); await p.waitForTimeout(150);
+        if((await avail(p)).reason !== "busy" || await rowState(p) !== "hidden") bad.push(`Menu open: ${JSON.stringify(await avail(p))}, row ${await rowState(p)}`);
+        const ms = await p.evaluate(() => { const e = document.getElementById("rewindStatus"); return e.hidden ? "" : e.textContent; });
+        if(ms !== "Rewind: ready") bad.push(`Menu line "${ms}"`);
+        await p.click("#closePanel"); await p.waitForTimeout(100);
+        if(await rowState(p) !== "ready") bad.push("row not back after the Menu closed: " + await rowState(p));
+        for(const [label, open, close] of [
+          ["title card", () => { window.__arcTest.emote.titleCard("T", "Card"); }, () => { const t = document.querySelector(".titlecard"); if(t) t.click(); }],
+          ["end card", () => { window.__arcTest.emote.endCard(); }, () => { const b = document.querySelector(".endcard button"); if(b) b.click(); }],
+          ["credits", () => { window.__arcTest.emote.credits(); }, () => { const b = document.getElementById("creditsSkip"); if(b) b.click(); }],
+          ["clash", () => { document.getElementById("clash").hidden = false; }, () => { document.getElementById("clash").hidden = true; }],
+          ["letter", () => { document.getElementById("letterCard").hidden = false; }, () => { document.getElementById("letterCard").hidden = true; }]]){
+          await p.evaluate(open); await p.waitForTimeout(120);
+          const av = await avail(p), go = await p.evaluate(() => window.__arcTest.rewind.go());
+          if(av.ok || go) bad.push(`${label}: rewind offered (${JSON.stringify(av)}, go ${go})`);
+          await p.evaluate(close); await p.waitForTimeout(500);
+        }
+        if(!(await avail(p)).ok) bad.push("not available again after the overlays: " + JSON.stringify(await avail(p)));
+      }
+      if(p.errs.length) bad.push(errs(p));
+      await p.close(); }
+    // A Claude scene loading (busy, loading card): not available, and the hook refuses.
+    { const p = await start(MOCK(1500) + seed(story({engine:"fast", prefetch:false})));
+      await pickRewindable(p, 0);
+      const n0 = (await read(p)).sceneNo;
+      await p.locator("#choiceArea .choice:not(.locked)").first().click(); await p.waitForTimeout(400);
+      const av = await avail(p), go = await p.evaluate(() => window.__arcTest.rewind.go());
+      if(av.ok || go || av.reason !== "busy") bad.push(`loading: ${JSON.stringify(av)}, go ${go}`);
+      await waitScene(p, n0);
+      if(p.errs.length) bad.push(errs(p));
+      await p.close(); }
+    ok("R27c never offered on the first scene, bond moments, episode/season ends, or under any overlay or load", !bad.length, bad.slice(0, 6).join("; ") || "first scene, interlude, episode end, finale; Menu, title, end card, credits, clash, letter, loading");
+  }
+
+  // R27d: tones, promises, bonds and echoes revert; re-keeping a promise gives +1 in total; badges and meta stay. No stale
+  // stat / bond pop fires after a rewind, and a pending badge toast shows once.
+  { const bad = [];
+    const openP = {role:"A", tier:2, tag:"bond", v:0, name:N.A, ep:2, st:"open", seen:false};
+    const p = await start(seed(story({promises:[openP], stats:{power:4,bond:9,resolve:4}, tones:{calm:3,fierce:0,joking:0}})));
+    const pre = await read(p), ally = s => s.cast.find(x => x.name === N.A).bond;
+    const i = CH.findIndex(c => c.tag === "bond");
+    const n0 = pre.sceneNo;
+    await p.locator("#choiceArea .choice:not(.locked)").nth(i).click();
+    const a = await waitScene(p, n0);
+    // Rewind at once (via the hook, mid-scene), before the bond pops and the badge toast are due.
+    const t0 = await p.evaluate(() => Date.now());
+    const went = await p.evaluate(() => window.__arcTest.rewind.go());
+    await p.waitForTimeout(8400);   // toasts queue (L30): the promise toast, then the badges, then the rewind line
+    const r = await read(p);
+    if(a.promises[0].st !== "kept" || ally(a) <= ally(pre) || a.tones.calm !== 4) bad.push(`pick: promise ${a.promises[0].st}, tones ${JSON.stringify(a.tones)}`);
+    if(!went) bad.push("rewind refused right after the pick");
+    if(r.promises[0].st !== "open" || ally(r) !== ally(pre) || r.tones.calm !== 3 || r.stats.bond !== 9 || JSON.stringify(r.echoes) !== JSON.stringify(pre.echoes || [])) bad.push(`not reverted: promise ${r.promises[0].st}, ally ${ally(r)} vs ${ally(pre)}, tones ${JSON.stringify(r.tones)}, bond ${r.stats.bond}`);
+    const meta = await p.evaluate(k => JSON.parse(localStorage.getItem(k) || "{}"), MK);
+    if(!meta.badges || !meta.badges.includes("bond10")) bad.push("badge taken back: " + JSON.stringify(meta.badges));
+    const tl = await p.evaluate(() => window.__tl), pops = await p.evaluate(() => window.__pops);
+    const late = pops.filter(x => x.at > t0 + 50);
+    if(late.length) bad.push("stale pops after the rewind: " + JSON.stringify(late.map(x => x.text)));
+    const bt = tl.filter(t => /^Badge unlocked/.test(t.text)).map(t => t.text);
+    if(!bt.length || new Set(bt).size !== bt.length) bad.push("badge toasts missing or repeated: " + JSON.stringify(bt));
+    if(!tl.some(t => t.at >= t0 && !/promise|echo|badge|vow/.test(t.cls) && !/^Badge|Promise|promised/.test(t.text))) bad.push("no plain rewind toast: " + JSON.stringify(tl));
+    // Re-keep: +1 in total over the pre-pick save, kept once.
+    await toChoices(p);
+    const b = await pick(p, i);
+    if(b.promises.filter(x => x.st === "kept").length !== 1 || ally(b) !== ally(a)) bad.push(`re-keep: ally ${ally(b)} vs first keep ${ally(a)}, ${JSON.stringify(b.promises)}`);
+    const m2 = await p.evaluate(k => JSON.parse(localStorage.getItem(k) || "{}"), MK);
+    if(JSON.stringify(m2.badges) !== JSON.stringify(meta.badges)) bad.push("meta changed by the re-pick");
+    if(p.errs.length) bad.push(errs(p));
+    await p.close();
+    // Echoes: the climax pick that records one leads into the episode's end, so it is never rewindable (v1); the pick
+    // before it is, and rewinding it leaves the echo list as it was.
+    { const who = {series:"Echo Test", hero:{name:"Tess", power:"wind"}, world:"academy"};
+      const T = ep => ENG ? ENG.chainTitle(Object.assign({}, who, {ep, sceneInEp:0})) : "";
+      let E = 0;
+      for(let e = 2; e < 60 && !E; e++) if(e % 6 && T(e) && (e + 1) % 6 && (e + 1) % 6 !== 1 && !T(e + 1)) E = e;
+      if(!E) bad.push("echo: no chain episode");
+      else {
+        const q = await start(seed(story(Object.assign({}, who, {ep:E, sceneInEp:3, sceneNo:E * 5 + 3, sinceBond:0, epChain:{ep:E, t:T(E)}, echoes:[], promises:[]}))), 390, 844, ECHO_URL);
+        const a4 = await pick(q, 0); await toChoices(q);
+        if(!(await avail(q)).ok) bad.push("echo: part 4 not rewindable " + JSON.stringify(await avail(q)));
+        const a5 = await pick(q, 0);
+        if(!(a5.echoes || []).length) bad.push("echo: none recorded");
+        if(a5.scene.episodeEnd ? await has(q) : !(await has(q))) bad.push(`echo: climax pick snapshot ${await has(q)} with episodeEnd ${a5.scene.episodeEnd}`);
+        if(!a5.scene.episodeEnd){ await toChoices(q); await rewindUI(q); const e2 = await read(q); if(JSON.stringify(e2.echoes) !== JSON.stringify(a4.echoes)) bad.push("echo not reverted"); }
+        if(q.errs.length) bad.push(errs(q));
+        await q.close();
+      }
+    }
+    ok("R27d tones, promises, bonds and echoes revert; re-keep is +1 in total; badges and meta stay; no stale pops", !bad.length, bad.slice(0, 5).join("; ") || `promise kept -> open -> kept once (${N.A} +1 total), calm 4 -> 3, bond10 badge kept with one toast, no pops after the rewind, echo climax not rewindable`);
+  }
+
+  // R27e: the prefetch is dropped and restarted; a failed or stopped commit keeps the old snapshot; a tampered one is refused.
+  { const bad = [];
+    { const p = await start(ABORTS(1500) + seed(story({engine:"fast", prefetch:true})));
+      await pickRewindable(p, 0);
+      await p.waitForTimeout(150);
+      const c0 = await p.evaluate(() => ({calls: window.__calls, aborts: window.__aborts || 0}));
+      await rewindUI(p);
+      const c1 = await p.evaluate(() => ({calls: window.__calls, aborts: window.__aborts || 0, want: document.querySelectorAll("#choiceArea .choice:not(.locked)").length}));
+      if(c1.aborts <= c0.aborts) bad.push(`prefetch not dropped (aborts ${c0.aborts} -> ${c1.aborts})`);
+      if(!c1.want || c1.calls !== c0.calls + c1.want) bad.push(`prefetch not restarted (${c1.calls - c0.calls} new calls, want ${c1.want})`);
+      if(p.errs.length) bad.push(errs(p));
+      await p.close(); }
+    // Failed: the scene request errors.
+    { const p = await start(ABORTS(50) + seed(story({engine:"fast", prefetch:false})));
+      await pickRewindable(p, 0);
+      { const before = await read(p);
+        await p.evaluate(() => { window.__fail = true; });
+        await p.locator("#choiceArea .choice:not(.locked)").nth(1).click(); await p.waitForTimeout(500);
+        const err = await p.evaluate(() => !!document.querySelector("#choiceArea .err"));
+        const after = await read(p);
+        if(!err) bad.push("failed: no error shown");
+        if(after.sceneNo !== before.sceneNo || !(await has(p))) bad.push(`failed: state or snapshot changed (scene ${before.sceneNo} -> ${after.sceneNo}, snapshot ${await has(p)})`);
+        await p.evaluate(() => { window.__fail = false; });
+        await p.click("text=Pick a different move"); await p.waitForTimeout(100);
+        if(!(await avail(p)).ok || await rowState(p) !== "ready") bad.push("failed: rewind gone after the error " + JSON.stringify(await avail(p)));
+        else { await rewindUI(p); const r = await read(p); if(r.sceneNo !== before.sceneNo - 1 || r.rewindEp !== before.ep) bad.push(`failed: rewind went to scene ${r.sceneNo}`); }
+      }
+      if(p.errs.length) bad.push(errs(p));
+      await p.close(); }
+    // Stopped: a slow Claude scene, stopped by the player from the loading card.
+    { const p = await start(`window.__delay=50;` + MOCK(50).replace("setTimeout(r,50)", "setTimeout(r,window.__delay)") + seed(story({engine:"fast", prefetch:false})));
+      await pickRewindable(p, 0);
+      const before = await read(p);
+      await p.evaluate(() => { window.__delay = 30000; });
+      await p.locator("#choiceArea .choice:not(.locked)").nth(1).click(); await p.waitForTimeout(600);
+      const stopped = await p.evaluate(() => { const b = [...document.querySelectorAll(".eyecatch button")].find(x => x.textContent === "Stop"); if(b){ b.click(); return true; } return false; });
+      await p.waitForTimeout(300);
+      if(!stopped) bad.push("stopped: no Stop button");
+      const after = await read(p);
+      if(after.sceneNo !== before.sceneNo || !(await has(p))) bad.push(`stopped: state or snapshot changed (snapshot ${await has(p)})`);
+      await p.evaluate(() => { window.__delay = 50; });
+      const back = p.locator("text=Pick a different move");
+      if(await back.count()) await back.click();
+      await p.waitForTimeout(100);
+      if(!(await avail(p)).ok) bad.push("stopped: rewind gone " + JSON.stringify(await avail(p)));
+      if(p.errs.length) bad.push(errs(p));
+      await p.close(); }
+    // Tampered snapshots: an edit without its checksum, another story's identity: refused, nothing changes. A snapshot whose
+    // fields are out of range or carry markup goes through sanitizeSave: clamped, text only, no code runs.
+    { const p = await start(seed(story()));
+      for(const [label, f, resum] of [["edited", j => j.replace('"series":', '"series" :'), false], ["other story", `j => j.replace('"series":"${SER}"', '"series":"Another"')`, true], ["junk", () => "{not json", true]]){
+        await pickRewindable(p, 0);
+        const n = (await read(p)).sceneNo;
+        await p.evaluate(([f, resum]) => window.__arcTest.rewind.tamper(new Function("j", "return (" + f + ")(j)"), resum), [String(f), resum]);
+        const go = await p.evaluate(() => window.__arcTest.rewind.go());
+        const st = await read(p);
+        if(go || st.sceneNo !== n || st.rewindEp === st.ep || await has(p)) bad.push(`${label}: accepted (go ${go}, scene ${n} -> ${st.sceneNo}, rewindEp ${st.rewindEp})`);
+      }
+      const tl = await p.evaluate(() => window.__tl.map(t => t.text));
+      if(!tl.includes("That choice can't be taken back.")) bad.push("no refusal toast " + JSON.stringify(tl));
+      if(p.errs.length) bad.push(errs(p));
+      await p.close(); }
+    { const p = await start(seed(story()));
+      await pickRewindable(p, 0);
+      const inj = `j => { const s = JSON.parse(j); s.stats.power = 999; s.scene.choices[0].text = '<img src=x onerror="window.__pwn=1">'; s.cast[0].color = '"><img src=x onerror="window.__pwn=2">'; return JSON.stringify(s); }`;
+      await p.evaluate(f => window.__arcTest.rewind.tamper(new Function("j", "return (" + f + ")(j)"), true), inj);
+      const go = await p.evaluate(() => window.__arcTest.rewind.go());
+      await p.waitForTimeout(400);
+      const st = await read(p), v = await p.evaluate(() => ({pwn: window.__pwn, img: document.querySelectorAll("#app img").length}));
+      if(!go || st.stats.power !== 20 || v.pwn || v.img) bad.push(`markup snapshot: go ${go}, power ${st.stats.power}, pwn ${v.pwn}, img ${v.img}`);
+      if(p.errs.length) bad.push(errs(p));
+      await p.close(); }
+    ok("R27e prefetch dropped and restarted; failed / stopped commits keep the snapshot; tampered snapshots refused or sanitized", !bad.length, bad.slice(0, 6).join("; ") || "aborts and a new prefetch per choice, error and Stop keep it, unsummed edit / other story / junk refused, markup clamped and shown as text");
+  }
+
+  // R27f: no sideways scroll at 320, 360, 390 and 1280 (row and confirm); 44px targets once the artist's CSS is in;
+  // a triple-click on "Yes, rewind" spends one rewind and picks nothing.
+  { const bad = [], styled = /\.rewind-btn\b/.test(html.slice(0, html.indexOf("</style>")));
+    let small = [];
+    for(const [w, h] of [[320, 640], [360, 740], [390, 844], [1280, 800]]){
+      const p = await start(seed(story()), w, h);
+      await pickRewindable(p, 0);
+      const m = async () => p.evaluate(() => { const R = e => e.getBoundingClientRect(); const out = {sw: document.scrollingElement.scrollWidth, vw: innerWidth, small: []};
+        document.querySelectorAll("#rewindRow button").forEach(b => { const r = R(b); if(r.height < 44 || r.width < 44) out.small.push(`${b.className} ${Math.round(r.width)}x${Math.round(r.height)}`); });
+        const row = document.getElementById("rewindRow"); out.last = row && row.parentElement.lastElementChild === row && !row.closest("#dlg"); return out; });
+      const m1 = await m();
+      if(m1.sw > m1.vw) bad.push(`${w}: sideways scroll ${m1.sw} > ${m1.vw}`);
+      if(!m1.last) bad.push(`${w}: the row is not the last child of #choiceArea (or sits in the tap area)`);
+      await p.click("#rewindRow .rewind-btn");
+      const m2 = await m();
+      if(m2.sw > m2.vw) bad.push(`${w}: confirm sideways scroll ${m2.sw} > ${m2.vw}`);
+      small.push(...m1.small.map(x => `${w}: ${x}`), ...m2.small.map(x => `${w}: ${x}`));
+      const focus = await p.evaluate(() => document.activeElement && document.activeElement.className);
+      if(focus !== "rewind-yes") bad.push(`${w}: focus on "${focus}" in the confirm`);
+      const pre = await read(p);
+      await p.click("#rewindRow .rewind-yes", {clickCount:3});
+      await p.waitForTimeout(800);
+      const st = await read(p);
+      if(st.sceneNo !== pre.sceneNo - 1 || st.rewindEp !== pre.ep) bad.push(`${w}: triple-click went to scene ${st.sceneNo} (from ${pre.sceneNo}), rewindEp ${st.rewindEp}`);
+      const fx = await p.evaluate(() => document.getElementById("app").classList.contains("rewinding"));
+      if(fx) bad.push(`${w}: #app.rewinding still on after 800ms`);
+      if(p.errs.length) bad.push(errs(p));
+      await p.close();
+    }
+    if(styled && small.length) bad.push("under 44px: " + small.slice(0, 4).join(", "));
+    ok("R27f no sideways scroll at 320/360/390/1280; triple-click Yes spends one rewind" + (styled ? "; 44px targets" : ""), !bad.length, bad.slice(0, 6).join("; ") || (styled ? "row, confirm and 44px targets at 4 widths" : "44px targets not measured: the artist's .rewind-btn CSS is not in this build"));
+  }
+}
+
 async function runtime(){
   let chromium;
   try { ({chromium} = require("playwright")); } catch(e){ ok("R00 playwright available", false, "install or use the preinstalled Playwright"); return; }
@@ -1616,6 +1963,7 @@ async function runtime(){
     return true;
   };
   /* CHECK_ONLY=R26 runs only the R26 runtime block (quick iteration); the full gate always runs everything. */
+  if(process.env.CHECK_ONLY === "R27"){ try { await r27Runtime(page, ready, ECHO_URL); } catch(e){ ok("R99 runtime harness (R27)", false, e.message); } await b.close(); srv.close(); return; }
   if(process.env.CHECK_ONLY === "R26"){ try { await r26Runtime(page, ready); } catch(e){ ok("R99 runtime harness (R26)", false, e.message); } await b.close(); srv.close(); return; }
   try {
     // R01 built-in engine playthrough in two worlds
@@ -3545,6 +3893,8 @@ async function runtime(){
       }
     // R26 (P-011): promises in the real game
     await r26Runtime(page, ready);
+    // R27 (P-012): rewind last choice
+    await r27Runtime(page, ready, ECHO_URL);
   } catch(e){ ok("R99 runtime harness", false, e.message); }
   await b.close(); srv.close();
 }
