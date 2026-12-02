@@ -3423,17 +3423,25 @@ const Engine = (() => {
     return ok.length ? ok : TONE_FB[group][a][b];
   }
   /* The pair as tagged raw lines ({k:"tone", l}) for scene(); [] when no pair belongs here. raw = the scene's lines so far. */
-  function tonePair(s, x, tag, raw, blocked){
+  /* Line variety (fix round): each pool is walked in a fixed rotation by scene number, from an offset seeded by the series and
+     the pool, so a pool of n lines never repeats a line within n scenes (5 lines: never within 5) and nothing new is saved.
+     Works for any pool size (3 or more from the writer, 1 in the fallbacks). */
+  const toneRot = (s, list, pool) => list[(hash(String(s.series) + "|" + String(s.hero && s.hero.name) + "|" + pool) + (Number(s.sceneNo) || 0)) % list.length];
+  /* Mood gating (fix round): a sad scene keeps only a calm pair (a joke or a shout reads wrong there); a battle scene gets the
+     hero's line only, because whoever speaks in a fight may be the opponent (QA: a mentor who was the duel opponent reacted). */
+  function tonePair(s, x, tag, raw, blocked, mood){
     const tone = s && s.toneUse;
     if(blocked || !TONE_KEYS.includes(tone) || !raw.some(e => e.k === "react")) return [];
+    if(mood === "sad" && tone !== "calm") return [];
     const tr = rng((seriesSeed(s) ^ hash("tone|" + tone + "|" + (s.sceneNo || 0))) >>> 0);
     const key = TONE_TAGS.includes(tag) && tag !== "custom" ? tag : "custom";
-    const out = [{k:"tone", l:"H|" + pickR(tr, toneList("hero", tone, key))}];
+    const out = [{k:"tone", l:"H|" + toneRot(s, toneList("hero", tone, key), "hero|" + tone + "|" + key)}];
+    if(mood === "battle") return out;
     const known = new Set((Array.isArray(s.cast) ? s.cast : []).map(c => String(c && c.name).toLowerCase()));
     const met = ["A","R","M"].filter(k => x[k] && known.has(String(x[k]).toLowerCase()) && String(x[k]).toLowerCase() !== String(x.H).toLowerCase());
     const here = met.filter(k => raw.some(e => e.l[0] === k));
     const pool = here.length ? here : met;
-    if(pool.length){ const who = pickR(tr, pool); out.push({k:"tone", l: who + "|" + pickR(tr, toneList("react", TONE_ROLE[who], tone))}); }
+    if(pool.length){ const who = pickR(tr, pool); out.push({k:"tone", l: who + "|" + toneRot(s, toneList("react", TONE_ROLE[who], tone), "react|" + who + "|" + tone)}); }
     return out;
   }
 
@@ -3534,7 +3542,7 @@ const Engine = (() => {
     else add("body", ...tpl.b);
     if(!bd && !last && (!tpl.chain || r() < .35)) add("twist", "N|" + pickR(r, TWISTS));
     /* tone:begin (P-010) the delivery pair, right after the react beat (R24a strips this block to rebuild the pre-tone engine) */
-    const tp = tonePair(s, x, tag, raw, !!(bd || seTpl));
+    const tp = tonePair(s, x, tag, raw, !!(bd || seTpl), (tpl.follow ? tpl.follow.mood : tpl.mood) || "calm");
     if(tp.length) raw.splice(raw.findIndex(e => e.k === "react") + 1, 0, ...tp);
     /* tone:end */
     const {beats, newChars, echoN} = fitBeats(raw, x, new Set(s.cast.map(c => c.name.toLowerCase())));
