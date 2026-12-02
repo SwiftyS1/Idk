@@ -19,7 +19,7 @@ Template for each entry (newest first):
 
 ---
 
-## P-010 · Dialogue tones · PENDING
+## P-010 · Dialogue tones · APPROVED (2026-12-02, by the owner)
 - Date: 2026-12-02
 - Branch: `proposal/p-010-tones`
 - Builds on: P-009 (pending). Approving P-010 also approves P-009.
@@ -74,7 +74,7 @@ Template for each entry (newest first):
 - Not tested: real phones (especially iOS Safari scrolling), live Claude-written tone scenes (mocked only), screen readers.
 
 
-## P-009 · Emotion stickers · PENDING
+## P-009 · Emotion stickers · APPROVED (2026-12-02, with P-010)
 - Date: 2026-12-02
 - Branch: `proposal/p-009-emotes`
 - Builds on: the approved version (P-008 and earlier).
