@@ -671,6 +671,33 @@ button{cursor:pointer}
   #choiceArea:has(>.tones:not([hidden])) .custom input,#choiceArea:has(>.tones:not([hidden])) .custom button{padding-block:9px}
 }
 @media (prefers-reduced-motion:reduce){.tone-chip,.tone-chip .ti{animation:none!important;transition:none!important}}
+/* P-010 fix round: the choice step never grows under the HUD. While choosing, the box's inner column is capped at the screen height minus the HUD
+   (--hudb: the HUD's bottom per breakpoint, as for .loc: 53px desktop and landscape phones, 83px at 390-560, 110px under 390) minus room for the
+   nameplate and the box's bottom padding. The dialogue line keeps its own small cap and scrolls if it is long, so it stays readable; #choiceArea
+   takes the rest and scrolls (the tone row scrolls with the choices). A soft fade at the bottom edge hints that more choices are below
+   (scroll-driven, so it only shows while there is more to scroll; browsers without scroll timelines get a thin gold scrollbar instead). */
+#app{--hudb:53px}
+@media (max-width:560px){#app{--hudb:83px}}
+@media (max-width:389.98px){#app{--hudb:110px}}
+#app.choosing .box-inner{display:flex;flex-direction:column;max-height:calc(100vh - var(--hudb) - 40px - env(safe-area-inset-bottom,0px));max-height:calc(100dvh - var(--hudb) - 40px - env(safe-area-inset-bottom,0px))}
+#app.choosing .dlg{flex:none;max-height:30vh;max-height:30dvh;overflow-y:auto;overscroll-behavior:contain}
+#app.choosing .quick{flex:none}
+#app.choosing #choiceArea{flex:0 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;margin-inline:-6px;padding:0 6px 4px;scrollbar-width:thin;scrollbar-color:rgba(255,209,102,.55) transparent}
+@media (max-height:560px){#app.choosing .dlg{min-height:0;padding:20px 18px 12px}#app.choosing .dlg p{font-size:15.5px;line-height:1.6}}
+/* Landscape phones (short and wide): the line and quick buttons on the left, the tone row and choices on the right, so the choices get the full height. */
+@media (max-height:500px) and (min-width:540px){
+  #app.choosing .box-inner{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);grid-template-rows:auto 1fr;column-gap:12px;align-items:start}
+  #app.choosing .dlg{grid-column:1;grid-row:1;max-height:calc(100dvh - var(--hudb) - 110px)}
+  #app.choosing .quick{grid-column:1;grid-row:2;justify-content:flex-start}
+  #app.choosing #choiceArea{grid-column:2;grid-row:1/3;align-self:stretch;max-height:calc(100dvh - var(--hudb) - 40px - env(safe-area-inset-bottom,0px))}
+  #app.choosing #choiceArea>.tones{margin-top:10px}
+}
+@property --fadeb{syntax:"<length>";inherits:false;initial-value:0px}
+@keyframes choicefade{from{--fadeb:34px}90%{--fadeb:34px}to{--fadeb:0px}}
+@supports (animation-timeline:scroll()){
+  #app.choosing #choiceArea{-webkit-mask-image:linear-gradient(#000 calc(100% - var(--fadeb)),rgba(0,0,0,.15));mask-image:linear-gradient(#000 calc(100% - var(--fadeb)),rgba(0,0,0,.15));animation:choicefade linear both;animation-timeline:scroll(self)}
+  @media (prefers-reduced-motion:reduce){#app.choosing #choiceArea{animation:choicefade linear both!important;animation-timeline:scroll(self)!important}}
+}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* Lead fix (P-008 round 2): on very short narrow phones the OP keeps only the people; World and Story still roll in the ED. */

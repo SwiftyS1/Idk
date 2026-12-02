@@ -3033,6 +3033,39 @@ async function runtime(){
           }
           ok("R24f badge at 10 via the toast queue, Menu style line, season epilogue from 5 tones", !bad.length, bad.slice(0, 5).join("; ") || "Still Water-style badge once, Menu 9 -> 10, not set yet, epilogue at 5 and not at 4");
         }
+
+        // R25b (P-010 fix round): on short screens the choice step never grows under the HUD. Four 100+ character choices (three plus a
+        // special) and a long line, with the tone row showing, at 320x568 and landscape 568x320: the row and the nameplate start at or below
+        // the HUD's bottom, the last choice and the custom box can be reached by scrolling #choiceArea, and nothing scrolls sideways.
+        { const bad = [], long = "You decide to walk straight up to the stranger at the gate and ask what they really want from everyone, right now";
+          const sc = {location:"Yard", mood:"calm", beats:[{speaker:"Narrator",text:"One."},{speaker:"Tess",text:"The old clock tower groans above the yard while everyone pretends not to watch you. Somewhere a door slams, and the stranger at the gate smiles like they already know what you will say next."}],
+            choices:[{text:long, tag:"power"}, {text:long, tag:"bond"}, {text:long, tag:"resolve"}], special:{text:long, tag:"power", min:3}};
+          for(const [w, h] of [[320, 568], [568, 320]]){
+            const p = await page(seed(story("Tone Fit", {tone:"fierce", stats:{power:8,bond:8,resolve:8}, scene:sc})), w, h);
+            await p.click("#continueBtn"); await ready(p);
+            if(!(await toChoices(p))) { bad.push(`${w}x${h}: no choices`); await p.close(); continue; }
+            await p.waitForTimeout(400);
+            const m = await p.evaluate(() => {
+              const R = e => e.getBoundingClientRect(), hb = R(document.getElementById("hud")).bottom, ca = document.getElementById("choiceArea"), row = document.getElementById("toneRow");
+              const out = {hud: Math.round(hb), row: row && !row.hidden ? Math.round(R(row).top) : null, name: Math.round(R(document.getElementById("nameplate")).top),
+                n: ca.querySelectorAll(".choice").length, sw: document.documentElement.scrollWidth, vw: innerWidth, unreached: []};
+              for(const el of ca.querySelectorAll(".choice,.custom")){
+                el.scrollIntoView({block: "nearest"});
+                const r = R(el), c = R(ca), top = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 20));
+                if(r.top < c.top - 1 || r.bottom > c.bottom + 1 || r.top < hb || !(top && el.contains(top))) out.unreached.push((el.textContent || "").slice(0, 20));
+              }
+              ca.scrollTop = 0; return out; });
+            if(m.row === null) bad.push(`${w}x${h}: tone row not shown`);
+            else if(m.row < m.hud) bad.push(`${w}x${h}: tone row top ${m.row} under the HUD (${m.hud})`);
+            if(m.name < m.hud - 1) bad.push(`${w}x${h}: nameplate ${m.name} under the HUD (${m.hud})`);
+            if(m.n !== 4) bad.push(`${w}x${h}: ${m.n} choices`);
+            if(m.unreached.length) bad.push(`${w}x${h}: not reachable by scrolling: ${JSON.stringify(m.unreached)}`);
+            if(m.sw > m.vw) bad.push(`${w}x${h}: sideways scroll ${m.sw} > ${m.vw}`);
+            if(p.errs.length) bad.push(errs(p));
+            await p.close();
+          }
+          ok("R25b short screens: tone row and choices stay below the HUD, all choices reachable by scrolling", !bad.length, bad.slice(0, 5).join("; ") || "320x568 and 568x320 with four 112-character choices, a long line and the row");
+        }
       }
   } catch(e){ ok("R99 runtime harness", false, e.message); }
   await b.close(); srv.close();
