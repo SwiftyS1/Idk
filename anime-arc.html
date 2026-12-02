@@ -732,6 +732,49 @@ button{cursor:pointer}
 #promiseList li[data-st=kept]>:is(.pst,small,span:last-child:not(:first-child),span:only-child){border-color:rgba(255,199,211,.6);background:rgba(245,138,162,.3);color:#fff1f4}
 #promiseList li[data-st=slipped]>:is(.pst,small,span:last-child:not(:first-child),span:only-child){border-color:rgba(182,174,214,.22);background:transparent;color:#a99fc6}
 @media (prefers-reduced-motion:reduce){.choice.promise::after{animation:none!important;display:none}}
+/* P-012 Rewind last choice (artist). The row is the last child of #choiceArea, under the custom form. It is a quiet, dashed "system" control,
+   never a story choice: no tag, no 1-9 key, muted text, centred and narrower than the choices. Every state keeps 44px targets.
+   Confirm: the question, then "Yes, rewind" (filled lavender, primary) and "Keep it" (ghost) side by side. The row is its own inline-size
+   container, so when it is narrower than about 340px (320px phones) the question takes its own line above the two buttons.
+   Used: the button stays (disabled, dotted, dimmer) with its reason in plain text, so it never silently does nothing (L26); not red.
+   #app.rewinding: one VHS-rewind pass (~380ms) over the stage and the dialogue box: scanlines sliding up, a bright tracking band running
+   bottom to top, and a backdrop desaturation. pointer-events:none, so it never blocks a tap. It sits at z-index 7 like #flash: above the
+   box (6), below the HUD (10), the Menu panel (11) and toasts (12) (L20, L32). Reduced motion: no lines or movement, just a soft grey veil. */
+.rewind-row{container-type:inline-size;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;margin-top:12px;min-width:0}
+.rewind-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;max-width:100%;margin:0;padding:0 18px;border:1px dashed rgba(182,174,214,.42);border-radius:999px;background:transparent;color:var(--muted);font-family:var(--f-ui);font-weight:700;font-size:13px;line-height:1.2;letter-spacing:.04em;white-space:nowrap;cursor:pointer;transition:color .15s,border-color .15s,background-color .15s}
+.rewind-btn:hover:not(:disabled){color:var(--fg);border-color:rgba(201,184,255,.75);background:rgba(201,184,255,.07)}
+.rewind-btn:focus-visible,.rewind-yes:focus-visible,.rewind-no:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.rewind-btn:disabled,.rewind-btn.used{cursor:default;white-space:normal;text-align:center;color:#8d85ad;border-style:dotted;border-color:rgba(182,174,214,.24);background:rgba(255,255,255,.02);font-weight:500;letter-spacing:.02em}
+.rewind-row.confirm{width:100%;max-width:440px;margin-inline:auto;padding:6px;border-radius:14px;border:1px dashed rgba(201,184,255,.45);background:rgba(18,14,40,.85);animation:rwconfirm .16s ease-out}
+.rewind-row .rq{flex:0 1 auto;min-width:0;padding-left:6px;color:#e6defd;font-family:var(--f-ui);font-weight:700;font-size:14px;line-height:1.25}
+.rewind-yes,.rewind-no{flex:1 1 0;min-width:0;min-height:44px;margin:0;padding:0 12px;border-radius:11px;font-family:var(--f-ui);font-weight:700;font-size:14px;line-height:1.15;white-space:nowrap;cursor:pointer}
+.rewind-yes{border:0;background:linear-gradient(180deg,#d9cdff,#a995f2);color:#160f33;box-shadow:0 2px 10px rgba(169,149,242,.28)}
+.rewind-yes:hover{background:linear-gradient(180deg,#e6dcff,#b8a6f7)}
+.rewind-no{border:1px solid var(--line);background:transparent;color:var(--fg)}
+.rewind-no:hover{background:rgba(255,255,255,.06)}
+@container (max-width:340px){
+  .rewind-row .rq{flex:1 1 100%;padding:2px 0 0;text-align:center}
+}
+@keyframes rwconfirm{from{opacity:0;transform:translateY(4px)}}
+#rewindStatus{position:relative;padding-left:22px}
+#rewindStatus::before{content:"\21BA";position:absolute;left:2px;top:0;color:#c9b8ff;font-weight:700}
+#app.rewinding::before{content:"";position:absolute;inset:0;z-index:7;pointer-events:none;opacity:0;
+  background:
+    linear-gradient(180deg,transparent 0 44%,rgba(230,222,255,.2) 47%,rgba(255,255,255,.34) 49%,rgba(230,222,255,.2) 51%,transparent 54% 100%) 0 0/100% 260% no-repeat,
+    repeating-linear-gradient(180deg,rgba(8,6,24,.38) 0 2px,transparent 2px 5px) 0 0/100% 50px,
+    linear-gradient(180deg,rgba(110,231,255,.06),rgba(201,184,255,.1));
+  -webkit-backdrop-filter:saturate(.35) contrast(1.06);backdrop-filter:saturate(.35) contrast(1.06);
+  animation:vhsrewind .38s linear both}
+@keyframes vhsrewind{
+  0%{opacity:0;background-position:0 -10%,0 0,0 0}
+  14%{opacity:1}
+  80%{opacity:1}
+  100%{opacity:0;background-position:0 110%,0 -150px,0 0}
+}
+@media (prefers-reduced-motion:reduce){
+  .rewind-row.confirm{animation:none!important}
+  #app.rewinding::before{background:rgba(20,16,44,.18);animation:none!important;opacity:1}
+}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* Lead fix (P-008 round 2): on very short narrow phones the OP keeps only the people; World and Story still roll in the ED. */
@@ -3293,6 +3336,25 @@ const Engine = (() => {
     "Another season is on its way, and {H} is ready."
   ];
 
+  // Rewind (P-012): toast lines when the player takes back their last choice, and lines for the spent button. No slots.
+  const REWIND_LINES = {
+    toast: [
+      "Wait. Let me think that over.",
+      "One more go. Deep breath.",
+      "Rewind! Pick again.",
+      "Hold on. Taking a second look.",
+      "Back we go. New chance!",
+      "Hmm. Let me try another path.",
+      "Time loops back. Ready again.",
+      "Okay, breathe in. Choosing again."
+    ],
+    used: [
+      "Rewind used. Back next episode.",
+      "Rewind's resting. Back next episode.",
+      "Spent for now. Returns next episode."
+    ]
+  };
+
   // Promises (P-011): vows made at bond moments, kept by picking the same tag later. Lines are plain text; {N} is the character's name (mid-sentence only).
   const PROMISE_LINES = {
     vow: {
@@ -4405,6 +4467,14 @@ const sfx = {
         // Clash! miss: a dull, soft thud (low and muffled, nothing harsh). Ends by about 0.3 s.
         synth(d, 120, t, .26, "sine", .9, {slideTo:58});
         noiseHit(d, t, .14, .45, "lowpass", 420, 160);
+      }
+      else if(kind==="rewind"){
+        // P-012 rewind: a quiet "tape rewind" chirp. Two quick falling sweeps (like a cassette spooling back) over a thin falling hiss,
+        // then a tiny soft stop-click. Quieter than "echo"; ends by about 0.42 s.
+        noiseHit(d, t, .3, .07, "bandpass", 3400, 700);
+        synth(d, 1700, t, .16, "triangle", .11, {slideTo:620, lp:3200});
+        synth(d, 1350, t+.12, .22, "triangle", .1, {slideTo:300, lp:2600, lpTo:900});
+        synth(d, 210, t+.34, .06, "sine", .18);
       }
       else if(kind==="clash_win"){
         // Clash! result: a short rising flourish (a quick major run up to a ringing top note). Ends by about 0.55 s.
