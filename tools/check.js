@@ -1044,8 +1044,9 @@ try {
         const sc = ENG24.scene(Object.assign({}, s, {toneUse:t}), act, tag); n++;
         if(sc.beats.length > 10){ bad.push(`${world} ${seed} ${label} ${t}: ${sc.beats.length} beats`); continue; }
         const known = ["A","R","M"].filter(k => s.cast.some(c => c.name.toLowerCase() === names[k].toLowerCase()));
-        const want = !!(s.scene && act && !s.bondDue && !s.seasonEnding);
-        const len = known.length ? 2 : 1, d = sc.beats.length - r0.beats.length;
+        // Fix round: a sad scene keeps only a calm pair; a battle scene gets the hero's line only (no reaction).
+        const want = !!(s.scene && act && !s.bondDue && !s.seasonEnding) && !(r0.mood === "sad" && t !== "calm");
+        const len = known.length && r0.mood !== "battle" ? 2 : 1, d = sc.beats.length - r0.beats.length;
         if(!want){ if(d){ bad.push(`${world} ${seed} ${label} ${t}: a pair where none belongs`); } continue; }
         const u = ENGU.scene(s, act, tag).beats.length;
         if(u + len > 10){ if(d) bad.push(`${world} ${seed} ${label} ${t}: an over-long pair was kept`); else dropped++; continue; }
@@ -1110,6 +1111,87 @@ try {
   eq(R.toneBadge({badges:{calm:{name:"Zen Master", desc:"Calm x10"}}}, "calm"), {name:"Zen Master", desc:"Calm x10"}, "writer badge");
   ok("R24f tone rules: sanitize, T cycle, Menu line, usual style, badges at 10", !bad.length, bad.slice(0, 6).join("; ") || "17 rule cases");
 } catch(e){ ok("R24f tone rules: sanitize, T cycle, Menu line, usual style, badges at 10", false, e.message); }
+
+/* R25 (P-010 fix round). R25a: the hero and react lines read naturally (contractions, no stiff "I will" / "Let us"), in the
+   writer's TONE_LINES and the built-in fallbacks. R25c: no joking or fierce pair in a sad scene, and no reaction at all in a
+   battle scene (whoever speaks in a fight may be the opponent), across worlds and seeds. R25d: over 40 scenes of one tone no
+   hero line repeats within 5 scenes. R25a and R25d need the writer's rewrite (5+ lines per pool): until it is merged they
+   SKIP with a note (R25a still names how many old lines would fail). */
+const R25_STIFF = /\b(I will|I am|Let us|do not|will not|We are|cannot)\b/;
+const R25_POOLS = T => {
+  const out = [];
+  if(!T || typeof T !== "object") return out;
+  for(const t of R24_TONES){
+    for(const k of ["power","bond","resolve","custom"]) out.push([`hero.${t}.${k}`, T.hero && T.hero[t] && T.hero[t][k]]);
+    for(const r of ["ally","rival","mentor"]) out.push([`react.${r}.${t}`, T.react && T.react[r] && T.react[r][t]]);
+  }
+  return out;
+};
+const R25_READY = () => { const T = ENG24 && ENG24.toneLines(); const p = R25_POOLS(T); return !!p.length && p.every(([, a]) => Array.isArray(a) && a.length >= 5); };
+try {
+  if(!ENG24) throw new Error("the engine did not load (see R24a)");
+  const bad = [], fb = [];
+  for(const [id, a] of R25_POOLS(ENG24.toneFallback)) (a || []).forEach(l => { if(R25_STIFF.test(l)) fb.push(`fallback ${id}: ${JSON.stringify(l)}`); });
+  const T = ENG24.toneLines();
+  for(const [id, a] of R25_POOLS(T)) (Array.isArray(a) ? a : []).forEach(l => { if(typeof l === "string" && R25_STIFF.test(l)) bad.push(`${id}: ${JSON.stringify(l)}`); });
+  if(fb.length) ok("R25a tone lines use natural contractions", false, fb.slice(0, 4).join("; "));
+  else if(T === null) skip("R25a tone lines use natural contractions", "SKIPPED: TONE_LINES not merged (fallbacks pass)");
+  else if(!R25_READY()) skip("R25a tone lines use natural contractions", `SKIPPED until the writer's 5-per-pool rewrite lands: ${bad.length} current lines would fail, e.g. ${bad.slice(0, 2).join("; ")}`);
+  else ok("R25a tone lines use natural contractions", !bad.length, bad.slice(0, 5).join("; ") || `${R25_POOLS(T).length} pools, fallbacks clean`);
+} catch(e){ ok("R25a tone lines use natural contractions", false, e.message); }
+
+try {
+  if(!ENG24 || !ENG24_0) throw new Error("the engine did not load (see R24a)");
+  const bad = [];
+  let sad = 0, battle = 0, sadCalm = 0;
+  for(const world of R24_WORLDS) for(let seed = 0; seed < 12; seed++){
+    const {names, out} = r24Cases(ENG24, world, seed);
+    for(const [label, s, act, tag] of out){
+      const r0 = ENG24_0.scene(s, act, tag);
+      if(r0.mood !== "sad" && r0.mood !== "battle") continue;
+      const castNames = ["A","R","M"].map(k => names[k].toLowerCase());
+      for(const t of R24_TONES){
+        const sc = ENG24.scene(Object.assign({}, s, {toneUse:t}), act, tag), d = sc.beats.length - r0.beats.length;
+        if(sc.mood !== r0.mood){ bad.push(`${world} ${seed} ${label}: mood changed`); continue; }
+        if(r0.mood === "sad"){ sad++; if(t !== "calm" && d) bad.push(`${world} ${seed} ${label}: ${t} pair in a sad scene`); if(t === "calm" && d) sadCalm++; }
+        else {
+          battle++;
+          if(d > 1) bad.push(`${world} ${seed} ${label} ${t}: a reaction in a battle scene`);
+          // whoever is in the fight (speaks or is named anywhere in the scene) never gets a line added by the tone
+          const added = sc.beats.filter((b, i) => i > 0 && i <= d).map(b => b.speaker.toLowerCase());
+          if(added.some(n => castNames.includes(n))) bad.push(`${world} ${seed} ${label} ${t}: ${added.join("/")} reacts in a fight`);
+        }
+      }
+    }
+    if(bad.length > 8) break;
+  }
+  if(!sad || !battle) bad.push(`sweep found ${sad} sad and ${battle} battle toned scenes`);
+  ok("R25c no joking/fierce pair in sad scenes, no reaction (so never the opponent) in battle scenes", !bad.length, bad.slice(0, 6).join("; ") || `${sad} sad (${sadCalm} calm pairs kept), ${battle} battle toned scenes`);
+} catch(e){ ok("R25c no joking/fierce pair in sad scenes, no reaction (so never the opponent) in battle scenes", false, e.message); }
+
+try {
+  if(!ENG24 || !ENG24_0) throw new Error("the engine did not load (see R24a)");
+  if(!R25_READY()) skip("R25d no hero line repeats within 5 scenes of one tone", "SKIPPED until the writer's 5-per-pool TONE_LINES lands (pools have fewer than 5 lines)");
+  else {
+    const bad = [], tags = ["power","bond","resolve",undefined];
+    let runs = 0, lines = 0;
+    for(const world of R24_WORLDS) for(let seed = 0; seed < 4; seed++) for(const t of R24_TONES){
+      const names = ENG24.roles({series:"Variety " + seed, hero:{name:"Tess"}, world}), hist = [];
+      for(let n = 0; n < 40; n++){
+        const s = {series:"Variety " + seed, hero:{name:"Tess", power:"wind magic"}, world, ep:2 + Math.floor(n / 5), sceneInEp:n % 5 === 4 ? 3 : n % 5, sceneNo:100 + n,
+          stats:{power:5,bond:5,resolve:5}, cast:[{name:names.A},{name:names.R},{name:names.M}], scene:{location:"X", beats:[]}, toneUse:t};
+        const tag = tags[(n * 7 + seed) % 4], act = tag ? "I act" : "I try something odd";
+        const sc = ENG24.scene(s, act, tag), r0 = ENG24_0.scene(s, act, tag);
+        const h = sc.beats.length > r0.beats.length ? sc.beats[1].text : null;
+        if(h){ lines++; if(hist.slice(-4).includes(h)) bad.push(`${world} ${seed} ${t} scene ${n}: "${h}" again within 5`); }
+        hist.push(h);
+      }
+      runs++;
+      if(bad.length > 6) break;
+    }
+    ok("R25d no hero line repeats within 5 scenes of one tone", !bad.length, bad.slice(0, 5).join("; ") || `${runs} runs of 40 scenes, ${lines} hero lines, no repeat within 5`);
+  }
+} catch(e){ ok("R25d no hero line repeats within 5 scenes of one tone", false, e.message); }
 
 /* ---------- runtime checks ---------- */
 const MOCK = (delay) => `window.__calls=0;window.__prompts=[];window.claude={use:async n=>n==='sample'?Object.assign(async()=>({text:''}),{json:async(p,o)=>{window.__calls++;window.__prompts.push(p);await new Promise((r,j)=>{const t=setTimeout(r,${delay});o&&o.signal&&o.signal.addEventListener('abort',()=>{clearTimeout(t);j({code:'cancelled'})})});const fin=p.includes('FINAL scene');return {episodeTitle:p.includes('FIRST scene')?'Ep':'',location:'Rooftop',time:'dusk',mood:fin?'battle':'calm',beats:[{speaker:'Narrator',text:'Beat one.'},{speaker:'Rin',text:'Beat two!'}],choices:[{text:'A',tag:'power'},{text:'B',tag:'bond'},{text:'C',tag:'resolve'}],special:{text:'Big',tag:'power',min:3},newCharacters:[{name:'Rin',role:'Rival',color:'#ff0000'}],bondChanges:{Rin:2,rin:2,RIN:2},memory:'m',episodeEnd:fin,nextEpisodeTitle:fin?'Next':'',keyChoice:fin?'k':''}}}):null};`;
