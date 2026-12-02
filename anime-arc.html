@@ -3345,6 +3345,22 @@ const Engine = (() => {
     "Another season is on its way, and {H} is ready."
   ];
 
+  // Story intensity (P-013): Gentle / Standard. Prompt text, labels and the peril cards Gentle skips. No slots.
+  const INTENSITY_LINES = {
+    gentlePrompt: "INTENSITY: Gentle. Describe no injuries or pain. Villains are menacing but never cruel. Stakes are places, promises and contests. Nobody dies: use missing, captured, changed sides or retired instead. Fights are energy and spectacle. Sad scenes end with someone there. This overrides the Dark vibe wherever they conflict.",
+    floor: "Always: no gore, no sexual content, no self-harm, and no real-world hate, in every mode.",
+    labels: { gentle: "Gentle", standard: "Standard" },
+    desc: {
+      gentle: "Softer stakes, no injuries, and nobody dies. Fights are all spectacle.",
+      standard: "Full drama and real stakes, still fine for teens. This is the default."
+    },
+    setupHelp: "You can change this any time in the Menu.",
+    menuStatus: "Story intensity: {L}",
+    toast: { gentle: "Gentle it is. Softer stakes ahead.", standard: "Standard it is. Full drama ahead." },
+    skipTitles: ["Poison", "Hostage", "Ultimatum", "Countdown to dawn", "Captured", "Ransom note", "Rain funeral", "Possessed friend"],
+    bannedWords: ["blood", "bleed", "gore", "corpse", "stab", "slaughter", "mutilat", "torture", "decapitat", "entrails", "wound", "massacre"]
+  };
+
   // Rewind (P-012): toast lines when the player takes back their last choice, and lines for the spent button. No slots.
   const REWIND_LINES = {
     toast: [
