@@ -213,3 +213,15 @@ Format: **ID. Title** · what happened · root cause · rule · how it's checked
 - **What:** a fix appended `// P-013: display only` in the middle of a one-line statement chain, before `info.append(b);`. The comment silently disabled the append, so every cast name vanished from the Menu. All 122 checks and two QA rounds missed it, because no check looked for the names.
 - **Rule:** never add a `//` comment to a line that has more statements after the insertion point. Put the comment at the very end or on its own line. After editing a dense one-line chain, diff the line against the old one and confirm that every statement is still live.
 - **Check:** R28h now asserts that every cast member's name is in the Menu cast list.
+
+**L39. Hiding the focused control dropped focus to the page**
+- What (P-014 QA): pressing Enter on a focused Duo button used the duo, but `useDuo` set `duoBtn.hidden = true` before testing `document.activeElement === duoBtn`. A hidden element loses focus at once, so the test was always false and focus fell to `<body>`: Tab and the clash keys no longer started from the clash.
+- Root cause: the focus check ran after the change that removes focus.
+- Rule: move focus to a safe element FIRST (the overlay, the next control, or `#dlg`), then hide or disable the focused control. Test it with the keyboard: Tab to the control, press Enter, and check `document.activeElement`.
+- Check: R29h.
+
+**L40. Two text spans shown together ran into one line**
+- What (P-014 QA): a Soulbound partner's two after-lines were two inline spans in `#duoLines`, so at 390 px the second line started mid-row right after the first ("...together. Always.") and read as one garbled sentence.
+- Root cause: the spans were tested with one line only (a non-Soulbound partner), and nothing put them on their own rows or between separators.
+- Rule: any two text pieces that can show at the same time each get their own line (block layout) or a visible separator. Test the case that shows the most pieces, at 390 px.
+- Check: R29j (bond 9: the two spans' rows must not overlap).

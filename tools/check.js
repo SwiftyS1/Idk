@@ -2093,7 +2093,7 @@ try {
   ok("R29a duo rules: bond 6+, alive, not in the tutorial, once per clash, A/R/M tie-break, capped at A, d counts as a hit", !bad.length, bad.slice(0, 6).join("; ") || "eligibility, tie-break, offer, marks and cap all as specified");
 } catch(e){ ok("R29a duo rules: bond 6+, alive, not in the tutorial, once per clash, A/R/M tie-break, capped at A, d counts as a hit", false, e.message); }
 
-/* R29b: Engine.duoText in all 12 worlds x 3 roles x 24 episodes for every kind (name, Soulbound name, call, after,
+/* R29b: Engine.duoText in all 12 worlds (and with long hero and partner names cut at their caps: no space before punctuation) x 3 roles x 24 episodes for every kind (name, Soulbound name, call, after,
    Soulbound after): filled, within the cap (60 for names, 200 for lines), no slot left, no emoji, no banned words, no
    lowercase sentence start, the same text for the same series, partner and episode. The writer's DUO_LINES, when merged,
    must have the agreed shape (6 names per world, 4 Soulbound names, 5 calls and 4 after-lines per role, one Soulbound
@@ -2141,11 +2141,23 @@ try {
   }
   // Every one of a world's 6 names can come up (24 episodes x 3 partners per world and role).
   if(D) for(const w of worlds){ const all = new Set(["A","R","M"].flatMap(r => [...(seen[`${w}/${r}/name`] || [])])); if(all.size < 4) bad.push(`${w}: only ${all.size} distinct attack names`); }
+  // QA (fix round 1): a long hero or partner name is cut at its cap by clean() and can end in a space; no fill may leave a
+  // space before punctuation ("Skies ! Go on three!"). Names are cut the way sanitizeSave cuts them (24 hero, 30 cast).
+  const cut = (t, n) => String(t).replace(/\s+/g, " ").trim().slice(0, n);
+  let nLong = 0;
+  for(const world of worlds) for(const hero of ["Hero Of The Seven Skies And Beyond", "Princess Aurelia Starfall the Third", "Kai"]) for(const role of ["A","R","M"]) for(let ep = 1; ep <= 8; ep++){
+    const s = {series:"Long Names " + ep, hero:{name:cut(hero, 24), power:"wind magic"}, world, ep, sceneInEp:2, sceneNo:ep * 5, stats:{power:5,bond:5,resolve:5}, cast:[], scene:{}};
+    const partner = cut(["Sir Reginald Moonwhisper of the Eastern Isles", "Mio"][ep % 2], 30);
+    for(const [kind, soul] of [["name",false],["name",true],["call",false],["after",false],["afterSoul",true]]){
+      const t = ENG.duoText(s, kind, role, ep, partner, soul); nLong++;
+      if(t && (/\s[!?.,;:]/.test(t.text) || / {2}/.test(t.text) || /\s$/.test(t.speaker))) bad.push(`long names ${world}/${role}/${kind}: "${t.text.slice(0, 80)}"`);
+    }
+  }
   if(ENG.duoText({series:"x", hero:{name:"T", power:"p"}, world:"academy", ep:1}, "name", "Z", 1, "Mio") !== null) bad.push("role Z gave text");
   if(ENG.duoText({series:"x", hero:{name:"T", power:"p"}, world:"academy", ep:1}, "boom", "A", 1, "Mio") !== null) bad.push("unknown kind gave text");
   if(D && fb) bad.push(`${fb} of ${n} texts fell back to generic lines: some DUO_LINES fields are missing or malformed`);
   ok("R29b duo text: 12 worlds x roles x kinds filled, capped, no slots, emoji or banned words, deterministic", !bad.length, bad.slice(0, 6).join("; ") ||
-    `${n} texts OK (${D ? "writer's DUO_LINES" : "generic fallback (DUO_LINES not merged yet)"})`);
+    `${n} texts + ${nLong} with long cut names OK (${D ? "writer's DUO_LINES" : "generic fallback (DUO_LINES not merged yet)"})`);
 } catch(e){ ok("R29b duo text: 12 worlds x roles x kinds filled, capped, no slots, emoji or banned words, deterministic", false, e.message); }
 
 /* R29f (node part): the engine with every "duo:begin ... duo:end" block stripped (the engine before P-014) builds the same
@@ -2329,6 +2341,63 @@ async function r29Runtime(page, ready, BASE_URL){
       if(p.errs.length) bad.push("reload" + errs(p));
       await p.close(); }
     ok("R29c duo in the real clash: offer rules, one use, auto-hit, capped at A, after-line, +1 bond on commit, D key, skip, reload", !bad.length, bad.slice(0, 6).join("; ") || notes.join("; "));
+  }
+
+  // R29h (QA fix round 1, L39): Tab to the Duo button and press Enter: it is used, and focus stays in the clash (not <body>).
+  // R29i: a Duo pressed (button or D) in the gap between rounds is queued and applies to the next round as it starts.
+  // R29j (L40): a Soulbound partner (bond 9) shows two after-lines; at 390 px they must not share a row.
+  { const bad = [], notes = [];
+    { const p = await open(MAN + SEEN + seed(story()), 390, 844);
+      if(await toClash(p)){
+        await live(p);
+        let on = false;
+        for(let i = 0; i < 4 && !on; i++){ await p.keyboard.press("Tab"); on = await p.evaluate(() => document.activeElement && document.activeElement.id === "clashDuo"); }
+        if(!on) bad.push("Tab never reached #clashDuo");
+        else {
+          await p.keyboard.press("Enter"); await p.waitForTimeout(80);
+          const v = await p.evaluate(() => ({tag: document.activeElement ? document.activeElement.tagName : "none", inClash: !!(document.activeElement && document.activeElement.closest && document.activeElement.closest("#clash")), c: window.__arcTest.clash()}));
+          if(v.tag === "BODY" || !v.inClash) bad.push("focus after Enter on Duo: " + v.tag);
+          if(!v.c || v.c.duoUsed !== "A") bad.push("Enter on the focused Duo did not use it " + JSON.stringify(v.c));
+          // Keys still work after it: Tab lands on Skip.
+          await p.keyboard.press("Tab");
+          if(!(await p.evaluate(() => document.activeElement && document.activeElement.id === "clashSkip"))) bad.push("Tab after the duo did not reach Skip");
+        }
+      } else bad.push("focus: clash never opened");
+      if(p.errs.length) bad.push("focus" + errs(p));
+      await p.close(); }
+    for(const how of ["button", "D key"]){
+      const p = await open(MAN + SEEN + seed(story()));
+      if(await toClash(p)){
+        const r1 = await round(p, "hit");
+        await p.waitForTimeout(100);   // inside the 650 ms gap
+        const g = await info(p);
+        if(!g || !g.locked || g.round !== 1) bad.push(`${how}: not in the gap ${JSON.stringify(g)}`);
+        if(how === "button") await p.evaluate(() => document.getElementById("clashDuo").click()); else await p.keyboard.press("d");
+        await p.waitForTimeout(900);
+        const c = await info(p);
+        if(r1.err || !c || c.duoUsed !== "A" || c.hits !== 2 || c.round !== 2) bad.push(`${how} in the gap: ${JSON.stringify(c)}`);
+        if(await pips(p) !== "hd-") bad.push(`${how} in the gap: pips ${await pips(p)}`);
+        if((await btn(p)).shown) bad.push(`${how} in the gap: button still shown`);
+      } else bad.push(how + ": clash never opened");
+      if(p.errs.length) bad.push(how + errs(p));
+      await p.close();
+    }
+    ok("R29h-i Duo button keeps focus in the clash on Enter (L39); a press between rounds is queued for the next round", !bad.length, bad.slice(0, 6).join("; ") || "Enter on Duo: focus stays in the clash, Tab reaches Skip; button and D in the gap apply to round 2");
+    bad.length = 0;
+    { const p = await open(MAN + SEEN + seed(story({cast:cast(9, 2, 3), hero:{name:"Hero Of The Seven Skies And Beyond", power:"wind"}})), 390, 844);
+      if(await toClash(p)){
+        await live(p); await p.click("#clashDuo");
+        for(const h of ["hit","hit"]) await round(p, h);
+        await waitClosed(p); await choicesUp(p);
+        const m = await p.evaluate(() => { const d = document.getElementById("duoLines"); const r = [...d.children].map(x => { const b = x.getBoundingClientRect(); return {top: b.top, bottom: b.bottom, text: x.textContent}; }); return {shown: !d.hidden, r}; });
+        if(!m.shown || m.r.length !== 2) bad.push("bond 9: want 2 after-lines " + JSON.stringify(m));
+        else if(m.r[1].top < m.r[0].bottom - 1) bad.push(`bond 9: the two after-lines share a row at 390 px ("${m.r[0].text.slice(-20)}" | "${m.r[1].text.slice(0, 20)}")`);
+        else notes.push("Soulbound after-lines on separate rows");
+        if(m.r.some(x => /\s[!?.,;:]/.test(x.text))) bad.push("space before punctuation " + JSON.stringify(m.r.map(x => x.text)));
+      } else bad.push("bond 9: clash never opened");
+      if(p.errs.length) bad.push("bond 9" + errs(p));
+      await p.close(); }
+    ok("R29j Soulbound after-lines (bond 9) on separate rows at 390 px (L40)", !bad.length, bad.slice(0, 6).join("; ") || notes.join("; "));
   }
 
   // R29d: tampered saves load and play with no crash, and without a duo they never earned.
@@ -2718,7 +2787,8 @@ async function runtime(){
      backup null" was the seed being written again into wiped storage). Over http the same reloads keep their storage. */
   // /echo-stub.html (P-006): the game with stub echo data filling whatever the writers' CHAIN_ECHOES don't (see withEchoStub).
   // /pre-p014.html (P-014, R29f): the game as it was before duo attacks, from git history (null if git can't find it).
-  const PRE014 = (() => { try{ const cp = require("child_process"), o = {cwd: path.dirname(FILE), encoding: "utf8", stdio: ["ignore","pipe","ignore"]}; const h = cp.execSync('git log --all --format=%H -1 --grep="^P-014 research: duo attacks"', o).trim(); return h ? cp.execSync(`git show ${h}:anime-arc.html`, Object.assign({maxBuffer: 1 << 26}, o)) : null; }catch(e){ return null; } })();
+  // Looked up from the game file's folder, then this script's repo, then the working directory (a copy outside a repo still finds it).
+  const PRE014 = (() => { const cp = require("child_process"); for(const cwd of [path.dirname(FILE), __dirname, process.cwd()]){ try{ const o = {cwd, encoding: "utf8", stdio: ["ignore","pipe","ignore"]}; const h = cp.execSync('git log --all --format=%H -1 --grep="^P-014 research: duo attacks"', o).trim(); if(h) return cp.execSync(`git show ${h}:anime-arc.html`, Object.assign({maxBuffer: 1 << 26}, o)); }catch(e){} } return null; })();
   const srv = require("http").createServer((q, r) => { r.writeHead(200, {"content-type":"text/html; charset=utf-8", "cache-control":"no-store"}); r.end(q.url.startsWith("/echo-stub.html") ? withEchoStub(fs.readFileSync(FILE, "utf8")) : q.url.startsWith("/pre-p014.html") && PRE014 ? PRE014 : fs.readFileSync(FILE)); });
   await new Promise(r => srv.listen(0, "127.0.0.1", r));
   const URL = `http://127.0.0.1:${srv.address().port}/anime-arc.html`, ECHO_URL = `http://127.0.0.1:${srv.address().port}/echo-stub.html`;
