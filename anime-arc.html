@@ -1647,7 +1647,7 @@ function duoUiSafe(){ try{ const u = Engine.duoUi(); if(u && typeof u === "objec
 /* Colours for the artist's --hc / --pc custom properties: only a checked hex value ever reaches a style (L06). */
 const DUO_HERO_HEX = "#ff4f8b";   // the hero's nameplate colour (speakerInfo)
 const duoHex = c => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? c : "#ff6fa0";
-const duoFill = (t, name, n) => clean(String(t || "").replace(/\{P\}/g, () => String(name || "")), n);
+const duoFill = (t, name, n) => clean(String(t || "").replace(/\{P\}/g, () => String(name || "").trim()), n);
 
 /* The state a choice would lead to, without touching the real one (used for prompts and prefetch). */
 function project(tag, special, system, pick){
@@ -4041,10 +4041,12 @@ const Engine = (() => {
     const pn = clean(partner, 30);
     const r = rng((seriesSeed(s) ^ hash("duo|" + kind + "|" + role + "|" + pn + "|" + (Number(ep) || 0))) >>> 0);
     const x = ctxFor(s, r); if(pn) x[role] = pn;
+    // A name cut at its cap by clean() can end in a space ("Hero Of The Seven Skies "): trim every fill, so no stray
+    // space lands before the punctuation after a slot. Display only: the stored name (and every seed) is unchanged.
     const raw = String(pickR(r, list));
     const m = isName ? null : /^([NHTARM])\|(.*)$/.exec(raw);
-    const text = capSent(clean(String(m ? m[2] : raw).replace(/\{(H|A|R|M)\}/g, (_, k) => x[k] || ""), isName ? 60 : 200));
-    return text ? {speaker: m ? speaker(m[1], x) : isName ? "" : x[role], text, fallback: !src.length} : null;
+    const text = capSent(clean(String(m ? m[2] : raw).replace(/\{(H|A|R|M)\}/g, (_, k) => String(x[k] || "").trim()), isName ? 60 : 200));
+    return text ? {speaker: m ? String(speaker(m[1], x)).trim() : isName ? "" : String(x[role] || "").trim(), text, fallback: !src.length} : null;
   }
   /* The button, its small note and the toast; {P} is the partner's name, filled by the game. */
   function duoUi(){
@@ -5598,6 +5600,7 @@ function openClash(sc){
     zone.style.left = zl + "%"; zone.style.width = zw + "%";
     roundEl.textContent = `Round ${round + 1} of ${CLASH_ROUNDS}`;
     start = last = performance.now(); locked = false;
+    if(duoQ){ duoQ = false; useDuo(true); }   // P-014: a Duo pressed in the gap between rounds applies to this round
   };
   const frame = now => {
     if(done) return;
@@ -5627,7 +5630,7 @@ function openClash(sc){
   const DUO_CALL_MS = 1200;
   const showDuoCall = () => {
     const soul = tierFor(duoMem.bond) >= 3, at = duoTextSafe(state, "name", duoRole, duoMem, soul), cl = duoTextSafe(state, "call", duoRole, duoMem, false);
-    call.querySelector(".duo-name").textContent = `${state.hero.name} + ${duoMem.name}` + (at ? `: ${at.text.replace(/[.!?]+$/, "")}!` : "!");
+    call.querySelector(".duo-name").textContent = `${state.hero.name.trim()} + ${duoMem.name.trim()}` + (at ? `: ${at.text.replace(/[.!?]+$/, "")}!` : "!");
     call.querySelector(".duo-line").textContent = cl ? cl.text : "";
     call.querySelector(".duo-l").innerHTML = animeSVG(state.hero.look, {id:"dul", expression:"smile", noGlow:true});
     call.querySelector(".duo-r").innerHTML = animeSVG(castLook(duoMem.name, duoMem.color, state.world), {id:"dur", expression:"smile", noGlow:true});
@@ -5636,13 +5639,17 @@ function openClash(sc){
     later(() => call.classList.remove("show"), DUO_CALL_MS);
     later(() => { call.hidden = true; }, DUO_CALL_MS + 250);
   };
-  const useDuo = () => {
-    if(!duoMem || locked || done || paused() || sc.clash.duo || round >= CLASH_ROUNDS) return;
+  let duoQ = false;
+  // L39: move focus off the button BEFORE hiding it, or it drops to <body>.
+  const duoBtnAway = () => { if(document.activeElement === duoBtn && $("panel").hidden) el.focus({preventScroll:true}); duoBtn.hidden = true; };
+  const useDuo = fromQueue => {
+    if(!duoMem || done || sc.clash.duo || round >= CLASH_ROUNDS || (!fromQueue && paused())) return;
+    // In the gap between rounds (the last round judged, the next not started yet): queue it for the next round.
+    if(locked){ duoQ = true; duoBtnAway(); return; }
     locked = true; hits++;
     sc.clash.duo = duoRole;
     if(pips[round]) pips[round].classList.add("hit", "duo");
-    duoBtn.hidden = true;
-    if(document.activeElement === duoBtn && $("panel").hidden) el.focus({preventScroll:true});
+    duoBtnAway();
     if(!reduceMotion() && !isGentle()){ bar.classList.add("flash-hit"); later(() => bar.classList.remove("flash-hit"), 250); }
     clashSfx("duo");
     showDuoCall();
@@ -5674,7 +5681,7 @@ function openClash(sc){
     tap(){ if(locked || done || paused()) return; judge(clashHit(clashPos(performance.now() - start, sweep), zl, zw)); },
     skip(){ if(!done) finish(CLASH_SKIP, true); },
     cancel(){ if(!done){ done = true; setClashGrade(sc, CLASH_SKIP); close(); } },   // Menu toggle turned off mid-clash: counts as skipped
-    duo(){ useDuo(); },
+    duo(){ useDuo(false); },
     info(){ return {round, hits, locked, done, zl, zw, pos: locked ? -1 : clashPos(performance.now() - start, sweep), duo: duoRole, duoUsed: sc.clash.duo || ""}; },   // read-only, for R21 / R29
   };
   inn.onclick = e => { e.stopPropagation(); if(e.target && e.target.closest && e.target.closest("#clashSkip,#clashDuo")) return; if(clashRun) clashRun.tap(); };
