@@ -1143,30 +1143,46 @@ button{cursor:pointer}
 .endcard.catchup .cu-cast>.cu-ally:only-child>.cu-art{grid-row:1 / span 3;margin:0}
 .endcard.catchup .cu-cast>.cu-ally:only-child>:not(.cu-art){grid-column:2}
 @media (max-width:359.98px){.endcard.catchup>.in{padding-inline:12px}.endcard.catchup .cu-cast{gap:5px}.cu-name{font-size:12.5px}.cu-role,.cu-hearts{font-size:11px}}
-/* 720px and wider: story (last time, so far) on the left; people, the promise and open threads on the right. Rows are fixed per piece, so a missing piece is an empty 0px row, never a hole;
-   row-gap is 0 and pieces carry their own bottom margin, so those empty rows add no space. "Last time" spans rows 5-6 and row 6 is the 1fr
-   track, so its extra height lands under the promise (row 6) and the promise sits right under the portraits instead of drifting down. */
+/* 720px and wider (P-016 fix 2): two bands, so neither column can leave a tall blank gap in the middle of the other.
+   Band 1 = "What just happened" | "Who's with you"; then the promise, full width; band 2 = "The story so far" | "Still open".
+   Each band is one grid row, so any spare height sits at the band's bottom, never between a heading and its text.
+   Rows are fixed per piece and row-gap is 0 (pieces carry their own bottom margin), so a missing piece leaves no space;
+   a band with one side missing gives the other side the full width. */
 @media (min-width:720px){
-  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in{max-width:760px;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:repeat(5,auto) 1fr;column-gap:26px;row-gap:0;padding-inline:26px}
+  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in{max-width:760px;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);column-gap:26px;row-gap:0;padding-inline:26px}
   .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in>*{grid-column:1 / -1;margin-bottom:9px}
   .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in>.sub{grid-row:1}
   .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in>#cuTitle{grid-row:2}
   .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in>.cu-where{grid-row:3;margin-bottom:14px}
   .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in>.cu-head{margin:0 0 7px}
+  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in>:is(.cu-lines,.cu-cast,.cu-promise,.cu-summary,.cu-threads){align-self:start;margin-bottom:14px}
+  /* band 1: what just happened | who's with you */
   .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in>.cu-head:has(+.cu-lines){grid-area:4 / 1}
-  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in>.cu-lines{grid-column:1;grid-row:5 / span 2;align-self:start;margin-bottom:14px}
-  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in>.cu-head:has(+.cu-summary){grid-area:7 / 1}
-  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in>.cu-summary{grid-area:8 / 1;margin-bottom:14px}
-  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in>.cu-head:has(+.cu-threads){grid-area:7 / 2}
-  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in>.cu-threads{grid-area:8 / 2;align-self:start;margin-bottom:14px}
+  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in>.cu-lines{grid-area:5 / 1}
   .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in>.cu-head:has(+.cu-cast){grid-area:4 / 2}
-  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in>.cu-cast{grid-area:5 / 2;align-self:start;margin-bottom:12px}
-  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in>.cu-promise{grid-area:6 / 2;align-self:start;margin-bottom:14px}
-  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in>.cu-next{grid-row:11}
-  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in>.row:last-child{grid-row:12;margin:0}
-  /* nothing for the right column (no allies, no promise): one centred column */
-  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in:not(:has(>.cu-cast,>.cu-promise)){max-width:520px;grid-template-columns:minmax(0,1fr);grid-template-rows:none}
-  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in:not(:has(>.cu-cast,>.cu-promise))>*{grid-column:1}
+  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in>.cu-cast{grid-area:5 / 2}
+  /* the promise: full width between the bands */
+  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in>.cu-promise{grid-area:6 / 1 / auto / -1;justify-self:center;width:min(100%,560px)}
+  /* band 2: the story so far | still open */
+  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in>.cu-head:has(+.cu-summary){grid-area:7 / 1}
+  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in>.cu-summary{grid-area:8 / 1}
+  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in>.cu-head:has(+.cu-threads){grid-area:7 / 2}
+  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in>.cu-threads{grid-area:8 / 2}
+  /* a band with one side missing: the other side takes the full width */
+  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in:not(:has(>.cu-cast))>:is(.cu-lines,.cu-head:has(+.cu-lines)){grid-column:1 / -1}
+  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in:not(:has(>.cu-lines))>:is(.cu-cast,.cu-head:has(+.cu-cast)){grid-column:1 / -1}
+  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in:not(:has(>.cu-threads))>:is(.cu-summary,.cu-head:has(+.cu-summary)){grid-column:1 / -1}
+  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in:not(:has(>.cu-summary))>:is(.cu-threads,.cu-head:has(+.cu-threads)){grid-column:1 / -1}
+  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in>.cu-next{grid-row:9}
+  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in>.row:last-child{grid-row:10;margin:0}
+  /* medium has no band 2: the promise sits under the ally, beside the lines (row 6 is the flexible track, so spare height lands under
+     the promise, not between the ally and the promise) */
+  .endcard.catchup[data-tier=medium]>.in:has(>.cu-cast){grid-template-rows:repeat(5,auto) 1fr}
+  .endcard.catchup[data-tier=medium]>.in:has(>.cu-cast)>.cu-lines{grid-row:5 / span 2}
+  .endcard.catchup[data-tier=medium]>.in:has(>.cu-cast)>.cu-promise{grid-area:6 / 2;justify-self:stretch;width:auto}
+  /* no people and no open threads: one narrower centred column */
+  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in:not(:has(>.cu-cast,>.cu-threads)){max-width:520px;grid-template-columns:minmax(0,1fr)}
+  .endcard.catchup:is([data-tier=medium],[data-tier=long])>.in:not(:has(>.cu-cast,>.cu-threads))>*{grid-column:1}
 }
 /* short landscape phones: a smaller title and portraits so more of the card is on screen */
 @media (min-width:720px) and (max-height:500px){
@@ -1250,13 +1266,14 @@ button{cursor:pointer}
 @media (max-width:719.98px) and (max-height:600px){.endcard.catchup[data-tier=long] .in>.row:last-child{padding:2px 0 calc(4px + env(safe-area-inset-bottom,0px))}.endcard.catchup[data-tier=long] ul.cu-lines{gap:1px}}
 /* 3. solid band under the HUD (the shared endcard band fades over its last 14px, right beside the HUD's series title) */
 .endcard.catchup::before{background:rgb(10,7,26);box-shadow:0 1px 0 rgba(195,180,245,.12)}
-/* more below: while the row is stuck (content under it), a 30px fade and a chevron above the buttons */
-.endcard.catchup .in>.row:last-child::after{content:"";position:absolute;left:50%;top:-14px;width:14px;height:8px;margin-left:-7px;pointer-events:none;opacity:0;
+/* more below: while the row is stuck (content under it), a fade and a chevron above the buttons. The fade is opaque for the 16px
+   just above the row and the chevron sits inside that opaque strip, so it never draws over visible text or hearts (P-016 fix 2) */
+.endcard.catchup .in>.row:last-child::after{content:"";position:absolute;left:50%;top:-13px;width:14px;height:8px;margin-left:-7px;pointer-events:none;opacity:0;
   background:#c3b4f5;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 8'%3E%3Cpath d='M1 1l6 6 6-6' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
   mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 8'%3E%3Cpath d='M1 1l6 6 6-6' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}
 @supports (container-type:scroll-state){
   @container scroll-state(stuck:bottom){
-    .endcard.catchup .in>.row:last-child::before{top:-30px;background:linear-gradient(180deg,rgba(23,18,50,0),var(--cu-bg) 30px)}
+    .endcard.catchup .in>.row:last-child::before{top:-38px;background:linear-gradient(180deg,rgba(23,18,50,0),var(--cu-bg) 22px)}
     .endcard.catchup .in>.row:last-child::after{opacity:.85}
   }
 }
