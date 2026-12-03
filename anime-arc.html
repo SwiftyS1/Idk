@@ -1280,10 +1280,13 @@ button{cursor:pointer}
       <button class="btn ghost" id="letterBtn" type="button" hidden></button>
       <div id="keepWrap" hidden><div class="lbl">Keepsakes</div><ul class="keeps" id="keepList"></ul></div>
     </section>
-    <div class="row" style="justify-content:space-between">
-      <h3>Cast</h3>
+    <!-- P-016: on the Menu's first screen, next to Close, so a kid sees it -->
+    <div class="row cu-menu-row" style="justify-content:space-between">
+      <button class="btn ghost" id="catchUpBtn" type="button">Catch me up</button>
       <button class="iconbtn" id="closePanel" type="button">Close</button>
     </div>
+    <p class="cu-menu-hint" id="catchUpHint"></p>
+    <h3>Cast</h3>
     <div class="cast" id="castList"></div>
     <div id="backlogWrap" hidden>
       <h3>Recent lines</h3>
@@ -1299,8 +1302,6 @@ button{cursor:pointer}
     <p class="usage" id="metCount"></p>
     <p class="usage" id="toneStyle"></p>
     <p class="usage" id="rewindStatus" hidden></p>
-    <div class="row"><button class="btn ghost" id="catchUpBtn" type="button">Catch me up</button></div>
-    <p class="cu-menu-hint" id="catchUpHint"></p>
     <h3>Story so far</h3>
     <ol class="log" id="logList"></ol>
     <h3>Story engine</h3>
@@ -5970,7 +5971,10 @@ const CU_FB = {
   summaryHead: "The story so far", next: "Up next: {TITLE}", empty: "Your story is just starting.", go: "Continue the story", skip: "Close",
   menu: "Catch me up", menuHint: "A quick look at what happened.",
   busy: "You can catch up once this screen closes.",   // engine-side only (the button is disabled with this reason, L26)
+  promisePower: "You promised {NAME} you'd get stronger.", promiseBond: "You promised {NAME} you'd stand by your friends.",
+  promiseResolve: "You promised {NAME} you'd never back down.",   // fix round 1: one natural line per promise tag
 };
+const CU_PROMISE_KEY = {power:"promisePower", bond:"promiseBond", resolve:"promiseResolve"};
 const CU_VARS = ["WHERE", "SERIES", "NAME", "TAG", "TITLE"];
 function cuLineOk(v){
   if(typeof v !== "string") return null;
@@ -5980,15 +5984,29 @@ function cuLineOk(v){
   if(/[{}]/.test(t.replace(/\{[A-Z]+\}/g, ""))) return null;
   return t;
 }
-function catchUpText(key, vars, pick){
-  let L = null;
-  try{ L = typeof Engine !== "undefined" && Engine.catchUpLines ? Engine.catchUpLines() : null; }catch(e){ L = null; }
+/* The writer's validated line for key, or null. L: the lines object (default: the engine's). */
+function cuWriterLine(key, pick, L){
+  if(L === undefined) try{ L = typeof Engine !== "undefined" && Engine.catchUpLines ? Engine.catchUpLines() : null; }catch(e){ L = null; }
   let v = L && typeof L === "object" && Object.prototype.hasOwnProperty.call(L, key) ? L[key] : undefined;
   if(Array.isArray(v)){ const ok = v.map(cuLineOk).filter(Boolean); v = ok.length ? ok[clampN(pick, 0, 1e6, 0) % ok.length] : null; }
   else v = cuLineOk(v);
-  const t = v || (Object.prototype.hasOwnProperty.call(CU_FB, key) ? CU_FB[key] : "");
-  vars = vars || {};
-  return String(t).replace(/\{(WHERE|SERIES|NAME|TAG|TITLE)\}/g, (_, k) => vars[k] === undefined ? "" : clean(vars[k], 90)).replace(/\s+/g, " ").trim();
+  return v || null;
+}
+const cuFill = (t, vars) => String(t).replace(/\{(WHERE|SERIES|NAME|TAG|TITLE)\}/g, (_, k) => vars[k] === undefined ? "" : clean(vars[k], 90)).replace(/\s+/g, " ").trim();
+function catchUpText(key, vars, pick){
+  const t = cuWriterLine(key, pick) || (Object.prototype.hasOwnProperty.call(CU_FB, key) ? CU_FB[key] : "");
+  return cuFill(t, vars || {});
+}
+/* The open promise as one natural line. Order: the writer's per-tag line (promisePower/Bond/Resolve, with {NAME} and no
+   {TAG}); else the writer's generic `promise` line with a kid-readable phrase for {TAG}; else this file's per-tag fallback. */
+function catchUpPromise(p, L){
+  if(!p || !Object.prototype.hasOwnProperty.call(CU_PROMISE_KEY, p.tag)) return "";
+  const key = CU_PROMISE_KEY[p.tag], vars = {NAME: p.name, TAG: CU_TAG[p.tag]};
+  const own = cuWriterLine(key, 0, L);
+  if(own && own.includes("{NAME}") && !own.includes("{TAG}")) return cuFill(own, vars);
+  const gen = cuWriterLine("promise", 0, L);
+  if(gen && gen.includes("{NAME}")) return cuFill(gen, vars);
+  return cuFill(CU_FB[key], vars);
 }
 var cuCloseFn = null;   // (var: updateLetterUI may run before this line) set while a catch-up card is open: closes it as "skip"
 /* Why the Menu's "Catch me up" can't open right now ("" = it can). It never opens over the picker, a clash, the credits, a
@@ -6050,7 +6068,7 @@ function catchUpShow(d, from, opts){
         add(row, "span", "cu-hearts", `♥ ${a.bond}`);
       });
     }
-    if(d.promise) add(inner, "p", "cu-promise", catchUpText("promise", {NAME: d.promise.name, TAG: CU_TAG[d.promise.tag]}));
+    if(d.promise) add(inner, "p", "cu-promise", catchUpPromise(d.promise));
     if(d.summary){ head(catchUpText("summaryHead")); add(inner, "p", "cu-summary", d.summary); }
     if(d.threads.length){ head(catchUpText("threads")); const tl = add(inner, "ul", "cu-threads"); d.threads.forEach(t => add(tl, "li", "", t)); }
     if(d.next) add(inner, "div", "next cu-next", catchUpText("next", {TITLE: d.next}));
@@ -6071,7 +6089,7 @@ function openCatchUp(){
   return shown;
 }
 /* Test hook (R31): only when a test page set window.__arcTest before load. */
-try{ if(window.__arcTest && typeof window.__arcTest === "object") window.__arcTest.catchUp = {data: (now, force) => catchUpData(state, now, force), text: (k, v, i) => catchUpText(k, v, i), state: () => JSON.stringify(state), open: () => openCatchUp()}; }catch(e){}
+try{ if(window.__arcTest && typeof window.__arcTest === "object") window.__arcTest.catchUp = {data: (now, force) => catchUpData(state, now, force), text: (k, v, i) => catchUpText(k, v, i), promise: (name, tag, L) => catchUpPromise({name: clean(name, 30), tag}, L), state: () => JSON.stringify(state), open: () => openCatchUp()}; }catch(e){}
 
 /* Bond-moment banner (styled by the artist). Purely visual: it never takes focus or taps. */
 function clearBondBanner(){ document.querySelectorAll(".bondbanner").forEach(b=>b.remove()); }
