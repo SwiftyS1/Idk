@@ -1201,7 +1201,7 @@ function save(){
   if(!state || swapping) return;
   state.lastPlayed = Date.now();
   try{ writeSave(state); }
-  catch(e){ if(!saveWarned){ saveWarned = true; toast(slotText(e && e.code === "quota" ? "noRoom" : "writeFail", {N: activeSlot})); } }
+  catch(e){ if(!saveWarned){ saveWarned = true; toast(slotText("writeFail", {N: activeSlot})); } }
 }
 /* FNV-1a, 32-bit, as 8 hex chars. Not a signature: it only spots typos, cut-off codes and casual edits. */
 function checksum(str){
@@ -6486,6 +6486,11 @@ function slotText(path, vars){
   return String(t).replace(/\{(N|SERIES|WORLD|S|E|WHEN)\}/g, (_, k) => vars[k] === undefined ? "" : String(vars[k])).replace(/\s+/g, " ").trim();
 }
 const slotQuote = series => `“${clean(series, 60)}”`;
+/* L29: one-line messages (delete, replace, Menu) get a title cut at a word-safe length with an ellipsis; the card shows it whole. */
+const SLOT_SHORT = 28;
+const slotShort = series => { const t = clean(series, 60); return t.length <= SLOT_SHORT ? t : t.slice(0, SLOT_SHORT - 1).trimEnd() + "…"; };
+/* Whether the resolved line uses a placeholder (the writer's meta carries {WHEN}; pickBtn may not carry {N}). */
+const slotUses = (path, k) => slotText(path, {[k]: "@@P@@"}).includes("@@P@@");
 /* What a slot holds right now: {n, st:"empty"|"ok"|"bad", save}. The loaded story is the live `state`. Never throws. */
 function slotInfo(n){
   n = parseSlot(n);
@@ -6506,9 +6511,9 @@ function slotWhen(ms){
   const days = Math.max(0, Math.round(day(Date.now()) - day(ms)));
   return days === 0 ? slotText("when.today") : days === 1 ? slotText("when.yesterday") : slotText("when.days", {N: days});
 }
-function slotVars(info){
+function slotVars(info, short){
   const s = info.save, v = {N: info.n};
-  if(s){ const w = WORLDS.find(x => x.id === s.world); v.SERIES = slotQuote(s.series); v.WORLD = w ? w.name : ""; v.S = seasonOf(s.ep); v.E = s.ep; v.WHEN = slotWhen(s.lastPlayed); }
+  if(s){ const w = WORLDS.find(x => x.id === s.world); v.SERIES = short ? `“${slotShort(s.series)}”` : slotQuote(s.series); v.WORLD = w ? w.name : ""; v.S = seasonOf(s.ep); v.E = s.ep; v.WHEN = slotWhen(s.lastPlayed); }
   else v.SERIES = slotText("storyN", {N: info.n});
   return v;
 }
@@ -6539,7 +6544,7 @@ function slotSaveCurrent(){
   if(!state || swapping) return true;
   state.lastPlayed = Date.now();
   try{ writeSave(state); return true; }
-  catch(e){ slotMsg(slotText(e && e.code === "quota" ? "noRoom" : "writeFail", {N: activeSlot}), "bad"); return false; }
+  catch(e){ slotMsg(slotText("writeFail", {N: activeSlot}), "bad"); return false; }
 }
 /* Points the page at slot n and reloads. intent: "resume" (play it), "new" (setup form for an empty slot), "replace"
    (setup form; the story there is kept as the slot's backup when the new one starts). The pointer is written and read back
@@ -6550,7 +6555,7 @@ function slotGo(n, intent){
   if(!slotSaveCurrent()) return false;
   if(intent !== "resume") slotSaveDraft();
   try{ storeSet(SLOT_KEY, String(n)); }
-  catch(e){ slotMsg(slotText(e && e.code === "quota" ? "noRoom" : "writeFail", {N: n}), "bad"); return false; }
+  catch(e){ slotMsg(slotText("writeFail", {N: n}), "bad"); return false; }
   swapping = true;
   clearPrefetch(); rewindSnap = null;
   $("slotPicker").querySelectorAll("button").forEach(b => { b.disabled = true; });
@@ -6625,7 +6630,7 @@ function renderSlots(){
     const when = document.createElement("div"); when.className = "slot-when";
     const acts = document.createElement("div"); acts.className = "slot-actions";
     if(info.st === "ok"){
-      ser.textContent = v.SERIES; met.textContent = slotText("meta", v); when.textContent = v.WHEN;
+      ser.textContent = v.SERIES; met.textContent = slotText("meta", v); when.textContent = v.WHEN; when.hidden = slotUses("meta", "WHEN");
       acts.append(slotButton("slotContinue" + n, "btn", slotText("continue", v), () => slotContinue(n)));
     } else if(info.st === "empty"){
       ser.textContent = slotText("emptyShelf", v); met.textContent = slotText("emptyHint", v); when.hidden = true;
@@ -6642,7 +6647,7 @@ function renderSlots(){
 }
 /* The inline delete check (L37: scrolled into view; L39: focus moves into it before anything hides). "Keep it" is focused. */
 function slotAskDelete(n){
-  const info = slotInfo(n), v = slotVars(info), card = $("slotCard" + n), conf = $("slotConfirm" + n);
+  const info = slotInfo(n), v = slotVars(info, true), card = $("slotCard" + n), conf = $("slotConfirm" + n);
   if(!card || !conf || swapping) return;
   slotCancelDelete(true);
   slotConfirmN = n;
@@ -6669,11 +6674,13 @@ function renderReplace(infos){
   if(!full) return;
   const ask = document.createElement("p"); ask.className = "slot-ask"; ask.textContent = slotText("fullAsk");
   const body = document.createElement("p"); body.className = "note"; body.textContent = slotText("fullBody");
-  const row = document.createElement("div"); row.className = "row slot-picks";
+  const row = document.createElement("div"); row.className = "row slot-picks"; row.setAttribute("role", "group"); row.setAttribute("aria-label", slotText("pickBtn", {N: ""}));
+  // pickBtn may be one generic label ("Choose a story"): then each button names its story instead.
+  const pickLabel = info => slotUses("pickBtn", "N") ? slotText("pickBtn", slotVars(info, true)) : info.save ? `${slotText("storyN", {N: info.n})}: ${slotVars(info, true).SERIES}` : slotText("storyN", {N: info.n});
   const conf = document.createElement("div"); conf.className = "slot-confirm"; conf.id = "slotReplaceConfirm"; conf.hidden = true;
-  for(const info of infos) row.append(slotButton("slotPick" + info.n, "btn ghost", slotText("pickBtn", slotVars(info)), () => {
+  for(const info of infos) row.append(slotButton("slotPick" + info.n, "btn ghost", pickLabel(info), () => {
     slotReplaceN = info.n;
-    const v = slotVars(slotInfo(info.n));
+    const v = slotVars(slotInfo(info.n), true);
     const q = document.createElement("p"); q.className = "slot-ask"; q.textContent = slotText("replaceAsk", v);
     const r2 = document.createElement("div"); r2.className = "row";
     const yes = slotButton("slotReplaceYes", "danger slot-yes", slotText("replaceYes", v), () => { if(slotReplaceN === info.n) slotStartNew(info.n, true); });
@@ -6704,7 +6711,7 @@ function closePicker(keep){
   if($("slotPicker").hidden) return;
   const from = pickerFrom, opener = pickerOpener;
   if(!keep){
-    if(from === "menu" && state){ openPanel(false); if(opener && opener.isConnected && !opener.hidden){ opener.focus({preventScroll:true}); try{ opener.scrollIntoView({block:"nearest"}); }catch(e){} } }
+    if(from === "menu" && state){ openPanel(false); const el = opener && (opener.isConnected ? opener : opener.id ? $(opener.id) : null); if(el && !el.hidden){ const opener = el; opener.focus({preventScroll:true}); try{ opener.scrollIntoView({block:"nearest"}); }catch(e){} } }
     else if(state) $("dlg").focus({preventScroll:true});
     else ($("continueBtn").hidden ? $("heroName") : $("continueBtn")).focus({preventScroll:true});
   }
@@ -6917,7 +6924,7 @@ function resetArmed(){
   const a = $("resetArea"); a.replaceChildren();
   const b = document.createElement("button"); b.id = "resetBtn"; b.className = "btn ghost"; b.type = "button"; b.textContent = slotText("newStory");
   b.onclick = () => openPicker("new"); a.append(b);
-  $("slotNow").textContent = slotText("menuNow", {N: activeSlot});
+  $("slotNow").textContent = slotText("menuNow", slotVars(slotInfo(activeSlot), true));
   $("slotSwitchBtn").textContent = slotText("switch");
 }
 

@@ -2922,9 +2922,9 @@ async function r30Runtime(page, ready){
       if(!(await vis(p, "#slotPicker"))) bad.push("picker did not open with 3 stories");
       const cards = await p.evaluate(() => [1,2,3].map(n => { const c = document.getElementById("slotCard" + n); return c && [c.dataset.slot, c.dataset.state, c.classList.contains("is-active"), c.querySelector(".slot-series").textContent]; }));
       if(J(cards) !== J([["1","ok",true,"“One Story”"],["2","ok",false,"“Two Story”"],["3","ok",false,"“Three Story”"]])) bad.push("cards " + J(cards));
-      const meta3 = await p.textContent("#slotCard3 .slot-meta"), when3 = await p.textContent("#slotCard3 .slot-when");
+      const meta3 = await p.textContent("#slotCard3 .slot-meta"), card3 = await p.evaluate(() => document.getElementById("slotCard3").innerText);
       if(!/Starbound/.test(meta3) || !/2/.test(meta3)) bad.push("meta " + meta3);
-      if(!/3/.test(when3)) bad.push("when " + when3);
+      if(!/\b3\b/.test(card3.replace(/Story 3/, ""))) bad.push("no 'played 3 days ago' on the card: " + JSON.stringify(card3));
       if(!(await vis(p, "#slotReplace"))) bad.push("full shelf: no replace row");
       await p.click("#slotDel3"); await p.waitForTimeout(150);
       const c = await p.evaluate(() => ({conf: !document.getElementById("slotConfirm3").hidden, cls: document.getElementById("slotCard3").classList.contains("confirming"), ask: document.getElementById("slotConfirm3").textContent, f: document.activeElement.className}));
@@ -3024,7 +3024,8 @@ async function r30Runtime(page, ready){
         if(await raw(p, BAK(2)) !== null || await raw(p, BAK(3)) !== null) bad.push("(1) other backups not dropped");
         for(const k of [BAK(1), SAVE(2), SAVE(3)]) if(await raw(p, k) !== seeded[k]) bad.push("(1) " + k + " changed");
         const ts = await p.evaluate(() => window.__toasts || []);
-        if(ts.some(t => /room|couldn't be saved/i.test(t))) bad.push("(1) warned although it saved");
+        const warnT = await p.evaluate(() => [window.__arcTest.slots.text("writeFail"), window.__arcTest.slots.text("noRoom")]);
+        if(ts.some(t => warnT.includes(t))) bad.push("(1) warned although it saved");
       } catch(e){ bad.push("(1) harness: " + e.message.split("\n")[0]); }
       if(p.errs.length) bad.push("(1)" + errs(p));
       await p.close(); }
@@ -3037,13 +3038,14 @@ async function r30Runtime(page, ready){
         const s1 = JSON.parse(await raw(p, SAVE(1)) || "null");
         if(!s1 || s1.series !== "Main Story" || s1.sceneNo !== 7) bad.push("(2) Story 1 damaged: " + (s1 && [s1.series, s1.sceneNo]));
         if(await raw(p, SAVE(2)) !== seeded[SAVE(2)]) bad.push("(2) Story 2 changed");
-        const ts = await p.evaluate(() => window.__toasts || []), warn = ts.filter(t => /room/i.test(t));
+        const wf = await p.evaluate(() => window.__arcTest.slots.text("writeFail"));
+        const ts = await p.evaluate(() => window.__toasts || []), warn = ts.filter(t => t === wf);
         if(warn.length !== 1) bad.push("(2) out-of-room toasts " + J(ts));
         // A switch that can't save the story being left does not switch.
         await openMenuPicker(p, "#slotSwitchBtn");
         await p.click("#slotContinue2"); await p.waitForTimeout(400);
         const sw = await p.evaluate(() => ({open: !document.getElementById("slotPicker").hidden, msg: document.getElementById("slotMsg").textContent, ptr: localStorage.getItem("your-own-arc-slot-v1")}));
-        if(!sw.open || !/room/i.test(sw.msg) || sw.ptr !== null) bad.push("(2) switch without room " + J(sw));
+        if(!sw.open || sw.msg !== wf || sw.ptr !== null) bad.push("(2) switch without room " + J(sw));
       } catch(e){ bad.push("(2) harness: " + e.message.split("\n")[0]); }
       if(p.errs.length) bad.push("(2)" + errs(p));
       await p.close(); }
