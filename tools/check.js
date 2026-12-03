@@ -3115,6 +3115,26 @@ async function r30Runtime(page, ready0){
     }
     ok("R30j picker layout at 320x568, 360x640, 390x844 and landscape: no sideways scroll, confirms open on screen (L04, L37)", !bad.length, bad.slice(0, 5).join("; ") || "4 sizes, long titles");
   }
+  // R30k (P-015 QA, L40): no text is clipped inside the picker at ANY width. R30j only looked for sideways scroll, so the
+  // 3-column desktop layout (a container query on the full-width #slotPicker, inside a 560px .slot-in) shrank each card to
+  // ~180px and cut "Continue" to "Co", "Start a new story" to "Start a new st...", and the replace confirm's "Never mind" at 320.
+  { const bad = [], LONG = "The Extraordinarily Long Chronicle of the Girl Who Rewound Time";
+    const clipped = () => { const out = []; const chk = e => { if(!e.getClientRects().length) return; if(e.scrollWidth > e.clientWidth + 1) out.push(`#${e.id || e.className.toString().slice(0, 14)} "${(e.textContent || "").trim().slice(0, 18)}" ${e.scrollWidth}>${e.clientWidth}`); };
+      document.querySelectorAll("#slotPicker .slot-card button, #slotPicker .slot-card .slot-meta, #slotPicker #slotNewAny, #slotPicker #slotClose, #slotReplace button").forEach(chk); return out; };
+    for(const [w, h] of [[1280, 800], [1024, 768], [844, 390], [700, 800], [390, 844], [320, 568]]){
+      const p = await page(seedKeys(three({[SAVE(1)]: J(st(LONG)), [SAVE(3)]: J(st(LONG + " II", {world:"isekai"}))})), w, h);
+      try {
+        await p.waitForTimeout(300);
+        let c = await p.evaluate(clipped); if(c.length) bad.push(`${w}x${h} cards: ` + c.slice(0, 3).join(", "));
+        await p.click("#slotDel3"); await p.waitForTimeout(150); c = await p.evaluate(clipped); if(c.length) bad.push(`${w}x${h} delete confirm: ` + c.slice(0, 3).join(", "));
+        await p.click("#slotConfirm3 .slot-no"); await p.waitForTimeout(100);
+        await p.click("#slotNewAny"); await p.waitForTimeout(100); await p.click("#slotPick3"); await p.waitForTimeout(150);
+        c = await p.evaluate(clipped); if(c.length) bad.push(`${w}x${h} replace confirm: ` + c.slice(0, 3).join(", "));
+      } catch(e){ bad.push(`${w}x${h} harness: ` + e.message.split("\n")[0]); }
+      await p.close();
+    }
+    ok("R30k picker text is never clipped at 1280, 1024, 844x390, 700, 390 and 320 wide (buttons and meta fit their boxes) (L40)", !bad.length, bad.slice(0, 5).join("; ") || "6 sizes, cards + both confirms");
+  }
 }
 
 async function runtime(){
