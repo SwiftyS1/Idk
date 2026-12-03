@@ -3341,6 +3341,53 @@ async function r31Runtime(page0){
     ok("R31g showing the card changes no state and writes no save", !badG.length && !p.errs.length, badG.join("; ") + errs(p) || "state and save byte-identical");
     await p.close(); }
 
+  // R31l (fix round 1): the promise line reads naturally for every tag. The writer's per-tag line wins; a missing or bad one
+  // falls back to the writer's generic line with a kid phrase for {TAG}, then to the game's per-tag line. Never a raw tag
+  // ("choose bond"), a leftover {PLACEHOLDER} or markup. The rendered card uses the same line.
+  // R31m (fix round 1): "Catch me up" is on the Menu's first screen (no scrolling) at 390x844 and 320x568.
+  { const bad = [], badM = [];
+    for(const [w, h] of [[390, 844], [320, 568]]){
+      const p = await page(seed(st("Promise Story", 1 * MIN)), w, h);
+      try {
+        await p.click("#continueBtn"); await ready(p);
+        await p.click("#menuBtn"); await p.waitForTimeout(150);
+        const m = await p.evaluate(() => { const b = document.getElementById("catchUpBtn").getBoundingClientRect(), hn = document.getElementById("catchUpHint").getBoundingClientRect(), pn = document.getElementById("panel"); return {b: b.bottom, hn: hn.bottom, vh: innerHeight, top: pn.scrollTop}; });
+        if(m.top !== 0 || m.b > m.vh || m.hn > m.vh) badM.push(`${w}x${h}: button bottom ${Math.round(m.b)}, hint ${Math.round(m.hn)}, screen ${m.vh}`);
+        if(w !== 390){ if(p.errs.length) badM.push(errs(p)); await p.close(); continue; }
+        const r = await p.evaluate(() => {
+          const T = window.__arcTest.catchUp, out = {};
+          for(const tag of ["power", "bond", "resolve"]){
+            out["engine:" + tag] = T.promise("Mio", tag);
+            out["none:" + tag] = T.promise("Mio", tag, null);
+            out["generic:" + tag] = T.promise("Mio", tag, {promise: "You told {NAME} you'd choose {TAG}."});
+            out["badkey:" + tag] = T.promise("Mio", tag, {promisePower: "Bad {TAG} {NAME}", promiseBond: "<b>{NAME}</b>", promiseResolve: "No name here.", promise: "You told {NAME} you'd choose {TAG}."});
+            out["allbad:" + tag] = T.promise("Mio", tag, {promisePower: 5, promise: "{OOPS}"});
+          }
+          out.bogus = T.promise("Mio", "custom");
+          return out; });
+        const wantFB = {power: "You promised Mio you'd get stronger.", bond: "You promised Mio you'd stand by your friends.", resolve: "You promised Mio you'd never back down."};
+        const phrase = {power: "strength", bond: "your friends", resolve: "to stand firm"};
+        for(const tag of ["power", "bond", "resolve"]){
+          for(const k of ["engine", "none", "generic", "badkey", "allbad"]){ const t = r[k + ":" + tag]; if(!t || !t.includes("Mio") || /[{}<>]/.test(t) || /choose (power|bond|resolve)\b/i.test(t) || !/[.!]$/.test(t)) bad.push(`${k}:${tag} ${J(t)}`); }
+          if(r["none:" + tag] !== wantFB[tag]) bad.push(`fallback ${tag}: ${J(r["none:" + tag])}`);
+          if(r["generic:" + tag] !== `You told Mio you'd choose ${phrase[tag]}.`) bad.push(`generic ${tag}: ${J(r["generic:" + tag])}`);
+          if(r["badkey:" + tag] !== `You told Mio you'd choose ${phrase[tag]}.`) bad.push(`bad per-tag key ${tag} not rejected: ${J(r["badkey:" + tag])}`);
+          if(r["allbad:" + tag] !== wantFB[tag]) bad.push(`all bad ${tag}: ${J(r["allbad:" + tag])}`);
+        }
+        if(r.bogus !== "") bad.push("unknown tag " + J(r.bogus));
+        await p.click("#catchUpBtn"); await p.waitForTimeout(150);
+        const shown = await p.evaluate(() => { const x = document.querySelector(".endcard.catchup .cu-promise"); return x ? x.textContent : null; });
+        if(shown !== r["engine:bond"]) bad.push(`card shows ${J(shown)}, want ${J(r["engine:bond"])}`);
+        await p.keyboard.press("Escape"); await p.waitForTimeout(120);
+        if(await focusId(p) !== "catchUpBtn") badM.push("Escape: focus " + await focusId(p) + " (want #catchUpBtn at the top of the Menu)");
+        ok("R31l promise line reads naturally for every tag: writer's per-tag line, then generic + phrase, then the game's line", !bad.length && !p.errs.length, bad.slice(0, 5).join("; ") + errs(p) || "3 tags x 5 sources: " + ["power", "bond", "resolve"].map(t => J(r["engine:" + t])).join(" "));
+      } catch(e){ bad.push("harness: " + e.message.split("\n")[0]); ok("R31l promise line reads naturally for every tag: writer's per-tag line, then generic + phrase, then the game's line", false, bad.join("; ")); }
+      if(p.errs.length) badM.push(errs(p));
+      await p.close();
+    }
+    ok("R31m 'Catch me up' sits on the Menu's first screen (390x844, 320x568) and Escape returns focus to it", !badM.length, badM.slice(0, 4).join("; ") || "both sizes, no scrolling");
+  }
+
   // R31f: the card fits 390x700 with no scroll and no sideways overflow in every tier (L04), with the longest content.
   // Layout is the artist's: until a .catchup style exists this is a SKIP, never a pass.
   if(!/\.catchup\b/.test(html.slice(0, html.indexOf("</style>")))) skip("R31f catch-up card fits 390x700 with no scroll in every tier", "no .catchup styles yet (artist's area)");
