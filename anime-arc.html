@@ -818,7 +818,11 @@ button{cursor:pointer}
 .clash-duo:hover{filter:brightness(1.06);box-shadow:0 0 0 3px rgba(255,79,139,.45),0 8px 22px rgba(255,111,160,.5),inset 0 1px 0 rgba(255,255,255,.7)}
 .clash-duo:active{transform:scale(.97)}
 .clash-duo:focus-visible{outline:3px solid #fff;outline-offset:3px;box-shadow:0 0 0 7px var(--hot),0 6px 18px rgba(255,111,160,.35)}
-.clash-duo:disabled,.clash-duo[aria-disabled="true"]{cursor:default;filter:grayscale(.85) brightness(.75);opacity:.55;box-shadow:none;transform:none}
+/* :disabled is the brief "wait" between rounds: dimmed and soft but still clearly the same button, so it doesn't look gone. */
+.clash-duo:disabled,.clash-duo[aria-disabled="true"]{cursor:progress;filter:saturate(.45) brightness(.82);opacity:.6;box-shadow:0 0 0 2px rgba(255,255,255,.12);transform:none}
+/* Hidden (not offered, or used) keeps its box so the bar above doesn't jump when it goes (QA fix P-014). This is a deliberate exception
+   to the global [hidden] rule (L03): visibility:hidden still means not focusable, not clickable and not read out. */
+.clash-duo[hidden]{display:inline-flex!important;visibility:hidden;pointer-events:none}
 .clash-in:has(>.clash-result:not([hidden]))>.clash-duo{opacity:.22;transition:opacity .2s}
 @media (max-width:389.98px){.clash-duo{gap:8px;padding:5px 14px 5px 6px}.clash-duo b{font-size:15px;max-width:17ch}}
 
@@ -830,7 +834,9 @@ button{cursor:pointer}
 /* Recommended: #duoCall as a direct child of #clash. It then shares the grid cell with .clash-in, centred over the card, and is sticky, so it stays
    below the HUD and in view even when a short screen has scrolled the card (sticky top:0 is measured inside the padding, i.e. at --clashtop). */
 .clash>.clash-in,.clash>.duo-call{grid-area:1/1}
-.clash>.duo-call{position:sticky;top:0;bottom:0;left:auto;translate:none;align-self:center;justify-self:center;width:min(420px,100%)}
+.clash>.duo-call{position:sticky;top:0;bottom:0;left:auto;translate:none;align-self:center;justify-self:center;width:min(420px,100%);margin-bottom:var(--duolift,200px)}
+/* margin-bottom lifts the centred banner by half its value, over the title and bar, so the pips row (with the duo star) stays in view.
+   On short screens sticky clamps it at --clashtop, under the HUD never over it. */
 .duo-call.show{visibility:visible;opacity:1;animation:duoin .3s cubic-bezier(.2,1.3,.4,1) both}
 @keyframes duoin{from{transform:translateX(-60%) skewX(-14deg);opacity:0}to{transform:none;opacity:1}}
 /* Speed lines behind the content: one continuous drift, no blinking. */
@@ -858,7 +864,7 @@ button{cursor:pointer}
 /* Never on top of the grade stamp. */
 #clash:has(.clash-result:not([hidden])) .duo-call{visibility:hidden;opacity:0;animation:none}
 @media (max-height:500px){.duo-call{gap:4px;padding:8px 12px}.duo-split,.duo-split>span{height:56px}.duo-split>span{width:64px}.duo-line{font-size:13px}}
-@media (max-width:389.98px){.duo-split,.duo-split>span{height:60px}.duo-split>span{width:66px}}
+@media (max-width:389.98px){.duo-call{gap:4px;padding:8px 10px}.duo-split,.duo-split>span{height:52px}.duo-split>span{width:58px}.duo-name{font-size:17px}.duo-line{font-size:12.5px;line-height:1.3}}
 
 /* The duo round's pip: a gold four-point star (a shape change, so it reads without colour). */
 .clash-pips .pip.duo{border-color:transparent;background:none;box-shadow:none;filter:drop-shadow(0 0 1px #3a1030) drop-shadow(0 0 6px rgba(255,209,102,.8))}
@@ -868,7 +874,9 @@ button{cursor:pointer}
 
 /* The partner's after-line, shown after the clash outcome line (on #line or its own element). */
 .duo-lines{--pc:var(--hot);font-style:italic;border-left:3px solid var(--pc);padding-left:10px;border-radius:0 0 0 2px}
-.duo-lines::before{content:"\2726\00a0";font-style:normal;color:var(--pc)}
+.duo-lines span{display:block}
+.duo-lines span+span{margin-top:6px}
+.duo-lines span::before{content:"\2726\00a0";font-style:normal;color:var(--pc)}
 
 /* Gentle: same card, warm soft colours, no flash, no slide and no moving lines. */
 #app.gentle .duo-call{border-color:rgba(255,214,196,.9);background:linear-gradient(170deg,rgba(255,226,214,.97),rgba(255,198,210,.97));color:#4a2238;box-shadow:0 10px 30px rgba(0,0,0,.4)}
