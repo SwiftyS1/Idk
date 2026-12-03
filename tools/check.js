@@ -2065,6 +2065,400 @@ async function r27Runtime(page, ready, ECHO_URL){
   }
 }
 
+/* R29 (P-014): duo attacks. R29a evaluates the pure rules (end of the battle clash rules block) in node: eligibility
+   (bond 5 no, 6 yes, dead or missing no, the tutorial clash no, once per clash), the A, R, M tie-break, the cap at A and
+   "d" marks counted as hits. */
+try {
+  const a = js.indexOf("/* ---------- battle clash rules"), z = js.indexOf("/* ---------- end battle clash rules");
+  if(a < 0 || z < 0) throw new Error("battle clash rules block not found");
+  const clampN = (v, lo, hi, d) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
+  const R = new Function("clampN", "TAGS", js.slice(a, z) + "\nreturn {DUO_ROLES, duoPartner, duoOffered, marksHits, clashGradeDuo, clashGrade};")(clampN, ["power","bond","resolve"]);
+  const bad = [], C = (bond, status) => ({name:"X", bond, status: status || "alive"});
+  if(JSON.stringify(R.DUO_ROLES) !== '["A","R","M"]') bad.push("DUO_ROLES");
+  [[5,""],[6,"A"],[9,"A"],[10,"A"],[-5,""]].forEach(([b, w]) => { if(R.duoPartner({A:C(b)}) !== w) bad.push(`bond ${b}: partner "${R.duoPartner({A:C(b)})}", want "${w}"`); });
+  if(R.duoPartner({A:C(8, "dead")}) || R.duoPartner({R:C(8, "missing")})) bad.push("dead or missing partner offered");
+  if(R.duoPartner({A:C(8, "ally"), R:C(8, "rival")}) !== "A") bad.push("living statuses other than alive must count");
+  if(R.duoPartner({A:C(6), R:C(7), M:C(7)}) !== "R") bad.push("tie R/M must go to R, highest bond wins");
+  if(R.duoPartner({A:C(7), R:C(7), M:C(7)}) !== "A") bad.push("full tie must go to A");
+  if(R.duoPartner({A:C(9,"dead"), M:C(6)}) !== "M") bad.push("dead A must fall through to M");
+  if(R.duoPartner(null) !== "" || R.duoPartner({A:"x", R:null}) !== "") bad.push("bad cast input");
+  if(R.duoPartner({A:{bond:"<b>"}}) !== "") bad.push("junk bond counted");
+  const bc = {A:C(6)};
+  if(!R.duoOffered(bc, true, "", undefined)) bad.push("not offered at bond 6 after the tutorial");
+  if(R.duoOffered(bc, false, "", undefined)) bad.push("offered in the tutorial clash");
+  if(R.duoOffered(bc, true, "hd", undefined) || R.duoOffered(bc, true, "h", "A")) bad.push("offered twice in one clash");
+  if(R.duoOffered({A:C(5)}, true, "", undefined)) bad.push("offered at bond 5");
+  [["",0],["h",1],["d",1],["m",0],["hdm",2],["hhd",3],[null,0]].forEach(([m, n]) => { if(R.marksHits(m) !== n) bad.push(`marksHits(${m}) = ${R.marksHits(m)}`); });
+  [[3,true,"A"],[3,false,"S"],[2,true,"A"],[1,true,"B"],[0,false,"C"]].forEach(([h, d, g]) => { if(R.clashGradeDuo(h, d) !== g) bad.push(`grade(${h}, duo ${d}) = ${R.clashGradeDuo(h, d)}, want ${g}`); });
+  ok("R29a duo rules: bond 6+, alive, not in the tutorial, once per clash, A/R/M tie-break, capped at A, d counts as a hit", !bad.length, bad.slice(0, 6).join("; ") || "eligibility, tie-break, offer, marks and cap all as specified");
+} catch(e){ ok("R29a duo rules: bond 6+, alive, not in the tutorial, once per clash, A/R/M tie-break, capped at A, d counts as a hit", false, e.message); }
+
+/* R29b: Engine.duoText in all 12 worlds x 3 roles x 24 episodes for every kind (name, Soulbound name, call, after,
+   Soulbound after): filled, within the cap (60 for names, 200 for lines), no slot left, no emoji, no banned words, no
+   lowercase sentence start, the same text for the same series, partner and episode. The writer's DUO_LINES, when merged,
+   must have the agreed shape (6 names per world, 4 Soulbound names, 5 calls and 4 after-lines per role, one Soulbound
+   after-line per role, the three UI strings) and no field may fall back to the generic lines. */
+const R29_BANNED = ["kill","killed","kills","killing","death","dead","die","dies","dying","blood","bloody","gore","murder","corpse","stab","stabbed","shoot","shot","gun","knife","wound","wounded","bleed","bleeding"];
+try {
+  const bad = [];
+  if(!ENG || typeof ENG.duoText !== "function" || typeof ENG.duoUi !== "function" || typeof ENG.duoLines !== "function") throw new Error("Engine.duoText / duoUi / duoLines missing");
+  const D = ENG.duoLines();
+  const worlds = [...js.matchAll(/\{id:"([a-z]+)", name:"[^"]+", blurb:"[^"]*", desc:/g)].map(m=>m[1]);
+  if(worlds.length !== 12) bad.push(`${worlds.length} worlds found`);
+  const strs = v => Array.isArray(v) && v.every(x => typeof x === "string" && x.trim());
+  if(D){
+    for(const w of worlds) if(!(D.names && strs(D.names[w]) && D.names[w].length === 6)) bad.push(`DUO_LINES.names.${w}: want 6 names`);
+    if(!(strs(D.namesSoul) && D.namesSoul.length === 4)) bad.push("DUO_LINES.namesSoul: want 4");
+    for(const k of ["A","R","M"]){
+      if(!(D.calls && strs(D.calls[k]) && D.calls[k].length === 5)) bad.push(`DUO_LINES.calls.${k}: want 5`);
+      if(!(D.after && strs(D.after[k]) && D.after[k].length === 4)) bad.push(`DUO_LINES.after.${k}: want 4`);
+      const as = D.afterSoul && D.afterSoul[k];
+      if(!(typeof as === "string" ? as.trim() : strs(as))) bad.push(`DUO_LINES.afterSoul.${k} missing`);
+    }
+    for(const f of ["button","buttonNote","toast"]) if(typeof D[f] !== "string" || !D[f].trim()) bad.push(`DUO_LINES.${f} missing`);
+  }
+  const ui = ENG.duoUi();
+  if(!ui || !/\{P\}/.test(ui.button) || !ui.buttonNote || !/\{P\}/.test(ui.toast)) bad.push("duoUi " + JSON.stringify(ui));
+  const SENT = /(^|[.!?]["”']? +)[a-z]/, EMO = /\p{Extended_Pictographic}/u;
+  const BAN = new RegExp("\\b(" + R29_BANNED.join("|") + ")\\b", "i");
+  let n = 0, fb = 0;
+  const seen = {};
+  for(const world of worlds) for(const role of ["A","R","M"]) for(let ep = 1; ep <= 24; ep++){
+    const s = {series:"Duo Check " + (ep % 5), hero:{name:["Tess","Kai","Ren","Haruka"][ep % 4], power:"wind magic"}, world, ep, sceneInEp:2, sceneNo:ep * 5, stats:{power:5,bond:5,resolve:5}, cast:[], scene:{}};
+    const partner = ["Mio","Sora","Master Ito"][ep % 3];
+    for(const [kind, soul] of [["name",false],["name",true],["call",false],["after",false],["afterSoul",true]]){
+      const t = ENG.duoText(s, kind, role, ep, partner, soul), t2 = ENG.duoText(s, kind, role, ep, partner, soul);
+      n++;
+      const key = `${world}/${role}/${kind}${soul ? "S" : ""}`;
+      if(!t || !t.text){ bad.push(`${key}: no text`); continue; }
+      (seen[key] = seen[key] || new Set()).add(t.text);
+      if(t.fallback) fb++;
+      if(JSON.stringify(t) !== JSON.stringify(t2)) bad.push(`${key}: not deterministic`);
+      const cap = kind === "name" ? 60 : 200;
+      if(t.text.length > cap || /[{}]/.test(t.text) || SENT.test(t.text) || EMO.test(t.text) || BAN.test(t.text)) bad.push(`${key}: bad text "${t.text.slice(0, 70)}"`);
+      if(kind !== "name" && (typeof t.speaker !== "string" || !t.speaker)) bad.push(`${key}: no speaker`);
+    }
+  }
+  // Every one of a world's 6 names can come up (24 episodes x 3 partners per world and role).
+  if(D) for(const w of worlds){ const all = new Set(["A","R","M"].flatMap(r => [...(seen[`${w}/${r}/name`] || [])])); if(all.size < 4) bad.push(`${w}: only ${all.size} distinct attack names`); }
+  if(ENG.duoText({series:"x", hero:{name:"T", power:"p"}, world:"academy", ep:1}, "name", "Z", 1, "Mio") !== null) bad.push("role Z gave text");
+  if(ENG.duoText({series:"x", hero:{name:"T", power:"p"}, world:"academy", ep:1}, "boom", "A", 1, "Mio") !== null) bad.push("unknown kind gave text");
+  if(D && fb) bad.push(`${fb} of ${n} texts fell back to generic lines: some DUO_LINES fields are missing or malformed`);
+  ok("R29b duo text: 12 worlds x roles x kinds filled, capped, no slots, emoji or banned words, deterministic", !bad.length, bad.slice(0, 6).join("; ") ||
+    `${n} texts OK (${D ? "writer's DUO_LINES" : "generic fallback (DUO_LINES not merged yet)"})`);
+} catch(e){ ok("R29b duo text: 12 worlds x roles x kinds filled, capped, no slots, emoji or banned words, deterministic", false, e.message); }
+
+/* R29f (node part): the engine with every "duo:begin ... duo:end" block stripped (the engine before P-014) builds the same
+   scenes and event cards as the shipped one over every scene type x 12 worlds x 4 seeds. The browser part compares a
+   whole playthrough with the pre-P-014 game file. */
+try {
+  const DB = /\/\* duo:begin \*\/[\s\S]*?\/\* duo:end \*\//g;
+  const blocks = (R24_SRC.match(/\/\* duo:begin \*\//g) || []).length, ends = (R24_SRC.match(/\/\* duo:end \*\//g) || []).length;
+  const bad = [];
+  if(blocks < 2 || blocks !== ends || /duo:(begin|end)/.test(R24_SRC.replace(DB, ""))) bad.push(`expected matched duo:begin/end blocks (found ${blocks}/${ends})`);
+  const E1 = R24_MK(R24_SRC), E0 = R24_MK(R24_SRC.replace(DB, ""));
+  if(typeof E0.duoText === "function") bad.push("stripping left duoText in the engine");
+  let n = 0;
+  for(const world of R24_WORLDS) for(let seed = 0; seed < 4; seed++){
+    for(const [label, s, act, tag] of r24Cases(E1, world, seed).out){
+      n++;
+      if(JSON.stringify(E1.scene(s, act, tag)) !== JSON.stringify(E0.scene(s, act, tag))){ bad.push(`${world} ${seed} ${label}: scene differs from the pre-P-014 engine`); break; }
+      if(E1.eventCard(s) !== E0.eventCard(s)){ bad.push(`${world} ${seed} ${label}: event card differs`); break; }
+    }
+    if(bad.length > 5) break;
+  }
+  ok("R29f engine without a duo is byte-identical to the pre-P-014 engine", !bad.length, bad.slice(0, 6).join("; ") || `${n} scenes and event cards identical`);
+} catch(e){ ok("R29f engine without a duo is byte-identical to the pre-P-014 engine", false, e.message); }
+
+/* R29 runtime (P-014): duo attacks in the real game. Pages set window.__clashManual (see CLASH_AUTO) and window.__arcTest,
+   whose clash() hook reads the open round (and the duo offer). The Duo button is clicked like a player would. */
+async function r29Runtime(page, ready, BASE_URL){
+  const SK = "your-own-arc-v1", PK = "your-own-arc-prefs-v1";
+  const errs = (...ps) => ps.flatMap(x => x.errs).length ? " errors " + ps.flatMap(x => x.errs).join(" | ") : "";
+  const W = "academy", SER = "Duo Test", N = ENG24.roles({series:SER, hero:{name:"Tess"}, world:W});
+  const CH = [{text:"Strike first",tag:"power"},{text:"Cover them",tag:"bond"},{text:"Hold steady",tag:"resolve"}];
+  const cast = (a, r, m, extra) => [{name:N.A, role:"best friend", color:"#ff8fb5", bond:a, tier:Math.min(2, Math.floor(Math.max(0, a) / 3)), ...(extra && extra.A || {})}, {name:N.R, role:"rival", color:"#6ee7ff", bond:r, tier:0, ...(extra && extra.R || {})}, {name:N.M, role:"mentor", color:"#ffd166", bond:m, tier:0, ...(extra && extra.M || {})}];
+  const story = extra => Object.assign({series:SER, hero:{name:"Tess", power:"wind"}, world:W, stats:{power:4,bond:4,resolve:4}, ep:2, sceneInEp:2, beatIdx:0, sceneNo:7, sinceBond:0, clashEp:2, engine:"builtin", prefetch:false,
+    memory:["E1: The story began."], letter:{day:"", last:null, keeps:[]},
+    scene:{location:"Arena", mood:"battle", beats:[{speaker:"Narrator",text:"Steel rings."},{speaker:"Tess",text:"Here I come!"}], choices:CH, clash:{grade:""}},
+    cast:cast(6, 2, 3)}, extra || {});
+  const seed = obj => `if(!localStorage.getItem("__seeded")){ localStorage.setItem("__seeded","1"); localStorage[${JSON.stringify(SK)}] = JSON.stringify(Object.assign(${JSON.stringify(obj)}, {lastPlayed: Date.now()})); }`;
+  const PREFS = obj => `if(!localStorage.getItem("__seededPrefs")){localStorage.setItem("__seededPrefs","1");localStorage.setItem(${JSON.stringify(PK)},${JSON.stringify(JSON.stringify(obj))});}`;
+  const SEEN = PREFS({clashSeen:true}), GENTLE = PREFS({clashSeen:true, intensity:"gentle"});
+  // Seeded Math.random, so two runs (and the old and new game files) make the same random picks.
+  const RAND = `(()=>{let x=12345;Math.random=()=>((x=(Math.imul(x,1664525)+1013904223)>>>0)/4294967296);})();`;
+  const MAN = `window.__clashManual=1;window.__arcTest={};window.__dlgClicks=0;window.__tl=[];window.__flash=0;document.addEventListener("DOMContentLoaded",()=>{document.getElementById("dlg").addEventListener("click",()=>window.__dlgClicks++);new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes)if(n.classList&&n.classList.contains("toast"))window.__tl.push(n.textContent);}).observe(document.getElementById("app"),{childList:true});const bar=document.querySelector(".clash-bar");new MutationObserver(()=>{if(bar.classList.contains("flash-hit")||bar.classList.contains("flash-miss"))window.__flash++;}).observe(bar,{attributes:true,attributeFilter:["class"]});});`;
+  const read = p => p.evaluate(k => JSON.parse(localStorage.getItem(k) || "null"), SK);
+  const isOpen = p => p.evaluate(() => !document.getElementById("clash").hidden);
+  const info = p => p.evaluate(() => window.__arcTest.clash ? window.__arcTest.clash() : null);
+  const toClash = async p => { for(let i = 0; i < 80; i++){ if(await isOpen(p)) return true; if(await p.locator(".endcard").count()) await p.locator(".endcard button").first().click().catch(()=>{}); else await p.evaluate(() => document.getElementById("dlg").click()); await p.waitForTimeout(60); } return false; };
+  const live = p => p.evaluate(() => new Promise(res => { const t0 = performance.now(); const f = () => { const c = window.__arcTest.clash(); if(!c) return res(null); if(!c.locked && !c.done) return res(c); if(performance.now() - t0 > 6000) return res(null); requestAnimationFrame(f); }; f(); }));
+  const round = (p, how) => p.evaluate(how => new Promise(res => {
+    const t0 = performance.now(), C = () => window.__arcTest.clash();
+    const f = () => {
+      const c = C();
+      if(!c) return res({err:"clash closed"});
+      if(performance.now() - t0 > 9000) return res({err:"no chance to " + how});
+      if(c.locked || c.done){ requestAnimationFrame(f); return; }
+      const inside = c.pos > c.zl + 3 && c.pos < c.zl + c.zw - 3, outside = c.pos < c.zl - 8 || c.pos > c.zl + c.zw + 8;
+      if(how === "hit" ? inside : outside){ document.querySelector(".clash-in").click(); return res({round:c.round}); }
+      requestAnimationFrame(f);
+    };
+    f();
+  }), how);
+  const pips = p => p.evaluate(() => [...document.querySelectorAll(".clash-pips .pip")].map(x => x.classList.contains("duo") ? "d" : x.classList.contains("hit") ? "h" : x.classList.contains("miss") ? "m" : "-").join(""));
+  const waitClosed = async p => { for(let i = 0; i < 80; i++){ if(!(await isOpen(p))) return true; await p.waitForTimeout(50); } return false; };
+  const choicesUp = async p => { for(let i = 0; i < 160; i++){ if(await p.locator(".choice:not(.locked)").count()) return true; if(await p.locator(".endcard").count()) await p.locator(".endcard button").first().click().catch(()=>{}); else if(i % 4 === 3) await p.evaluate(() => document.getElementById("dlg").click()); await p.waitForTimeout(50); } return false; };
+  const pick = async (p, n0, i) => { await p.locator(".choice:not(.locked)").nth(i || 0).click({timeout:2000}).catch(()=>{}); for(let j = 0; j < 80; j++){ const st = await read(p); if(st && st.sceneNo > n0) return st; await p.waitForTimeout(100); } return read(p); };
+  const btn = p => p.evaluate(() => { const b = document.getElementById("clashDuo"); return {shown: !!b && !b.hidden && b.offsetParent !== null, text: b ? b.textContent : ""}; });
+  const open = async (init, w, h) => { const p = await page(init, w, h); await p.click("#continueBtn"); await ready(p); return p; };
+  const bondOf = (st, nm) => (st.cast.find(c => c.name === nm) || {}).bond;
+
+  // R29c: the offer (bond 6 yes, 5 no, tutorial no, dead no); using it: a triple tap counts once, the round auto-hits,
+  // the bar is not tapped, the pip is .duo, the call-out shows; hit + hit after it = A (never S), no S bonus; the partner's
+  // after-line shows; +1 bond only once the next scene commits (compared with the same run without the duo); D key works.
+  { const bad = [], notes = [];
+    // Not offered: bond 5, tutorial, dead partner. Offered at 6 with the partner's name.
+    for(const [label, init, want] of [["bond 5", SEEN + seed(story({cast:cast(5, 2, 3)})), false], ["tutorial (first clash)", seed(story()), false],
+        ["partner dead", SEEN + seed(story({cast:cast(8, 2, 3, {A:{status:"dead"}})})), false], ["bond 6", SEEN + seed(story()), true],
+        ["tie R/M at 7 -> R", SEEN + seed(story({cast:cast(2, 7, 7)})), true]]){
+      const p = await open(MAN + init);
+      if(!(await toClash(p))){ bad.push(label + ": clash never opened"); await p.close(); continue; }
+      await live(p);
+      const b = await btn(p);
+      if(b.shown !== want) bad.push(`${label}: button ${b.shown ? "shown" : "hidden"}`);
+      if(want && !b.text.includes(label.startsWith("tie") ? N.R : N.A)) bad.push(`${label}: button text "${b.text}"`);
+      if(p.errs.length) bad.push(label + errs(p));
+      await p.close();
+    }
+    // Use it (triple tap on round 1), then hit, hit.
+    const runA = async useDuo => {
+      const p = await open(MAN + SEEN + RAND + seed(story()));
+      const out = {p};
+      if(!(await toClash(p))){ bad.push("clash never opened"); return out; }
+      await live(p);
+      if(useDuo){
+        const dlg0 = await p.evaluate(() => window.__dlgClicks);
+        await p.evaluate(() => { const b = document.getElementById("clashDuo"); b.click(); b.click(); b.click(); });
+        await p.waitForTimeout(60);
+        const c = await info(p), call = await p.evaluate(() => { const d = document.getElementById("duoCall"); return {shown: !d.hidden, show: d.classList.contains("show"), name: d.querySelector(".duo-name").textContent, svg: d.querySelectorAll(".duo-l svg, .duo-r svg").length}; });
+        if(!c || c.round !== 1 || c.hits !== 1 || c.duoUsed !== "A") bad.push("after a triple tap on Duo: " + JSON.stringify(c));
+        if(!call.shown || !call.show || !call.name.startsWith("Tess + " + N.A + ": ") || call.svg !== 2) bad.push("call-out " + JSON.stringify(call));
+        if((await btn(p)).shown) bad.push("button still shown after use");
+        if(await pips(p) !== "d--") bad.push("pips after duo " + await pips(p));
+        if(await p.evaluate(() => window.__dlgClicks) !== dlg0) bad.push("a Duo tap reached the story");
+        const st = await read(p);
+        if(st.scene.clash.duo !== "A" || st.scene.clash.marks !== "d") bad.push("saved after use " + JSON.stringify(st.scene.clash));
+        await p.keyboard.press("d"); await p.waitForTimeout(60);
+        const c2 = await info(p);
+        if(c2.hits !== 1 || c2.round !== 1) bad.push("D after use changed the clash " + JSON.stringify(c2));
+        out.callName = call.name;
+      } else { const r = await round(p, "hit"); if(r.err) bad.push("control round 1 " + r.err); }
+      const r2 = await round(p, "hit"), r3 = await round(p, useDuo ? "hit" : "miss");
+      if(r2.err || r3.err) bad.push((useDuo ? "duo" : "control") + " rounds 2/3: " + JSON.stringify([r2, r3]));
+      await p.waitForTimeout(80);
+      const g = await p.evaluate(() => document.querySelector(".clash-result .grade").textContent);
+      if(g !== "A") bad.push(`${useDuo ? "duo" : "control"} grade ${g}, want A`);
+      if(useDuo && await pips(p) !== "dhh") bad.push("pips " + await pips(p));
+      if(!(await waitClosed(p))) bad.push("clash did not close");
+      if(!(await choicesUp(p))) bad.push("no choices after the clash");
+      out.after = await p.evaluate(() => { const d = document.getElementById("duoLines"); return {shown: !d.hidden, text: d.textContent}; });
+      out.st = await read(p);
+      out.st2 = await pick(p, out.st.sceneNo, 0);
+      await p.waitForTimeout(600);
+      out.toasts = await p.evaluate(() => window.__tl.slice());
+      return out;
+    };
+    const d = await runA(true), c = await runA(false);
+    if(d.st && c.st){
+      if(!d.after.shown || !d.after.text.includes(N.A + ": ")) bad.push("after-line " + JSON.stringify(d.after));
+      if(c.after.shown) bad.push("after-line shown without a duo");
+      if(JSON.stringify(d.st.scene.clash) !== JSON.stringify({grade:"A", duo:"A"})) bad.push("saved clash " + JSON.stringify(d.st.scene.clash));
+      if(bondOf(d.st, N.A) !== 6) bad.push(`bond changed before the next scene: ${bondOf(d.st, N.A)}`);
+      if(!d.st.backlog.some(b => b.speaker === N.A)) bad.push("after-line not in the backlog");
+      if(d.st2.stats.power !== 5 || c.st2.stats.power !== 5) bad.push(`power after the pick ${d.st2.stats.power}/${c.st2.stats.power}, want 5 (no S bonus)`);
+      const dd = bondOf(d.st2, N.A) - bondOf(c.st2, N.A);
+      if(dd !== 1) bad.push(`duo bond vs control: ${bondOf(d.st2, N.A)} vs ${bondOf(c.st2, N.A)}, want +1`);
+      if(!d.st2.memory.some(m => m.startsWith("⚔ Duo: Tess + " + N.A))) bad.push("no duo memory line");
+      if(d.st2.scene.clash && d.st2.scene.clash.duo) bad.push("next scene inherited the duo");
+      if(!d.toasts.some(t => t.includes(N.A) && /bond/i.test(t))) bad.push("no duo toast: " + JSON.stringify(d.toasts));
+      if(c.toasts.some(t => /duo/i.test(t))) bad.push("duo toast without a duo");
+      notes.push(`call-out "${d.callName}", bond ${bondOf(c.st2, N.A)} -> ${bondOf(d.st2, N.A)} with the duo`);
+    }
+    if(d.p && d.p.errs.length) bad.push("duo" + errs(d.p));
+    if(c.p && c.p.errs.length) bad.push("control" + errs(c.p));
+    if(d.p) await d.p.close(); if(c.p) await c.p.close();
+    // The D key uses it on the last round too: hit, hit, then D = A with a duo.
+    { const p = await open(MAN + SEEN + seed(story()));
+      if(await toClash(p)){
+        const r1 = await round(p, "hit"), r2 = await round(p, "hit");
+        await live(p); await p.keyboard.press("d"); await p.waitForTimeout(60);
+        const c1 = await info(p);
+        if(r1.err || r2.err || !c1 || c1.duoUsed !== "A" || c1.hits !== 3) bad.push("D key on round 3: " + JSON.stringify(c1));
+        await p.waitForTimeout(1500);
+        const g = await p.evaluate(() => document.querySelector(".clash-result .grade").textContent);
+        if(g !== "A") bad.push(`hit, hit, duo = ${g}, want A`);
+        await waitClosed(p);
+        const st = await read(p);
+        if(JSON.stringify(st.scene.clash) !== JSON.stringify({grade:"A", duo:"A"})) bad.push("D key saved " + JSON.stringify(st.scene.clash));
+      } else bad.push("D key: clash never opened");
+      if(p.errs.length) bad.push("D key" + errs(p));
+      await p.close(); }
+    // Skip after using it: no duo, no bond.
+    { const p = await open(MAN + SEEN + seed(story()));
+      if(await toClash(p)){
+        await live(p); await p.click("#clashDuo"); await p.waitForTimeout(100); await p.click("#clashSkip");
+        await waitClosed(p); await choicesUp(p);
+        const st = await read(p);
+        if(JSON.stringify(st.scene.clash) !== JSON.stringify({grade:"skip"})) bad.push("skip after duo saved " + JSON.stringify(st.scene.clash));
+        if(await p.evaluate(() => !document.getElementById("duoLines").hidden)) bad.push("after-line shown on a skipped clash");
+      } else bad.push("skip: clash never opened");
+      if(p.errs.length) bad.push("skip" + errs(p));
+      await p.close(); }
+    // Reload right after using it on round 1: it resumes at round 2 with the duo pip and no button.
+    { const p = await open(MAN + SEEN + seed(story()));
+      if(await toClash(p)){
+        await live(p); await p.click("#clashDuo"); await p.waitForTimeout(100);
+        // No ready() (see R21b): the box stays empty behind the clash, and waiting would let a round time out.
+        await p.reload(); await p.waitForTimeout(300);
+        if(await p.isVisible("#continueBtn")) await p.click("#continueBtn");
+        await toClash(p); await live(p);
+        const c1 = await info(p), b = await btn(p);
+        if(!c1 || c1.round !== 1 || c1.hits !== 1 || b.shown || await pips(p) !== "d--") bad.push("reload after duo: " + JSON.stringify({c1, b, pips: await pips(p)}));
+      } else bad.push("reload: clash never opened");
+      if(p.errs.length) bad.push("reload" + errs(p));
+      await p.close(); }
+    ok("R29c duo in the real clash: offer rules, one use, auto-hit, capped at A, after-line, +1 bond on commit, D key, skip, reload", !bad.length, bad.slice(0, 6).join("; ") || notes.join("; "));
+  }
+
+  // R29d: tampered saves load and play with no crash, and without a duo they never earned.
+  { const bad = [];
+    const cases = [
+      ["role Z on an unplayed clash, marks dd", {scene:{location:"Arena", mood:"battle", beats:[{speaker:"Narrator",text:"Go."}], choices:CH, clash:{grade:"", marks:"dd", duo:"Z"}}}, {open:true, saved:{grade:"", marks:""}}],
+      ["marks 'dd d'", {scene:{location:"Arena", mood:"battle", beats:[{speaker:"Narrator",text:"Go."}], choices:CH, clash:{grade:"", marks:"dd d", duo:"A"}}}, {open:true, saved:{grade:"", marks:""}}],
+      ["a d mark with no duo", {scene:{location:"Arena", mood:"battle", beats:[{speaker:"Narrator",text:"Go."}], choices:CH, clash:{grade:"", marks:"hd"}}}, {open:true, saved:{grade:"", marks:""}}],
+      ["duo on a calm scene", {scene:{location:"Park", mood:"calm", beats:[{speaker:"Narrator",text:"Calm."}], choices:CH, clash:{grade:"A", duo:"A"}}}, {open:false, saved:null, noBond:true}],
+      ["duo with grade S", {scene:{location:"Arena", mood:"battle", beats:[{speaker:"Narrator",text:"Go."}], choices:CH, clash:{grade:"S", duo:"A"}}}, {open:false, saved:{grade:"S"}, noBond:true}],
+      ["duo with a skip", {scene:{location:"Arena", mood:"battle", beats:[{speaker:"Narrator",text:"Go."}], choices:CH, clash:{grade:"skip", duo:"A"}}}, {open:false, saved:{grade:"skip"}, noBond:true}],
+      ["duo as markup", {scene:{location:"Arena", mood:"battle", beats:[{speaker:"Narrator",text:"Go."}], choices:CH, clash:{grade:"A", duo:"<img src=x onerror=window.__pwn=1>"}}}, {open:false, saved:{grade:"A"}, noBond:true}],
+      ["partner dead", {cast:cast(8, 2, 3, {A:{status:"dead"}}), scene:{location:"Arena", mood:"battle", beats:[{speaker:"Narrator",text:"Go."}], choices:CH, clash:{grade:"A", duo:"A"}}}, {open:false, saved:{grade:"A", duo:"A"}, noBond:true}],
+      ["valid resume hd + M", {cast:cast(2, 2, 7), scene:{location:"Arena", mood:"battle", beats:[{speaker:"Narrator",text:"Go."}], choices:CH, clash:{grade:"", marks:"hd", duo:"M"}}}, {open:true, saved:{grade:"", marks:"hd", duo:"M"}, round:2}],
+    ];
+    for(const [label, patch, want] of cases){
+      const p = await open(MAN + SEEN + seed(story(patch)));
+      // The game saves the sanitized state when the last line is advanced (which opens a clash, or shows the choices).
+      const opened = await toClash(p);
+      if(!opened) await choicesUp(p);
+      const s1 = await read(p);
+      if(JSON.stringify(s1.scene.clash) !== JSON.stringify(want.saved)) bad.push(`${label}: saved ${JSON.stringify(s1.scene.clash)}, want ${JSON.stringify(want.saved)}`);
+      if(opened !== want.open){ bad.push(`${label}: clash ${opened ? "opened" : "did not open"}`); }
+      if(opened){
+        await live(p);
+        const c1 = await info(p);
+        if(want.round !== undefined && (!c1 || c1.round !== want.round || (await btn(p)).shown)) bad.push(`${label}: resumed ${JSON.stringify(c1)}`);
+        await p.click("#clashSkip").catch(()=>{}); await waitClosed(p);
+      }
+      if(!(await choicesUp(p))) bad.push(`${label}: no choices`);
+      if(want.noBond){
+        if(await p.evaluate(() => !document.getElementById("duoLines").hidden)) bad.push(`${label}: after-line shown`);
+        const st = await read(p), st2 = await pick(p, st.sceneNo, 0);
+        if(st2.memory.some(m => m.startsWith("⚔ Duo"))) bad.push(`${label}: duo bond applied`);
+      }
+      if(await p.evaluate(() => window.__pwn)) bad.push(`${label}: injection ran`);
+      if(p.errs.length) bad.push(label + errs(p));
+      await p.close();
+    }
+    ok("R29d tampered duo fields are sanitized (bad role, bad marks, wrong scene, S, skip, markup, dead partner)", !bad.length, bad.slice(0, 6).join("; ") || `${cases.length} tampered saves load, play and never pay a duo they did not earn`);
+  }
+
+  // R29e: gentle and reduced motion: no JS flash on the bar, the call-out is readable, and it stays inside the clash
+  // overlay below the HUD at 390 px (L20). Also standard motion at 390 px for the overlap.
+  { const bad = [], notes = [];
+    for(const [label, init, rm] of [["standard", SEEN, false], ["gentle", GENTLE, false], ["reduced motion", SEEN, true]]){
+      const p = await page(MAN + init + seed(story()), 390, 844);
+      if(rm) await p.emulateMedia({reducedMotion:"reduce"});
+      await p.click("#continueBtn"); await ready(p);
+      if(!(await toClash(p))){ bad.push(label + ": clash never opened"); await p.close(); continue; }
+      await live(p);
+      const f0 = await p.evaluate(() => window.__flash);
+      await p.click("#clashDuo"); await p.waitForTimeout(400);
+      const m = await p.evaluate(() => {
+        const d = document.getElementById("duoCall"), hud = document.getElementById("hud").getBoundingClientRect(), r = d.getBoundingClientRect(), n = d.querySelector(".duo-name");
+        const cs = getComputedStyle(d);
+        return {shown: !d.hidden && r.height > 0, name: n.textContent, top: r.top, hudBottom: hud.bottom, left: r.left, right: r.right, vw: innerWidth, z: getComputedStyle(document.getElementById("clash")).zIndex, inClash: !!d.closest("#clash"), op: cs.opacity, flash: window.__flash};
+      });
+      if(!m.shown || !m.name) bad.push(`${label}: call-out not shown ${JSON.stringify(m)}`);
+      if(m.top < m.hudBottom - 1) bad.push(`${label}: call-out under the HUD (top ${m.top}, HUD ${m.hudBottom})`);
+      if(m.left < -1 || m.right > m.vw + 1) bad.push(`${label}: call-out off screen ${m.left}..${m.right}`);
+      if(!m.inClash || m.z !== "9") bad.push(`${label}: call-out not in the clash layer (z ${m.z})`);
+      if((label !== "standard") && m.flash !== f0) bad.push(`${label}: the bar flashed on the duo`);
+      notes.push(`${label}: "${m.name}"`);
+      if(p.errs.length) bad.push(label + errs(p));
+      await p.close();
+    }
+    ok("R29e duo call-out: no JS flash in gentle or reduced motion, readable, inside the clash layer below the HUD at 390 px", !bad.length, bad.slice(0, 6).join("; ") || notes.join("; "));
+  }
+
+  // R29g: the Claude prompt carries the duo sentence once, only when a duo was used (not on a skip), built from the role
+  // word and the attack name only (fenced; a hero name with fence characters can't break out); gentle has it too.
+  { const bad = [];
+    const RE = /\nDUO ATTACK: in that clash the hero's (ally|rival|mentor) fought side by side with them in a duo attack(, "[^"<>{}\[\]`\n]{1,60}")?\. Let their bond show in this scene's opening\./g;
+    for(const [label, clash, prefs, want, hero] of [["used", {grade:"A", duo:"A"}, SEEN, 1], ["used, gentle", {grade:"B", duo:"A"}, GENTLE, 1], ["not used", {grade:"A"}, SEEN, 0], ["skipped", {grade:"skip", duo:"A"}, SEEN, 0],
+        ["used, odd hero name", {grade:"A", duo:"A"}, SEEN, 1, "Tess>>>{x}"]]){
+      const sv = story({engine:"fast", hero:{name:hero || "Tess", power:"wind"}, scene:{location:"Arena", mood:"battle", beats:[{speaker:"Narrator",text:"Steel rings."}], choices:CH, clash}});
+      const p = await page(MOCK(30) + MAN + prefs + seed(sv));
+      await p.click("#continueBtn"); await ready(p); await choicesUp(p);
+      await p.locator(".choice:not(.locked)").first().click().catch(()=>{});
+      for(let i = 0; i < 60 && !(await p.evaluate(() => window.__prompts.length)); i++) await p.waitForTimeout(50);
+      const sent = await p.evaluate(() => window.__prompts[window.__prompts.length - 1] || "");
+      if(!sent){ bad.push(label + ": no prompt sent"); await p.close(); continue; }
+      const n = (sent.match(RE) || []).length, any = (sent.match(/DUO ATTACK/g) || []).length;
+      if(n !== want || any !== want) bad.push(`${label}: ${any} duo sentences (${n} well-formed), want ${want}`);
+      if(want && !/the hero's ally fought/.test(sent)) bad.push(`${label}: wrong role word`);
+      if(p.errs.length) bad.push(label + errs(p));
+      await p.close();
+    }
+    ok("R29g prompt: the duo sentence only when a duo was used, role word + fenced attack name only, gentle too", !bad.length, bad.slice(0, 6).join("; ") || "used (standard, gentle, odd hero name): one sentence; not used or skipped: none");
+  }
+
+  // R29f (browser part): the same seeded playthrough without a duo gives the same save in this game and the pre-P-014 game
+  // (the file at the "P-014 research" commit): a played clash (hit, hit, miss) and then 6 scenes with clashes skipped.
+  if(!BASE_URL) skip("R29f playthrough without a duo matches the pre-P-014 game", "pre-P-014 file not found in git history");
+  else {
+    const bad = [];
+    const run = async url => {
+      const p = await page(MAN + SEEN + RAND + seed(story()), 390, 844, url);
+      await p.click("#continueBtn"); await ready(p);
+      if(!(await toClash(p))){ bad.push("clash never opened"); return null; }
+      for(const how of ["hit","hit","miss"]){ const r = await round(p, how); if(r.err) bad.push(r.err); }
+      await waitClosed(p); await choicesUp(p);
+      let st = await read(p);
+      for(let k = 0; k < 6; k++){
+        // Later clashes are skipped like a player would (the Skip button).
+        for(let i = 0; i < 160; i++){
+          if(await p.locator(".choice:not(.locked)").count()) break;
+          if(await isOpen(p)) await p.click("#clashSkip").catch(()=>{});
+          else if(await p.locator(".endcard").count()) await p.locator(".endcard button").first().click().catch(()=>{});
+          else if(await p.locator(".titlecard").count()) await p.click(".titlecard").catch(()=>{});
+          else await p.evaluate(() => document.getElementById("dlg").click());
+          await p.waitForTimeout(40);
+        }
+        st = await pick(p, st.sceneNo, k % 3);
+      }
+      const out = Object.assign({}, st); delete out.lastPlayed;
+      if(p.errs.length) bad.push(url + errs(p));
+      await p.close();
+      return out;
+    };
+    const a = await run(undefined), b0 = await run(BASE_URL);
+    if(a && b0){
+      const ja = JSON.stringify(a), jb = JSON.stringify(b0);
+      if(ja !== jb){ let i = 0; while(i < ja.length && ja[i] === jb[i]) i++; bad.push(`saves differ at ${i}: now …${ja.slice(Math.max(0, i - 60), i + 60)}… before …${jb.slice(Math.max(0, i - 60), i + 60)}…`); }
+    }
+    ok("R29f playthrough without a duo matches the pre-P-014 game", !bad.length, bad.slice(0, 3).join("; ") || `same save after a played clash and 6 scenes (sceneNo ${a && a.sceneNo}, ep ${a && a.ep})`);
+  }
+}
+
 /* R28 runtime (P-013): story intensity in the real game. Uses the runtime's page() and ready() helpers. The level is a
    device preference (your-own-arc-prefs-v1 .intensity); every test page is a fresh profile, so it is seeded with PREFS. */
 async function r28Runtime(page, ready){
@@ -2322,9 +2716,12 @@ async function runtime(){
      file:// page EMPTY localStorage right after location.reload() (R13 flaked about half the time: "save Home Story,
      backup null" was the seed being written again into wiped storage). Over http the same reloads keep their storage. */
   // /echo-stub.html (P-006): the game with stub echo data filling whatever the writers' CHAIN_ECHOES don't (see withEchoStub).
-  const srv = require("http").createServer((q, r) => { r.writeHead(200, {"content-type":"text/html; charset=utf-8", "cache-control":"no-store"}); r.end(q.url.startsWith("/echo-stub.html") ? withEchoStub(fs.readFileSync(FILE, "utf8")) : fs.readFileSync(FILE)); });
+  // /pre-p014.html (P-014, R29f): the game as it was before duo attacks, from git history (null if git can't find it).
+  const PRE014 = (() => { try{ const cp = require("child_process"), o = {cwd: path.dirname(FILE), encoding: "utf8", stdio: ["ignore","pipe","ignore"]}; const h = cp.execSync('git log --all --format=%H -1 --grep="^P-014 research: duo attacks"', o).trim(); return h ? cp.execSync(`git show ${h}:anime-arc.html`, Object.assign({maxBuffer: 1 << 26}, o)) : null; }catch(e){ return null; } })();
+  const srv = require("http").createServer((q, r) => { r.writeHead(200, {"content-type":"text/html; charset=utf-8", "cache-control":"no-store"}); r.end(q.url.startsWith("/echo-stub.html") ? withEchoStub(fs.readFileSync(FILE, "utf8")) : q.url.startsWith("/pre-p014.html") && PRE014 ? PRE014 : fs.readFileSync(FILE)); });
   await new Promise(r => srv.listen(0, "127.0.0.1", r));
   const URL = `http://127.0.0.1:${srv.address().port}/anime-arc.html`, ECHO_URL = `http://127.0.0.1:${srv.address().port}/echo-stub.html`;
+  const PRE014_URL = PRE014 ? `http://127.0.0.1:${srv.address().port}/pre-p014.html` : "";
   /* P-007: every page skips a battle clash by itself (Skip button, grade B), so the older checks play through battle scenes
      unchanged and still exercise the clash opening and closing. R21 pages opt out with window.__clashManual. */
   const CLASH_AUTO = `document.addEventListener("DOMContentLoaded",()=>{if(window.__clashManual)return;const c=document.getElementById("clash");if(!c)return;new MutationObserver(()=>{if(!c.hidden){window.__clashSkips=(window.__clashSkips||0)+1;setTimeout(()=>{const k=document.getElementById("clashSkip");if(!c.hidden&&k)k.click();},0);}}).observe(c,{attributes:true,attributeFilter:["hidden"]});});`;
@@ -2342,6 +2739,7 @@ async function runtime(){
     return true;
   };
   /* CHECK_ONLY=R26 runs only the R26 runtime block (quick iteration); the full gate always runs everything. */
+  if(process.env.CHECK_ONLY === "R29"){ try { await r29Runtime(page, ready, PRE014_URL); } catch(e){ ok("R99 runtime harness (R29)", false, e.message); } await b.close(); srv.close(); return; }
   if(process.env.CHECK_ONLY === "R28"){ try { await r28Runtime(page, ready); } catch(e){ ok("R99 runtime harness (R28)", false, e.message); } await b.close(); srv.close(); return; }
   if(process.env.CHECK_ONLY === "R27"){ try { await r27Runtime(page, ready, ECHO_URL); } catch(e){ ok("R99 runtime harness (R27)", false, e.message); } await b.close(); srv.close(); return; }
   if(process.env.CHECK_ONLY === "R26"){ try { await r26Runtime(page, ready); } catch(e){ ok("R99 runtime harness (R26)", false, e.message); } await b.close(); srv.close(); return; }
@@ -4277,6 +4675,8 @@ async function runtime(){
     await r27Runtime(page, ready, ECHO_URL);
     // R28 (P-013): story intensity
     await r28Runtime(page, ready);
+    // R29 (P-014): duo attacks
+    await r29Runtime(page, ready, PRE014_URL);
   } catch(e){ ok("R99 runtime harness", false, e.message); }
   await b.close(); srv.close();
 }
