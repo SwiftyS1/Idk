@@ -21,6 +21,7 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 - P-012 Rewind last choice (master priority #9), pending; builds on P-011.
 - P-013 Story intensity, Gentle / Standard (master priority #10), pending; builds on P-012.
 - P-014 Duo attacks (master priority #11), pending; builds on P-013.
+- P-015 Save slots (master priority #12), pending; builds on P-014.
 
 ## Small fixes found along the way
 - Check the bond banner position on landscape phones (artist).
@@ -38,6 +39,7 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 - Intensity: Gentle-only variants for the romantic/sad/calm moods (each has under 20 cards); reword the 'bleed on the other shoe' choice so 'Truce, sort of' can return in Gentle; check a Gentle battle still feels exciting (writer/QA).
 - Hero names cut at the 24-char cap keep a trailing space, so clash outcome and other engine lines can read 'Skies !'. Trim at display everywhere, or fix clean() with a seed-compat plan (engineer; found in P-014 QA).
 - Duo (P-014 QA polish): on a last-round duo the call-out fades out ~200ms after the result stamp appears; hide #duoCall at finish() (engineer). A few mentor after-lines read as praise after a B/C grade (writer).
+- Save slots (P-015 QA polish): a mouse click on blank picker space focuses BODY (Tab recovers); closePanel can focus a hidden #dlg behind an end card (old code, rare); add SLOT_LINES.delBackup or fold the backup into delBody (engineer/writer).
 - Clash outcome lines feel generic in the kitchen and idol worlds; add world-flavoured variants (writer).
 
 ## Done (approved by the owner)

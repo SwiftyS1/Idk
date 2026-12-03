@@ -19,6 +19,35 @@ Template for each entry (newest first):
 
 ---
 
+## P-015 · Save slots · PENDING
+- Date: 2026-12-03
+- Branch: `proposal/p-015-slots`
+- Builds on: P-014, P-013, P-012 and P-011 (all pending). Approving P-015 also approves them.
+- Preview: https://claude.ai/artifact/Utfz9mepQn9qSiucryTdPd (private; separate save from the live game)
+- What changed:
+  - **Up to 3 stories on one shelf.** Each slot has its own save and backup; endings, badges and settings stay shared.
+  - **A story picker** opens by itself when 2 or more stories exist, and from the Menu ("Switch story") or a "Your stories" link in setup. Cards show the hero portrait, series title, episode and when it was last played.
+  - **Nothing is wiped by accident.** "Start a new story" in the Menu no longer erases the current one: it goes into an empty slot, or replaces one only after a confirm that names it (the old story becomes that slot's backup). Delete asks inside the card and says the backup goes too.
+  - **Players with one save see no change** and nothing is copied or moved; brand-new players see no picker.
+  - **If storage is full,** the game never deletes another story to make room: the save fails once with a warning and the old save stays intact.
+  - Esc steps back one level; the picker and replace box keep focus inside; works at 320px up to desktop, in Gentle mode and with reduced motion.
+- Why: master priority #12 ("multiple series without wiping"). Research in `agent/RESEARCH.md` ("Save slots (P-015)").
+- Team: researcher; writer (all picker text); engineer (storage, picker logic, checks); artist (cards, picker, replace box, Menu); QA (playtest plus re-test).
+- Lead decision in the fix round: other slots' backups are never dropped automatically when storage is full.
+- Fix rounds: 1 (artist and engineer in parallel). QA re-test passed all 7 items:
+  - clipped "Continue" and titles on desktop/landscape (container query on the wrong element);
+  - "Never mind" cut off at 320px;
+  - the page ghosting through the picker, and a 26px strip at the bottom;
+  - full storage silently deleting other slots' backups;
+  - a second browser tab could overwrite a slot without a named confirm;
+  - Esc closed the whole picker instead of one step;
+  - a backdrop tap dropped focus to the page.
+- Checks: `node tools/check.js` gives **146/146**. New checks are R30a–n: slot keys and pointer rules, zero-copy migration, no-wipe new story, switching, delete, full-shelf replace, tampered saves, full storage, modal focus, layout at 4 sizes, no clipped labels (R30k), cross-tab, Esc levels, backdrop taps. R13 now deletes through the picker.
+- QA: no open bugs. A 250-action button-mash fuzz at 4 sizes never changed or lost a story; tampered pointers and markup in titles are safe; no page errors.
+- Lessons added: L41 (a seeded save's age changed what the game booted into), L42 (put size queries on the element with the final width; check for clipped labels, not just sideways scroll); L02 sharpened.
+- Not tested: real devices (iOS Safari `<dialog>`, `100dvh` with a collapsing browser bar), real storage limits, two real browser tabs, live Claude mode, audio.
+- Known polish (in ROADMAP): clicking blank picker space puts focus on the page (Tab recovers); an old `closePanel` focus edge over an end card (could not reproduce reliably); the writer may want to fold "Its backup copy goes too." into the delete text.
+
 ## P-014 · Duo attacks · PENDING
 - Date: 2026-12-03
 - Branch: `proposal/p-014-duo`

@@ -232,3 +232,9 @@ Format: **ID. Title** · what happened · root cause · rule · how it's checked
 - Root cause: a test fixture value (lastPlayed) that the game reads for an unrelated feature, and a helper that knew only one kind of interstitial card.
 - Rule: when a check seeds a save, list which features read each seeded field (lastPlayed drives "Previously on"; ep and sceneInEp drive credits and finales). Helpers that resume a story click through end cards and title cards alike. A focus fix must also handle #dlg being hidden behind a card.
 - Check: R30d and R30i (resume 3-day-old stories through the recap card; Continue on the loaded story focuses what is on screen).
+
+**L42. Two roles styled one element, and the size query measured the wrong box**
+- What (P-015, QA): the save picker clipped "Continue" to "Co" at 1280px and in landscape.
+- Root cause: the artist's container query measured the full-screen #slotPicker layer, while the engineer's .slot-in box inside it was capped at 560px, so the 3-across layout fired in a box too small for it. R30j only checked for sideways page scroll, never clipped text.
+- Rule: put container or size queries on the element that actually has the final width. Layout checks must also assert that no button or label is clipped (scrollWidth <= clientWidth) at every tested width, desktop included.
+- Check: R30k.
