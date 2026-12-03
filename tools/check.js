@@ -3268,7 +3268,14 @@ async function r31Runtime(page0){
     promises:[{role:"A", tier:2, tag:"bond", v:0, name:"Mio", ep:3, st:"open"}], lastPlayed: Date.now() - away}, extra || {});
   const seed = (obj, more) => `window.__arcTest = window.__arcTest || {}; if(!localStorage.getItem("__seeded")){ localStorage.setItem("__seeded","1"); const o = ${J(obj)}; ${more || ""} localStorage.setItem(${J(SK)}, JSON.stringify(o)); }`;
   const card = p => p.evaluate(() => { const c = document.querySelector(".endcard.catchup"); return c ? {tier: c.dataset.tier, from: c.dataset.from, text: c.innerText, n: document.querySelectorAll(".endcard.catchup").length} : null; });
-  const waitCard = async p => { for(let i = 0; i < 40; i++){ const c = await card(p); if(c) return c; await p.waitForTimeout(50); } return null; };
+  const waitCard = async p => { for(let i = 0; i < 100; i++){ const c = await card(p); if(c) return c; await p.waitForTimeout(50); } return null; };   // up to 5 s
+  /* L15 (fix round 2): wait on real game state, never a fixed sleep. until() polls a page predicate (true = done) up to ms;
+     settled() waits until no CSS animation or transition is running (layout measured mid-animation is not the final layout). */
+  const until = async (p, fn, arg, ms = 4000) => { const t0 = Date.now(); while(Date.now() - t0 < ms){ if(await p.evaluate(fn, arg).catch(() => false)) return true; await p.waitForTimeout(40); } return false; };
+  const settled = p => until(p, () => document.getAnimations().every(a => a.playState !== "running" || (a.effect && a.effect.getComputedTiming().iterations === Infinity)));
+  const menuOpen = async p => { await p.click("#menuBtn"); return until(p, () => !document.getElementById("panel").hidden && document.activeElement && document.activeElement.id === "closePanel"); };
+  const isFocus = (p, id) => until(p, id => document.activeElement && document.activeElement.id === id, id);
+  const noCard = p => until(p, () => !document.querySelector(".endcard.catchup"));
   const ready = async p => { for(let i = 0; i < 60; i++){ if(await p.locator(".titlecard").count()) await p.click(".titlecard", {timeout:1000}).catch(()=>{}); if(await vis(p, "#dlg") && (await p.textContent("#line").catch(() => "")).length && !(await p.locator(".endcard").count())) return true; await p.waitForTimeout(100); } return false; };
   const RICH = {bible:{summary: "The academy hides a door that opens only in storms, and every class has a story about who walked through it last. ".repeat(4), threads:["Who stole the bell tower key and why did they hide it in the library?", "What waits behind the storm door on the roof of the old academy tower?", "Third thread."]},
     memory:Array.from({length: 8}, (_, i) => `E${1 + (i >> 2)}: ` + `Line ${i} is long on purpose so two lines fill the whole recap budget of text`.padEnd(79, ".")),
@@ -3304,12 +3311,13 @@ async function r31Runtime(page0){
     try {
       await p.click("#continueBtn"); await ready(p);
       if(await card(p)) bad.push("a card for a story played a minute ago");
-      await p.click("#menuBtn"); await p.waitForTimeout(150);
+      if(!(await menuOpen(p))) bad.push("Menu did not open");
+      await until(p, () => !document.getElementById("catchUpBtn").disabled);
       const b0 = await p.evaluate(() => ({t: document.getElementById("catchUpBtn").textContent, h: document.getElementById("catchUpHint").textContent, d: document.getElementById("catchUpBtn").disabled}));
       if(!b0.t || !b0.h || b0.d) bad.push("button " + J(b0));
       const raw0 = await p.evaluate(k => localStorage.getItem(k), SK), st0 = await p.evaluate(() => window.__arcTest.catchUp.state());
       await p.evaluate(() => { const b = document.getElementById("catchUpBtn"); b.click(); b.click(); b.click(); });
-      await p.waitForTimeout(150);
+      await isFocus(p, "cuGo");
       let c = await card(p);
       if(!c || c.n !== 1 || c.tier !== "long" || c.from !== "menu") bad.push("triple click: " + J(c && [c.n, c.tier, c.from]));
       if(await focusId(p) !== "cuGo") bad.push("open: focus " + await focusId(p));
@@ -3319,22 +3327,25 @@ async function r31Runtime(page0){
       if(names.includes("Ren")) bad.push("a dead character listed as an ally: " + J(names));
       await p.keyboard.press("Tab"); if(await focusId(p) !== "cuSkip") bad.push("Tab: " + await focusId(p));
       await p.keyboard.press("Tab"); if(await focusId(p) !== "cuGo") bad.push("Tab did not wrap: " + await focusId(p));
-      await p.keyboard.press("Escape"); await p.waitForTimeout(120);
-      if(await card(p) || !(await vis(p, "#panel")) || await focusId(p) !== "catchUpBtn") bad.push("Escape: card " + !!(await card(p)) + ", focus " + await focusId(p));
-      await p.click("#catchUpBtn"); await p.waitForTimeout(120); await p.click("#cuSkip"); await p.waitForTimeout(120);
-      if(await card(p) || !(await vis(p, "#panel")) || await focusId(p) !== "catchUpBtn") bad.push("Skip: focus " + await focusId(p));
-      await p.click("#catchUpBtn"); await p.waitForTimeout(120); await p.keyboard.press("Enter"); await p.waitForTimeout(150);
-      if(await card(p) || await vis(p, "#panel") || await focusId(p) !== "dlg") bad.push("Enter on Go: panel " + await vis(p, "#panel") + ", focus " + await focusId(p));
+      const backInMenu = () => until(p, () => !document.querySelector(".endcard.catchup") && !document.getElementById("panel").hidden && document.activeElement && document.activeElement.id === "catchUpBtn");
+      await p.keyboard.press("Escape");
+      if(!(await backInMenu())) bad.push("Escape: card " + !!(await card(p)) + ", focus " + await focusId(p));
+      await p.click("#catchUpBtn"); await isFocus(p, "cuGo"); await p.click("#cuSkip");
+      if(!(await backInMenu())) bad.push("Skip: focus " + await focusId(p));
+      await p.click("#catchUpBtn"); await isFocus(p, "cuGo"); await p.keyboard.press("Enter");
+      if(!(await until(p, () => !document.querySelector(".endcard.catchup") && document.getElementById("panel").hidden && document.activeElement && document.activeElement.id === "dlg")))
+        bad.push("Enter on Go: panel " + await vis(p, "#panel") + ", focus " + await focusId(p));
       if(await p.evaluate(k => localStorage.getItem(k), SK) !== raw0) badG.push("save written by the card");
       if(await p.evaluate(() => window.__arcTest.catchUp.state()) !== st0) badG.push("state changed by the card");
       // Blocked while an end card shows: visible, disabled, with a reason; a click does nothing.
-      await p.evaluate(() => { window.__arcTest.emote.endCard(); }); await p.waitForTimeout(100);
-      await p.click("#menuBtn"); await p.waitForTimeout(150);
+      await p.evaluate(() => { window.__arcTest.emote.endCard(); }); await until(p, () => !!document.querySelector(".endcard button"));
+      if(!(await menuOpen(p))) bad.push("Menu did not open over the end card");
+      await until(p, () => document.getElementById("catchUpBtn").disabled);
       const b1 = await p.evaluate(() => ({d: document.getElementById("catchUpBtn").disabled, h: document.getElementById("catchUpHint").textContent, busy: window.__arcTest.catchUp.text("busy")}));
       if(!b1.d || b1.h !== b1.busy) bad.push("blocked state " + J(b1));
-      await p.evaluate(() => { window.__arcTest.catchUp.open(); }); await p.waitForTimeout(100);
+      await p.evaluate(() => { window.__arcTest.catchUp.open(); });   // synchronous: a card would exist right after this call
       if(await card(p)) bad.push("opened over an end card");
-      await p.click("#closePanel"); await p.waitForTimeout(100);
+      await p.click("#closePanel"); await until(p, () => document.getElementById("panel").hidden && document.activeElement && document.activeElement.tagName === "BUTTON");
       if(await focusId(p) !== "BUTTON") bad.push("closing the Menu over an end card: focus " + await focusId(p) + " (want the card's button, never a hidden #dlg)");
     } catch(e){ bad.push("harness: " + e.message.split("\n")[0]); }
     ok("R31e Menu 'Catch me up': opens once, Tab stays inside, Escape/Skip return to the Menu button, Go to #dlg, disabled with a reason over a card (L10, L22, L26, L39)", !bad.length && !p.errs.length, bad.slice(0, 5).join("; ") + errs(p) || "open x3 = 1 card, 3 ways to close, blocked over an end card");
@@ -3350,7 +3361,8 @@ async function r31Runtime(page0){
       const p = await page(seed(st("Promise Story", 1 * MIN)), w, h);
       try {
         await p.click("#continueBtn"); await ready(p);
-        await p.click("#menuBtn"); await p.waitForTimeout(150);
+        if(!(await menuOpen(p))) badM.push(`${w}x${h}: Menu did not open`);
+        await settled(p);
         const m = await p.evaluate(() => { const b = document.getElementById("catchUpBtn").getBoundingClientRect(), hn = document.getElementById("catchUpHint").getBoundingClientRect(), pn = document.getElementById("panel"); return {b: b.bottom, hn: hn.bottom, vh: innerHeight, top: pn.scrollTop}; });
         if(m.top !== 0 || m.b > m.vh || m.hn > m.vh) badM.push(`${w}x${h}: button bottom ${Math.round(m.b)}, hint ${Math.round(m.hn)}, screen ${m.vh}`);
         if(w !== 390){ if(p.errs.length) badM.push(errs(p)); await p.close(); continue; }
@@ -3375,10 +3387,11 @@ async function r31Runtime(page0){
           if(r["allbad:" + tag] !== wantFB[tag]) bad.push(`all bad ${tag}: ${J(r["allbad:" + tag])}`);
         }
         if(r.bogus !== "") bad.push("unknown tag " + J(r.bogus));
-        await p.click("#catchUpBtn"); await p.waitForTimeout(150);
+        await until(p, () => !document.getElementById("catchUpBtn").disabled);
+        await p.click("#catchUpBtn"); await isFocus(p, "cuGo");
         const shown = await p.evaluate(() => { const x = document.querySelector(".endcard.catchup .cu-promise"); return x ? x.textContent : null; });
         if(shown !== r["engine:bond"]) bad.push(`card shows ${J(shown)}, want ${J(r["engine:bond"])}`);
-        await p.keyboard.press("Escape"); await p.waitForTimeout(120);
+        await p.keyboard.press("Escape"); await isFocus(p, "catchUpBtn");
         if(await focusId(p) !== "catchUpBtn") badM.push("Escape: focus " + await focusId(p) + " (want #catchUpBtn at the top of the Menu)");
         ok("R31l promise line reads naturally for every tag: writer's per-tag line, then generic + phrase, then the game's line", !bad.length && !p.errs.length, bad.slice(0, 5).join("; ") + errs(p) || "3 tags x 5 sources: " + ["power", "bond", "resolve"].map(t => J(r["engine:" + t])).join(" "));
       } catch(e){ bad.push("harness: " + e.message.split("\n")[0]); ok("R31l promise line reads naturally for every tag: writer's per-tag line, then generic + phrase, then the game's line", false, bad.join("; ")); }
@@ -3396,9 +3409,9 @@ async function r31Runtime(page0){
       const p = await page(seed(st("A Very Long Series Title For Testing", away, RICH)), 390, 700);
       try {
         await p.click("#continueBtn");
-        if(name === "menu"){ await ready(p); await p.click("#menuBtn"); await p.waitForTimeout(150); await p.click("#catchUpBtn"); }
+        if(name === "menu"){ await ready(p); await menuOpen(p); await until(p, () => !document.getElementById("catchUpBtn").disabled); await p.click("#catchUpBtn"); }
         const c = await waitCard(p); if(!c){ bad.push(name + ": no card"); await p.close(); continue; }
-        await p.waitForTimeout(700);
+        await settled(p);
         const m = await p.evaluate(() => { const el = document.querySelector(".endcard.catchup"), r = x => x.getBoundingClientRect(); const out = {sh: el.scrollHeight, ch: el.clientHeight, sw: el.scrollWidth, cw: el.clientWidth, dw: document.documentElement.scrollWidth, clipped: []};
           for(const x of el.querySelectorAll("button,.cu-name,.cu-role,.cu-hearts,.cu-where,.cu-next")) if(x.scrollWidth > x.clientWidth + 1 || (getComputedStyle(x).overflowY !== "visible" && x.scrollHeight > x.clientHeight + 1)) out.clipped.push((x.id || x.className) + " " + JSON.stringify(x.textContent.slice(0, 30)));
           out.rows = [...el.querySelector(".in").children].map(x => { const b = r(x); return (x.id || x.className || x.tagName) + ":" + Math.round(b.top) + "+" + Math.round(b.height); }).join(" "); out.roles = [...el.querySelectorAll(".cu-role")].map(x => [x.scrollWidth, x.clientWidth, x.scrollHeight, x.clientHeight, x.textContent]);
@@ -3424,7 +3437,7 @@ async function r31Runtime(page0){
       const p = await page(seed(st("A Very Long Series Title For Testing", 20 * DAY, RICH)), w, h);
       try {
         await p.click("#continueBtn"); if(!(await waitCard(p))){ bad.push(`${w}x${h}: no card`); await p.close(); continue; }
-        await p.waitForTimeout(700);
+        await settled(p);
         const m = await p.evaluate(() => { const el = document.querySelector(".endcard.catchup"), out = {bad: []};
           el.scrollTop = el.scrollHeight;
           const row = el.querySelector(".row"), rb = row.getBoundingClientRect(), last = [...el.querySelector(".in").children].filter(x => x !== row).pop().getBoundingClientRect();
@@ -3465,8 +3478,7 @@ async function r31Runtime(page0){
     const s1 = st("Alpha Story", 1 * MIN), s2 = st("Beta Story", 20 * DAY, {world:"ninja"});
     const p = await page(`window.__arcTest = window.__arcTest || {}; if(!localStorage.getItem("__seeded")){ localStorage.setItem("__seeded","1"); localStorage.setItem("your-own-arc-v1", ${J(J(s1))}); localStorage.setItem("your-own-arc-v1-s2", ${J(J(s2))}); }`);
     try {
-      await p.waitForTimeout(300);
-      if(!(await vis(p, "#slotPicker"))) bad.push("picker did not open");
+      if(!(await until(p, () => !document.getElementById("slotPicker").hidden && !!document.getElementById("slotContinue2")))) bad.push("picker did not open");
       await p.evaluate(() => { window.__beforeReload = true; document.getElementById("slotContinue2").click(); }).catch(() => {});
       for(let i = 0; i < 100; i++){ if(await p.evaluate(() => !window.__beforeReload && document.readyState === "complete").catch(() => false)) break; await p.waitForTimeout(100); }
       const c = await waitCard(p);
@@ -3476,10 +3488,12 @@ async function r31Runtime(page0){
         if(!/Beta Story/.test(c.text) || /Alpha Story/.test(c.text)) bad.push("wrong story's data: " + J(c.text.slice(0, 120)));
       }
       await p.click("#cuGo"); await ready(p);
-      await p.click("#menuBtn"); await p.waitForTimeout(150); await p.click("#slotSwitchBtn"); await p.waitForTimeout(150);
+      await menuOpen(p); await p.click("#slotSwitchBtn");
+      if(!(await until(p, () => !document.getElementById("slotPicker").hidden && !!document.getElementById("slotContinue1")))) bad.push("picker did not open from the Menu");
       await p.evaluate(() => { window.__beforeReload = true; document.getElementById("slotContinue1").click(); }).catch(() => {});
       for(let i = 0; i < 100; i++){ if(await p.evaluate(() => !window.__beforeReload && document.readyState === "complete").catch(() => false)) break; await p.waitForTimeout(100); }
-      await p.waitForTimeout(600);
+      // Absence is only meaningful once the resume has finished: wait for Story 1's line on screen (or a card), then look.
+      await until(p, () => !!document.querySelector(".endcard.catchup") || (document.getElementById("line").textContent.length > 0 && !document.getElementById("dlg").hidden && document.body.textContent.includes("Alpha Story")), null, 6000);
       if(await card(p)) bad.push("a card for Story 1, played a minute ago");
       if(!(await p.evaluate(() => document.body.textContent.includes("Alpha Story")))) bad.push("Story 1 not resumed");
     } catch(e){ bad.push("harness: " + e.message.split("\n")[0]); }
@@ -3495,17 +3509,31 @@ async function r31Runtime(page0){
         await p.click("#continueBtn"); const c = await waitCard(p);
         if(!c){ bad.push(how + ": no card"); await p.close(); continue; }
         if(c.tier !== (how === "backdrop" ? "short" : "medium")) bad.push(how + ": tier " + c.tier);
+        // One input closes it. The backdrop tap waits for the card to stop animating and picks a point that IS the backdrop.
         if(how === "skip") await p.click("#cuSkip");
         else if(how === "escape") await p.keyboard.press("Escape");
-        else { await p.waitForTimeout(500); await p.mouse.click(8, 690); }
-        await p.waitForTimeout(150);
-        if(await card(p)) bad.push(how + ": card still open");
-        if(await focusId(p) !== "dlg") bad.push(how + ": focus " + await focusId(p));
-        const b0 = await p.evaluate(() => JSON.parse(localStorage["your-own-arc-v1"]).beatIdx);
-        const box = await p.locator("#dlg").boundingBox();
-        for(let i = 0; i < 3; i++){ await p.mouse.click(box.x + box.width / 2, box.y + box.height / 2); await p.waitForTimeout(120); }
-        const b1 = await p.evaluate(() => JSON.parse(localStorage["your-own-arc-v1"]).beatIdx);
-        if(!(b1 > b0) && !(await p.locator(".choice:not(.locked)").count())) bad.push(how + ": story did not advance");
+        else {
+          await settled(p);
+          const pt = await p.evaluate(() => { const el = document.querySelector(".endcard.catchup"); for(const [x, y] of [[6, innerHeight - 10], [6, innerHeight / 2], [innerWidth - 6, innerHeight / 2]]) if(document.elementFromPoint(x, y) === el) return [x, y]; return null; });
+          if(!pt) bad.push("backdrop: no bare backdrop point"); else await p.mouse.click(pt[0], pt[1]);
+        }
+        if(!(await noCard(p))) bad.push(how + ": card still open");
+        // The story is back: #dlg shown, focused, its first line rendered, nothing in front of it.
+        if(!(await until(p, () => { const d = document.getElementById("dlg"); return d && d.getClientRects().length && document.activeElement === d && document.getElementById("line").textContent.length && !document.querySelector(".endcard,.titlecard"); })))
+          bad.push(how + ": story not back, focus " + await focusId(p));
+        // Taps on the text box (Playwright waits until it is stable and hit-testable) must move the story: the beat index
+        // goes up or the choices come up. Each tap waits for the line to change before the next.
+        const pos = () => p.evaluate(() => { const s = JSON.parse(window.__arcTest.catchUp.state()); return {b: s.beatIdx, line: document.getElementById("line").textContent, ch: document.querySelectorAll(".choice:not(.locked)").length}; });
+        const s0 = await pos();
+        let moved = false;
+        for(let i = 0; i < 4 && !moved; i++){
+          const before = await pos();
+          await p.locator("#dlg").click({timeout: 3000});
+          await until(p, b => { const s = JSON.parse(window.__arcTest.catchUp.state()); return s.beatIdx !== b.b || document.getElementById("line").textContent !== b.line || document.querySelectorAll(".choice:not(.locked)").length !== b.ch; }, before, 2000);
+          const now = await pos();
+          moved = now.b > s0.b || now.ch > 0;
+        }
+        if(!moved) bad.push(how + ": story did not advance " + J(await pos()) + " from " + J(s0));
       } catch(e){ bad.push(how + " harness: " + e.message.split("\n")[0]); }
       if(p.errs.length) bad.push(how + errs(p));
       await p.close();
