@@ -1313,17 +1313,12 @@ function checksum(str){
   return (h >>> 0).toString(16).padStart(8, "0");
 }
 /* P-015: one atomic write. setItem either stores the whole value or throws and leaves the old one, so nothing is removed
-   first. On a full store it drops the OTHER slots' backups (never a story, never this slot's backup) and tries once more.
-   Then it reads the value back; a mismatch throws. Throws {code:"quota"} when there is still no room. */
+   first, and nothing else is ever removed to make room (Lead decision, fix round 1: other slots' backups are the player's,
+   only Delete removes them). Then it reads the value back; a mismatch throws. Throws {code:"quota"} on a full store. */
 function isQuota(e){ return !!e && (e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED" || e.code === 22 || e.code === 1014); }
-function dropOtherBackups(){ for(let n = 1; n <= SLOT_MAX; n++) if(n !== activeSlot) try{ localStorage.removeItem(slotKey(BACKUP_BASE, n)); }catch(e){} }
 function storeSet(key, val){
   try{ localStorage.setItem(key, val); }
-  catch(e){
-    if(!isQuota(e)) throw e;
-    dropOtherBackups();
-    try{ localStorage.setItem(key, val); }catch(e2){ throw isQuota(e2) ? {code:"quota"} : e2; }
-  }
+  catch(e){ throw isQuota(e) ? {code:"quota"} : e; }
   if(localStorage.getItem(key) !== val) throw {code:"verify"};
 }
 /* Writes the save and its checksum. The sum key is dropped first, so a failed second write leaves
@@ -6392,6 +6387,13 @@ $("startBtn").onclick = () => {
   if(!name){ const e=$("setupErr"); e.hidden=false; e.textContent="Give your protagonist a name to start."; $("heroName").focus(); return; }
   // P-015: a new story never lands on a filled slot unless the player confirmed a replace in the picker (slotArmed).
   if(!slotArmed && slotFilled(activeSlot)){ openPicker("new"); return; }
+  // Re-read the slot right before writing: if another tab wrote it since the form was armed, never overwrite it silently.
+  if(slotArmed && slotRaw(activeSlot) !== slotArmedRaw){
+    slotArmed = false; openPicker("new");
+    if(!replaceOpen()) openReplace(activeSlot);
+    askReplace(activeSlot);
+    return;
+  }
   if(slotFilled(activeSlot)){   // a confirmed replace: the story there becomes this slot's backup before anything is written
     let raw = null; try{ raw = localStorage.getItem(SAVE_KEY); }catch(e){ raw = null; }
     if(raw !== null) try{ storeSet(BACKUP_KEY, raw); }catch(e){ const er = $("setupErr"); er.hidden = false; er.textContent = slotText(e && e.code === "quota" ? "noRoom" : "writeFail", {N: activeSlot}); return; }
@@ -6564,6 +6566,7 @@ const SLOT_FB = {
   emptyShelf: "Empty", emptyHint: "Room for a new story.", storyN: "Story {N}", meta: "{WORLD} · Season {S} · Episode {E}",
   when: {today: "Played today", yesterday: "Played yesterday", days: "Played {N} days ago"}, whenNever: "Not played yet",
   continue: "Continue", newStory: "New story", del: "Delete",
+  delBackup: "Its backup copy goes too.",   // engine-side (fix round 1): shown when the slot has a backup and delBody doesn't say so
   delAsk: "Delete {SERIES}?", delBody: "This story will be gone for good. Your badges and endings stay.", delYes: "Yes, delete it", delNo: "Keep it",
   deleted: "Story {N} was deleted.", bad: "This story can't be read.", badHint: "It may be damaged. Delete it to free the space.",
   fullAsk: "All 3 stories are in use.", fullBody: "Pick one to replace with a new story, or delete one first.", pickBtn: "Replace Story {N}",
@@ -6639,7 +6642,9 @@ function slotRestoreDraft(){
 }
 /* True when slot n already holds something (a story or an unreadable save): a new story must not land on the active slot
    unless the player confirmed a replace (slotArmed). */
+function slotRaw(n){ try{ return localStorage.getItem(slotKey(SAVE_BASE, n)); }catch(e){ return null; } }
 function slotFilled(n){ if(n === activeSlot && state) return true; try{ return localStorage.getItem(slotKey(SAVE_BASE, n)) !== null; }catch(e){ return false; } }
+let slotArmedRaw = null;   // what the active slot held when the form was armed (null = empty): Start rechecks it (another tab may have written)
 let slotArmed = false, pickerFrom = "", pickerOpener = null, slotReplaceN = 0, slotConfirmN = 0;
 function slotMsg(text, kind){ codeMsg($("slotMsg"), text, kind); }
 /* Saves the story being left (if any). Returns false, with a message, when it can't be written: then nothing switches. */
@@ -6678,7 +6683,7 @@ function slotContinue(n){
 function slotStartNew(n, replace){
   n = parseSlot(n); if(!n || swapping) return;
   if(n === activeSlot && !state){
-    slotArmed = true;
+    slotArmed = true; slotArmedRaw = slotRaw(n);
     ($("heroName").value ? $("startBtn") : $("heroName")).focus({preventScroll:true});   // L39: focus first, then hide the picker
     closePicker(true);
     $("setupErr").hidden = true;
@@ -6757,6 +6762,8 @@ function slotAskDelete(n){
   slotConfirmN = n;
   const q = document.createElement("p"); q.className = "slot-ask"; q.textContent = slotText("delAsk", v);
   const body = document.createElement("p"); body.className = "note"; body.textContent = slotText("delBody", v);
+  let hasBak = false; try{ hasBak = localStorage.getItem(slotKey(BACKUP_BASE, n)) !== null; }catch(e){}
+  if(hasBak && !/backup/i.test(body.textContent)) body.textContent += " " + slotText("delBackup", v);
   const row = document.createElement("div"); row.className = "row";
   const yes = slotButton("", "danger slot-yes", slotText("delYes", v), () => slotDelete(n));
   // L39: show the card's actions again (.confirming hides them), move focus to Delete, and only then remove the confirm.
@@ -6844,7 +6851,22 @@ function closePicker(keep){
 }
 $("slotClose").onclick = e => { e.stopPropagation(); closePicker(); };
 $("slotNewAny").onclick = e => { e.stopPropagation(); openReplace(); };
-$("slotReplace").addEventListener("cancel", e => { e.preventDefault(); closeReplace(); });   // Escape = Cancel (the key handler does it too)
+/* Escape steps back one level: the named replace confirm -> the pick list; the pick list -> closed; a delete confirm ->
+   cancelled (focus back on that card's Delete); the bare picker -> closed. */
+function slotEscape(){
+  if(swapping) return;
+  if(replaceOpen()){ if(slotReplaceN) openReplace(slotReplaceN); else closeReplace(); return; }
+  if(slotConfirmN){ const n = slotConfirmN, card = $("slotCard" + n); if(card) card.classList.remove("confirming"); const d = $("slotDel" + n); if(d) d.focus({preventScroll:true}); slotCancelDelete(); return; }
+  closePicker();
+}
+$("slotReplace").addEventListener("cancel", e => { e.preventDefault(); });   // the key handler does Escape (one level back)
+/* 7. A tap on the dialog's backdrop (or its padding) is ignored and never drops focus to <body>. */
+$("slotReplace").addEventListener("mousedown", e => { if(e.target === $("slotReplace")) e.preventDefault(); });
+$("slotReplace").addEventListener("click", e => {
+  if(e.target !== $("slotReplace")) return;
+  const box = $("slotReplace");
+  if(!box.contains(document.activeElement)){ const f = box.querySelector(".slot-no, #slotPickCancel, button"); if(f) f.focus({preventScroll:true}); }
+});
 $("slotPicker").addEventListener("click", e => e.stopPropagation());
 $("slotSwitchBtn").onclick = () => openPicker("switch");
 /* The setup screen's way back to the shelf (shown while any slot holds a story). */
@@ -7096,7 +7118,7 @@ document.addEventListener("keydown", e=>{
   // P-015: the story picker is a blocking modal too: Escape closes it, Tab stays inside, buttons keep Enter/Space.
   if(!$("slotPicker").hidden){
     const scope = replaceOpen() ? $("slotReplace") : $("slotPicker");
-    if(e.key==="Escape"){ e.preventDefault(); if(swapping) return; if(replaceOpen()) closeReplace(); else closePicker(); return; }
+    if(e.key==="Escape"){ e.preventDefault(); if(!e.repeat) slotEscape(); return; }
     if(e.key==="Tab"){
       const f = [...scope.querySelectorAll("button:not([disabled])")].filter(b => b.getClientRects().length);
       if(f.length){ const i = f.indexOf(document.activeElement); const n = e.shiftKey ? (i <= 0 ? f.length-1 : i-1) : (i < 0 || i === f.length-1 ? 0 : i+1); e.preventDefault(); f[n].focus(); }
@@ -7160,7 +7182,7 @@ document.addEventListener("keydown", e=>{
   try{ intent = sessionStorage.getItem(SLOT_INTENT_KEY) || ""; sessionStorage.removeItem(SLOT_INTENT_KEY); }catch(e){}
   if(!resume){
     if(intent === "new" || intent === "replace"){
-      slotArmed = true;
+      slotArmed = true; slotArmedRaw = intent === "new" ? null : slotRaw(activeSlot);
       (slotRestoreDraft() ? $("startBtn") : $("heroName")).focus({preventScroll:true});
     } else {
       try{ sessionStorage.removeItem(SLOT_DRAFT_KEY); }catch(e){}

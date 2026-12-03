@@ -2930,6 +2930,8 @@ async function r30Runtime(page, ready0){
       await p.click("#slotDel3"); await p.waitForTimeout(150);
       const c = await p.evaluate(() => ({conf: !document.getElementById("slotConfirm3").hidden, cls: document.getElementById("slotCard3").classList.contains("confirming"), ask: document.getElementById("slotConfirm3").textContent, f: document.activeElement.className}));
       if(!c.conf || !c.cls || !/Three Story/.test(c.ask) || !/slot-no/.test(c.f)) bad.push("confirm " + J(c));
+      const bakLine = await p.evaluate(() => window.__arcTest.slots.text("delBackup"));
+      if(!/backup/i.test(c.ask) && !c.ask.includes(bakLine)) bad.push("delete confirm doesn't say the backup goes too: " + J(c.ask));
       await p.click("#slotConfirm3 .slot-no"); await p.waitForTimeout(100);
       if(await vis(p, "#slotConfirm3") || await focusId(p) !== "slotDel3") bad.push("Keep: confirm still open or focus " + await focusId(p));
       if(await raw(p, SAVE(3)) !== seeded[SAVE(3)] || await raw(p, BAK(3)) !== seeded[BAK(3)]) bad.push("Keep changed storage");
@@ -3019,20 +3021,19 @@ async function r30Runtime(page, ready0){
   { const bad = [];
     const QUOTA = lim => `(()=>{const S=Storage.prototype,set=S.setItem;S.setItem=function(k,v){k=String(k);v=String(v);if(!k.startsWith("__")&&window.__quotaOn){let n=0;for(let i=0;i<this.length;i++){const kk=this.key(i);if(kk.startsWith("__")||kk===k)continue;n+=kk.length+this.getItem(kk).length;}if(n+k.length+v.length>window.__quotaLimit){window.__quotaHits=(window.__quotaHits||0)+1;throw new DOMException("full","QuotaExceededError");}}return set.call(this,k,v);};document.addEventListener("DOMContentLoaded",()=>{let n=0;for(let i=0;i<localStorage.length;i++){const kk=localStorage.key(i);if(!kk.startsWith("__"))n+=kk.length+localStorage.getItem(kk).length;}window.__quotaLimit=n+${lim};window.__quotaOn=1;});})();`;
     const big = J(st("Big Backup", {memory: Array.from({length: 100}, (_, i) => "E1: " + "x".repeat(200) + i)}));
-    // (1) room after dropping the other backups.
+    // (1) Lead decision (fix round 1): other slots' backups are never removed to make room. With big backups in Stories 2-3
+    // and no room, every other key stays byte-identical, Story 1 keeps its old save, and the player is told once.
     { const seeded = {[SAVE(1)]: J(st("Main Story")), [BAK(1)]: J(st("Main Backup")), [SAVE(2)]: J(st("Two Story")), [BAK(2)]: big, [SAVE(3)]: J(st("Three Story")), [BAK(3)]: big};
       const p = await page(seedKeys(seeded) + QUOTA(40) + TOASTS);
       try {
         await p.waitForTimeout(300); if(await vis(p, "#slotPicker")) await p.click("#slotContinue1"); else await p.click("#continueBtn");
-        await ready(p); await playOne(p); await p.waitForTimeout(300);
+        await ready(p); await playOne(p); await playOne(p); await p.waitForTimeout(300);
         const hits = await p.evaluate(() => window.__quotaHits || 0), s1 = JSON.parse(await raw(p, SAVE(1)) || "null");
         if(!hits) bad.push("(1) the quota never triggered (harness)");
-        if(!s1 || !(s1.sceneNo > 7)) bad.push("(1) Story 1 not saved after the retry");
-        if(await raw(p, BAK(2)) !== null || await raw(p, BAK(3)) !== null) bad.push("(1) other backups not dropped");
-        for(const k of [BAK(1), SAVE(2), SAVE(3)]) if(await raw(p, k) !== seeded[k]) bad.push("(1) " + k + " changed");
-        const ts = await p.evaluate(() => window.__toasts || []);
-        const warnT = await p.evaluate(() => [window.__arcTest.slots.text("writeFail"), window.__arcTest.slots.text("noRoom")]);
-        if(ts.some(t => warnT.includes(t))) bad.push("(1) warned although it saved");
+        if(!s1 || s1.series !== "Main Story" || s1.sceneNo !== 7) bad.push("(1) Story 1's old save not intact: " + (s1 && [s1.series, s1.sceneNo]));
+        for(const k of [BAK(1), SAVE(2), BAK(2), SAVE(3), BAK(3)]) if(await raw(p, k) !== seeded[k]) bad.push("(1) " + k + (await raw(p, k) === null ? " was removed" : " changed"));
+        const wf = await p.evaluate(() => window.__arcTest.slots.text("writeFail")), ts = await p.evaluate(() => window.__toasts || []);
+        if(ts.filter(x => x === wf).length !== 1) bad.push("(1) write-fail toasts " + J(ts));
       } catch(e){ bad.push("(1) harness: " + e.message.split("\n")[0]); }
       if(p.errs.length) bad.push("(1)" + errs(p));
       await p.close(); }
@@ -3056,7 +3057,7 @@ async function r30Runtime(page, ready0){
       } catch(e){ bad.push("(2) harness: " + e.message.split("\n")[0]); }
       if(p.errs.length) bad.push("(2)" + errs(p));
       await p.close(); }
-    ok("R30h full storage: retries after dropping other slots' backups; with no room the old save stays intact, one warning, no switch", !bad.length, bad.slice(0, 5).join("; ") || "both cases");
+    ok("R30h full storage: no other slot's key is ever touched; the old save stays intact, one warning, no switch", !bad.length, bad.slice(0, 5).join("; ") || "both cases");
   }
 
   // R30i: the picker is a blocking modal (L10, L32): Tab stays inside, Space/Enter never reach the story, toasts wait
@@ -3115,6 +3116,57 @@ async function r30Runtime(page, ready0){
     }
     ok("R30j picker layout at 320x568, 360x640, 390x844 and landscape: no sideways scroll, confirms open on screen (L04, L37)", !bad.length, bad.slice(0, 5).join("; ") || "4 sizes, long titles");
   }
+
+  // R30l (fix round 1): another tab writes the slot this form was armed for. Start re-reads it and never overwrites it
+  // silently: the picker reopens on the named replace confirm; Yes then Start replaces it (the other tab's story becomes the backup).
+  { const bad = [], p = await page(seedKeys({[SAVE(1)]: J(st("Home Story"))}));
+    try {
+      await p.fill("#heroName", "Nia"); await p.click("#startBtn"); await p.waitForTimeout(150);
+      await p.click("#slotNew2"); await markReload(p); await afterReload(p);
+      const other = J(st("Other Tab"));
+      await p.evaluate(([k, v]) => localStorage.setItem(k, v), [SAVE(2), other]);
+      await p.click("#startBtn"); await p.waitForTimeout(200);
+      const r = await p.evaluate(() => ({pk: !document.getElementById("slotPicker").hidden, rep: document.getElementById("slotReplace").open, ask: document.getElementById("slotReplace").textContent, f: document.activeElement && document.activeElement.id, title: !!document.querySelector(".titlecard")}));
+      if(!r.pk || !r.rep || !/Other Tab/.test(r.ask) || r.f !== "slotPickCancel" || r.title) bad.push("Start over another tab's story " + J(r));
+      if(await raw(p, SAVE(2)) !== other) bad.push("the other tab's story was overwritten");
+      await p.click("#slotReplaceYes"); await p.waitForTimeout(150);
+      if(await vis(p, "#slotPicker")) bad.push("picker still open after Yes");
+      await p.click("#startBtn"); await ready(p);
+      const s2 = JSON.parse(await raw(p, SAVE(2)) || "null"), b2 = JSON.parse(await raw(p, BAK(2)) || "null");
+      if(!s2 || s2.hero.name !== "Nia") bad.push("new story not written after the confirm");
+      if(!b2 || b2.series !== "Other Tab") bad.push("the other tab's story is not the backup: " + (b2 && b2.series));
+    } catch(e){ bad.push("harness: " + e.message.split("\n")[0]); }
+    ok("R30l cross-tab: Start re-reads its slot; a story another tab wrote is never overwritten without the named confirm", !bad.length && !p.errs.length, bad.slice(0, 5).join("; ") + errs(p) || "named confirm, then replaced with the other tab's story kept as backup");
+    await p.close(); }
+
+  // R30m (fix round 1): Escape steps back one level. Named replace confirm -> pick list (focus on the pick); pick list ->
+  // closed (focus on its opener); a delete confirm -> cancelled only (focus on that card's Delete); bare picker -> closed.
+  // R30n: a tap on the replace box's backdrop (at the pick list and at the confirm) keeps it open and keeps focus inside.
+  { const bad = [], badN = [], p = await page(seedKeys(three()));
+    const esc = async () => { await p.keyboard.press("Escape"); await p.waitForTimeout(120); };
+    const st8 = () => p.evaluate(() => ({pk: !document.getElementById("slotPicker").hidden, rep: document.getElementById("slotReplace").open, conf: !!document.getElementById("slotReplaceConfirm"), dconf: !!document.querySelector("#slotList .slot-card.confirming"), f: document.activeElement ? document.activeElement.id || document.activeElement.tagName : ""}));
+    try {
+      await p.waitForTimeout(300);
+      await p.click("#slotNewAny"); await p.waitForTimeout(100);
+      await p.mouse.click(4, 4); await p.waitForTimeout(120);
+      let s = await st8(); if(!s.rep || !(await p.evaluate(() => document.getElementById("slotReplace").contains(document.activeElement)))) badN.push("backdrop at the pick list " + J(s));
+      await p.click("#slotPick2"); await p.waitForTimeout(100);
+      await p.mouse.click(4, 4); await p.waitForTimeout(120);
+      s = await st8(); if(!s.rep || !s.conf || !(await p.evaluate(() => document.getElementById("slotReplace").contains(document.activeElement)))) badN.push("backdrop at the confirm " + J(s));
+      await esc(); s = await st8();
+      if(!s.rep || s.conf || s.f !== "slotPick2") bad.push("Esc on the named confirm " + J(s));
+      await esc(); s = await st8();
+      if(s.rep || !s.pk || s.f !== "slotNewAny") bad.push("Esc on the pick list " + J(s));
+      await p.click("#slotDel3"); await p.waitForTimeout(100);
+      await esc(); s = await st8();
+      if(!s.pk || s.dconf || s.f !== "slotDel3") bad.push("Esc on a delete confirm " + J(s));
+      await esc(); s = await st8();
+      if(s.pk) bad.push("Esc on the bare picker " + J(s));
+      for(const k of [SAVE(1), SAVE(2), SAVE(3)]) if(!(await raw(p, k))) bad.push(k + " lost");
+    } catch(e){ bad.push("harness: " + e.message.split("\n")[0]); }
+    ok("R30m Escape steps back one level: replace confirm -> picks -> closed; delete confirm -> cancelled with focus on Delete; picker -> closed", !bad.length && !p.errs.length, bad.slice(0, 5).join("; ") + errs(p) || "4 levels");
+    ok("R30n a tap on the replace box's backdrop keeps it open with focus inside (never <body>)", !badN.length && !p.errs.length, badN.slice(0, 5).join("; ") + errs(p) || "pick list and named confirm");
+    await p.close(); }
   // R30k (P-015 QA, L40): no text is clipped inside the picker at ANY width. R30j only looked for sideways scroll, so the
   // 3-column desktop layout (a container query on the full-width #slotPicker, inside a 560px .slot-in) shrank each card to
   // ~180px and cut "Continue" to "Co", "Start a new story" to "Start a new st...", and the replace confirm's "Never mind" at 320.
