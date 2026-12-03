@@ -350,6 +350,8 @@ button{cursor:pointer}
    The paper is centred with auto margins inside a scrolling grid: if it is taller than the phone it starts below the HUD (L25) and scrolls,
    and Close sits in the flow at the end of the paper, so it never covers a line or a reply (P-004 QA fix 1): on short phones it is
    reached by scrolling, and Escape also closes. The phone rules below trim spacing so the card fits a 320x640 screen without scrolling. */
+/* P-015 (engineer, functional only; the artist owns the look): the story picker is a blocking layer above the Menu (11) and toasts (12), below the letter (14). */
+.slotpicker{position:absolute;inset:0;z-index:13;overflow-y:auto;overscroll-behavior:contain;display:grid;justify-items:center;align-content:start;padding:24px max(16px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));background:rgba(8,6,20,.96)}.slotpicker .slot-in{width:min(560px,100%);min-width:0}.slot-art svg{width:64px;height:auto}
 .lettercard{--lettertop:76px;position:absolute;inset:0;z-index:14;display:grid;justify-items:center;overflow-y:auto;overscroll-behavior:contain;padding:var(--lettertop) max(16px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));background:radial-gradient(ellipse 80% 60% at 50% 40%,rgba(70,30,62,.55),rgba(8,6,20,.94) 75%),rgba(8,6,20,.6);backdrop-filter:blur(4px);animation:letterfade .3s ease-out both}
 .lettercard .paper{position:relative;width:min(460px,100%);min-width:0;margin-block:auto;padding:38px 24px 20px;color:#3b2b45;font-family:var(--f-body);font-size:17px;line-height:1.75;overflow-wrap:anywhere;border-radius:4px 4px 10px 10px;background:radial-gradient(ellipse 60% 40% at 85% 12%,rgba(255,214,170,.35),transparent 70%),radial-gradient(ellipse 70% 50% at 10% 95%,rgba(232,196,160,.28),transparent 70%),linear-gradient(90deg,transparent 0 17px,rgba(230,120,150,.28) 17px 18px,transparent 18px),#fbf3e2;box-shadow:0 22px 60px rgba(0,0,0,.55),0 2px 0 #e9dcc2,0 0 0 1px rgba(120,90,60,.18) inset;animation:letterin .5s cubic-bezier(.2,1.1,.4,1) both}
 /* Wax seal on the top edge (pure decoration). */
@@ -972,6 +974,7 @@ button{cursor:pointer}
         <button class="btn" id="startBtn" type="button">Start Episode 1</button>
         <button class="btn ghost" id="continueBtn" type="button" hidden>Continue saved story</button>
       </div>
+      <button class="linkbtn" id="slotShelfBtn" type="button" hidden>Your stories</button>
       <button class="linkbtn" id="codeToggle" type="button" aria-expanded="false" aria-controls="codeSetup">Have a save code?</button>
       <div class="savecode" id="codeSetup" hidden></div>
       <p class="note" id="engineNote">The story is written live by Claude as you play, using your own Claude account (you'll be asked once to allow it). Prefer instant scenes? Switch to the built-in story engine in the Menu.</p>
@@ -1030,9 +1033,21 @@ button{cursor:pointer}
     </div>
     <h3>Save code</h3>
     <div class="savecode" id="codeMenu"></div>
-    <h3>New series</h3>
-    <div id="resetArea"><button class="danger" id="resetBtn" type="button">Start a new story</button></div>
+    <h3>Your stories</h3>
+    <p class="usage" id="slotNow"></p>
+    <div class="row"><button class="btn ghost" id="slotSwitchBtn" type="button">Switch story</button></div>
+    <div id="resetArea"><button class="btn ghost" id="resetBtn" type="button">Start a new story</button></div>
   </aside>
+  <div id="slotPicker" class="slotpicker" role="dialog" aria-modal="true" aria-labelledby="slotPickerTitle" hidden>
+    <div class="slot-in">
+      <h2 id="slotPickerTitle">Your stories</h2>
+      <p class="note" id="slotPickerHint"></p>
+      <div class="slot-list" id="slotList"></div>
+      <div id="slotReplace" class="slot-replace" hidden></div>
+      <p id="slotMsg" class="code-msg" role="status" hidden></p>
+      <button class="btn ghost" id="slotClose" type="button">Close</button>
+    </div>
+  </div>
   <div id="letterCard" class="lettercard" role="dialog" aria-modal="true" aria-label="Letter" hidden>
     <div class="paper">
       <p class="lfrom" id="letterFrom"></p>
@@ -1071,10 +1086,22 @@ button{cursor:pointer}
 (() => {
 "use strict";
 const $ = id => document.getElementById(id);
-const SAVE_KEY = "your-own-arc-v1";
+/* P-015 save slots. Story 1 keeps the legacy keys (an old store boots byte-identical, nothing is copied); stories 2-3 add
+   "-s2"/"-s3". Global: META, endings, badges, prefs. Per slot: the save (letter and rewindEp live inside it), SUM, BACKUP.
+   The pointer key holds the last-played story. activeSlot is fixed for the life of the page: switching writes the pointer,
+   sets `swapping` and reloads, so no key ever changes under a loaded story. */
+const SAVE_BASE = "your-own-arc-v1", SUM_BASE = "your-own-arc-v1-sum", BACKUP_BASE = "your-own-arc-v1-backup";
+const SLOT_KEY = "your-own-arc-slot-v1", SLOT_MAX = 3;
+const SLOT_INTENT_KEY = "your-own-arc-slot-intent";   // sessionStorage: what the reload after a slot action should show
+const SLOT_DRAFT_KEY = "your-own-arc-slot-draft";     // sessionStorage: the setup form, carried across the reload into a new slot
+/* Every slot index goes through here: an integer 1..SLOT_MAX, else 0 (never a key). */
+function parseSlot(v){ const n = typeof v === "number" ? v : typeof v === "string" && /^[0-9]$/.test(v.trim()) ? Number(v.trim()) : NaN; return Number.isInteger(n) && n >= 1 && n <= SLOT_MAX ? n : 0; }
+function slotKey(base, n){ const k = parseSlot(n); if(!k || ![SAVE_BASE, SUM_BASE, BACKUP_BASE].includes(base)) throw new Error("bad slot"); return k === 1 ? base : `${base}-s${k}`; }
+const activeSlot = (() => { try{ return parseSlot(localStorage.getItem(SLOT_KEY)) || 1; }catch(e){ return 1; } })();
+const SAVE_KEY = slotKey(SAVE_BASE, activeSlot);
 const META_KEY = "your-own-arc-meta-v1";
-const SUM_KEY = "your-own-arc-v1-sum";        // checksum of the stored save JSON (missing = old save, not edited)
-const BACKUP_KEY = "your-own-arc-v1-backup";  // the story an imported code replaced
+const SUM_KEY = slotKey(SUM_BASE, activeSlot);        // checksum of the stored save JSON (missing = old save, not edited)
+const BACKUP_KEY = slotKey(BACKUP_BASE, activeSlot);  // the story an imported code (or a new story) replaced in this slot
 const RESUME_KEY = "your-own-arc-resume";     // sessionStorage: resume the story right after a reload
 const CODE_PREFIX = "YOA1.";
 const CODE_MAX = 12000, CODE_INPUT_MAX = 200000, CODE_JSON_MAX = 2000000;
@@ -1174,7 +1201,7 @@ function save(){
   if(!state || swapping) return;
   state.lastPlayed = Date.now();
   try{ writeSave(state); }
-  catch(e){ if(!saveWarned){ saveWarned = true; toast("Progress couldn't be saved in this browser."); } }
+  catch(e){ if(!saveWarned){ saveWarned = true; toast(slotText(e && e.code === "quota" ? "noRoom" : "writeFail", {N: activeSlot})); } }
 }
 /* FNV-1a, 32-bit, as 8 hex chars. Not a signature: it only spots typos, cut-off codes and casual edits. */
 function checksum(str){
@@ -1182,12 +1209,26 @@ function checksum(str){
   for(let i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
   return (h >>> 0).toString(16).padStart(8, "0");
 }
+/* P-015: one atomic write. setItem either stores the whole value or throws and leaves the old one, so nothing is removed
+   first. On a full store it drops the OTHER slots' backups (never a story, never this slot's backup) and tries once more.
+   Then it reads the value back; a mismatch throws. Throws {code:"quota"} when there is still no room. */
+function isQuota(e){ return !!e && (e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED" || e.code === 22 || e.code === 1014); }
+function dropOtherBackups(){ for(let n = 1; n <= SLOT_MAX; n++) if(n !== activeSlot) try{ localStorage.removeItem(slotKey(BACKUP_BASE, n)); }catch(e){} }
+function storeSet(key, val){
+  try{ localStorage.setItem(key, val); }
+  catch(e){
+    if(!isQuota(e)) throw e;
+    dropOtherBackups();
+    try{ localStorage.setItem(key, val); }catch(e2){ throw isQuota(e2) ? {code:"quota"} : e2; }
+  }
+  if(localStorage.getItem(key) !== val) throw {code:"verify"};
+}
 /* Writes the save and its checksum. The sum key is dropped first, so a failed second write leaves
    "no sum" (read as an old save) rather than a stale sum that would wrongly flag the save as edited. */
 function writeSave(obj){
   const json = JSON.stringify(obj);
   try{ localStorage.removeItem(SUM_KEY); }catch(e){}
-  localStorage.setItem(SAVE_KEY, json);
+  storeSet(SAVE_KEY, json);
   try{ localStorage.setItem(SUM_KEY, checksum(json)); }catch(e){}
 }
 function loadSave(){
@@ -4310,7 +4351,8 @@ const Engine = (() => {
   const emoteWords = () => typeof EMOTE_WORDS !== "undefined" ? EMOTE_WORDS : null;   // P-009: the writer's sticker words
   const promiseLines = () => typeof PROMISE_LINES !== "undefined" && PROMISE_LINES && typeof PROMISE_LINES === "object" ? PROMISE_LINES : null;   // P-011
   const rewindLines = () => typeof REWIND_LINES !== "undefined" && REWIND_LINES && typeof REWIND_LINES === "object" ? REWIND_LINES : null;   // P-012
-  return {/* gentle:begin */ setIntensity, intensityLines, gentleSkipped: () => EVENTS.filter(e => !gentlePool().includes(e)).map(e => e.t), /* gentle:end */ scene, promiseLines, rewindLines, /* duo:begin */ duoLines, duoText, duoUi, /* duo:end */ eventCard, combos, roles, emoteWords, toneLines, toneFallback: TONE_FB, toneLineOk, castRoles: () => Object.values(W).flatMap(w => ["allies","rivals","mentors","extras"].flatMap(g => (Array.isArray(w[g]) ? w[g] : []).map(x => x[1]))), clashLine, letter, creditsData, chainTitle: s => { const c = chainFor(s); return c ? c.t : ""; }, isChainTitle: t => !!chainByTitle(t), echoRecord, echoDue, echoEligible, echoFill, echoWorlds, echoLabelMax: ECHO_LABEL_MAX, chainTitles: () => [...CHAINS, ...worldChains()].map(c => c.t), hasEcho: (t, tag) => !!echoEntry(t, tag), hasBondScene, bondTheme, seasonEndingText, hasSeasonEnding: id => !!seasonEndingTpl(id), hasSeasonOpeners: () => seasonOpeners().length > 0, counts:{events:EVENTS.length, finales:FINALES.length, twists:TWISTS.length, openers:OPENERS.length, chains:CHAINS.length, worldChains:worldChains().length, worlds:Object.keys(W).length}};
+  const slotLines = () => typeof SLOT_LINES !== "undefined" && SLOT_LINES && typeof SLOT_LINES === "object" ? SLOT_LINES : null;   // P-015
+  return {/* gentle:begin */ setIntensity, intensityLines, gentleSkipped: () => EVENTS.filter(e => !gentlePool().includes(e)).map(e => e.t), /* gentle:end */ scene, promiseLines, rewindLines, slotLines, /* duo:begin */ duoLines, duoText, duoUi, /* duo:end */ eventCard, combos, roles, emoteWords, toneLines, toneFallback: TONE_FB, toneLineOk, castRoles: () => Object.values(W).flatMap(w => ["allies","rivals","mentors","extras"].flatMap(g => (Array.isArray(w[g]) ? w[g] : []).map(x => x[1]))), clashLine, letter, creditsData, chainTitle: s => { const c = chainFor(s); return c ? c.t : ""; }, isChainTitle: t => !!chainByTitle(t), echoRecord, echoDue, echoEligible, echoFill, echoWorlds, echoLabelMax: ECHO_LABEL_MAX, chainTitles: () => [...CHAINS, ...worldChains()].map(c => c.t), hasEcho: (t, tag) => !!echoEntry(t, tag), hasBondScene, bondTheme, seasonEndingText, hasSeasonEnding: id => !!seasonEndingTpl(id), hasSeasonOpeners: () => seasonOpeners().length > 0, counts:{events:EVENTS.length, finales:FINALES.length, twists:TWISTS.length, openers:OPENERS.length, chains:CHAINS.length, worldChains:worldChains().length, worlds:Object.keys(W).length}};
 })();
 
 /* ---------- scene generation ---------- */
@@ -5142,7 +5184,7 @@ function speakerInfo(sp){
 let emotePrev = null;
 const prefsEmote = () => prefs.emote !== false;
 const emoteWords = () => { try{ const w = Engine.emoteWords && Engine.emoteWords(); return w && typeof w === "object" ? w : null; }catch(e){ return null; } };
-const emoteBlocked = () => $("app").classList.contains("choosing") || !!document.querySelector(".titlecard,.endcard,.eyecatch") || !$("credits").hidden || !$("clash").hidden || !$("letterCard").hidden;
+const emoteBlocked = () => $("app").classList.contains("choosing") || !!document.querySelector(".titlecard,.endcard,.eyecatch") || !$("credits").hidden || !$("clash").hidden || !$("letterCard").hidden || !$("slotPicker").hidden;
 function setEmote(v){
   const el = $("emote"); if(!el) return;
   v = sanitizeEmote(v);
@@ -5817,7 +5859,7 @@ $("credits").addEventListener("click", e => { e.stopPropagation(); if(creditsSki
    to the front of the queue, and toastRelease() shows the queue once they close. */
 const TOAST_MIN = 2500, TOAST_LIFE = 3500, TOAST_WAIT = 3;
 let toastT, toastCur = null, toastQ = [];
-const toastHeld = () => !$("credits").hidden;
+const toastHeld = () => !$("credits").hidden || !$("slotPicker").hidden;   // P-015: held while the story picker is open too
 function toastHold(){
   clearTimeout(toastT);
   const cur = toastCur; toastCur = null;
@@ -6212,6 +6254,13 @@ $("startBtn").onclick = () => {
   const name = clean($("heroName").value,24);
   const power = clean($("heroPower").value,80) || "a mysterious power nobody understands yet";
   if(!name){ const e=$("setupErr"); e.hidden=false; e.textContent="Give your protagonist a name to start."; $("heroName").focus(); return; }
+  // P-015: a new story never lands on a filled slot unless the player confirmed a replace in the picker (slotArmed).
+  if(!slotArmed && slotFilled(activeSlot)){ openPicker("new"); return; }
+  if(slotFilled(activeSlot)){   // a confirmed replace: the story there becomes this slot's backup before anything is written
+    let raw = null; try{ raw = localStorage.getItem(SAVE_KEY); }catch(e){ raw = null; }
+    if(raw !== null) try{ storeSet(BACKUP_KEY, raw); }catch(e){ const er = $("setupErr"); er.hidden = false; er.textContent = slotText(e && e.code === "quota" ? "noRoom" : "writeFail", {N: activeSlot}); return; }
+  }
+  const slotOthers = slotAll().some(i => i.n !== activeSlot && i.st !== "empty");
   starting = true; $("startBtn").disabled = true;
   const prev = loadSave() || {};
   state = {
@@ -6230,7 +6279,9 @@ $("startBtn").onclick = () => {
   updateQuick();
   // Write scene 1 while the series title card plays.
   const during = titleCard("A NEW SERIES", state.series);
-  runScene(`${name} starts an ordinary day, unaware everything is about to change.`, null, {during, system:true});
+  const s0 = state;
+  Promise.resolve(runScene(`${name} starts an ordinary day, unaware everything is about to change.`, null, {during, system:true}))
+    .then(() => { if(slotOthers && state === s0 && !swapping) toast(slotText("savedHere", {N: activeSlot})); }, () => {});   // P-015: which story this one is
 };
 $("heroName").addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); $("startBtn").click(); } });
 
@@ -6273,7 +6324,7 @@ function activateSave(s){
 function keepBackup(){
   if(state) save();
   const cur = loadSave();
-  if(cur) try{ localStorage.setItem(BACKUP_KEY, JSON.stringify(cur)); }catch(e){}
+  if(cur) try{ storeSet(BACKUP_KEY, JSON.stringify(cur)); }catch(e){}
 }
 function restoreBackup(ui){
   if(swapping || ui.restoreBtn.disabled) return;   // a double click must not swap twice (the 2nd would back up the stale state)
@@ -6368,6 +6419,275 @@ $("codeToggle").onclick = () => {
   $("codeSetup").hidden = !open; $("codeToggle").setAttribute("aria-expanded", String(open));
   if(open) codeSetup.inBox.focus();
 };
+
+/* ---------- P-015 save slots: the story picker ---------- */
+/* Lines come from the writer's SLOT_LINES (Engine.slotLines); every key has a fallback here. A line is used only if it is a
+   short string (or an array whose first entry is one) whose placeholders are all known; otherwise the fallback is. */
+const SLOT_FB = {
+  title: "Your stories", hint: "Keep up to 3 stories. Badges, endings and characters met are shared.",
+  emptyShelf: "Empty", emptyHint: "Room for a new story.", storyN: "Story {N}", meta: "{WORLD} · Season {S} · Episode {E}",
+  when: {today: "Played today", yesterday: "Played yesterday", days: "Played {N} days ago"}, whenNever: "Not played yet",
+  continue: "Continue", newStory: "New story", del: "Delete",
+  delAsk: "Delete {SERIES}?", delBody: "This story will be gone for good. Your badges and endings stay.", delYes: "Yes, delete it", delNo: "Keep it",
+  deleted: "Story {N} was deleted.", bad: "This story can't be read.", badHint: "It may be damaged. Delete it to free the space.",
+  fullAsk: "All 3 stories are in use.", fullBody: "Pick one to replace with a new story, or delete one first.", pickBtn: "Replace Story {N}",
+  replaceAsk: "Replace {SERIES} with a new story?", replaceYes: "Yes, replace it", cancel: "Cancel",
+  menuNow: "You're playing Story {N}.", switch: "Switch story",
+  noRoom: "This browser is out of room, so the story couldn't be saved.", writeFail: "Progress couldn't be saved in this browser.", savedHere: "Saved in Story {N}.",
+};
+const SLOT_VARS = ["N","SERIES","WORLD","S","E","WHEN"];
+function slotLineOk(v){
+  if(Array.isArray(v)) v = v[0];
+  if(typeof v !== "string") return null;
+  const t = clean(v, 200);
+  if(!t || t.length > 160 || /[<>]/.test(t)) return null;
+  for(const m of t.matchAll(/\{([^{}]*)\}/g)) if(!SLOT_VARS.includes(m[1])) return null;
+  return t;
+}
+function slotText(path, vars){
+  let L = null;
+  try{ L = typeof Engine !== "undefined" && Engine.slotLines ? Engine.slotLines() : null; }catch(e){ L = null; }
+  const get = o => String(path).split(".").reduce((a, k) => a && typeof a === "object" && !Array.isArray(a) && Object.prototype.hasOwnProperty.call(a, k) ? a[k] : undefined, o);
+  const t = slotLineOk(get(L)) || get(SLOT_FB) || "";
+  vars = vars || {};
+  return String(t).replace(/\{(N|SERIES|WORLD|S|E|WHEN)\}/g, (_, k) => vars[k] === undefined ? "" : String(vars[k])).replace(/\s+/g, " ").trim();
+}
+const slotQuote = series => `“${clean(series, 60)}”`;
+/* What a slot holds right now: {n, st:"empty"|"ok"|"bad", save}. The loaded story is the live `state`. Never throws. */
+function slotInfo(n){
+  n = parseSlot(n);
+  if(!n) return {n:0, st:"empty"};
+  if(n === activeSlot && state) return {n, st:"ok", save:state};
+  let raw = null;
+  try{ raw = localStorage.getItem(slotKey(SAVE_BASE, n)); }catch(e){ raw = null; }
+  if(raw === null) return {n, st:"empty"};
+  let s = null;
+  try{ s = sanitizeSave(JSON.parse(raw)); }catch(e){ s = null; }
+  return s ? {n, st:"ok", save:s} : {n, st:"bad"};
+}
+const slotAll = () => { const a = []; for(let n = 1; n <= SLOT_MAX; n++) a.push(slotInfo(n)); return a; };
+function slotWhen(ms){
+  ms = clampN(ms, 0, 9e15, 0);
+  if(!ms) return slotText("whenNever");
+  const day = d => { const x = new Date(d); return Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()) / 864e5; };
+  const days = Math.max(0, Math.round(day(Date.now()) - day(ms)));
+  return days === 0 ? slotText("when.today") : days === 1 ? slotText("when.yesterday") : slotText("when.days", {N: days});
+}
+function slotVars(info){
+  const s = info.save, v = {N: info.n};
+  if(s){ const w = WORLDS.find(x => x.id === s.world); v.SERIES = slotQuote(s.series); v.WORLD = w ? w.name : ""; v.S = seasonOf(s.ep); v.E = s.ep; v.WHEN = slotWhen(s.lastPlayed); }
+  else v.SERIES = slotText("storyN", {N: info.n});
+  return v;
+}
+/* The setup form, carried across the reload into another slot (sessionStorage only, sanitized on the way back). */
+function slotSaveDraft(){
+  if(state) return;
+  try{ sessionStorage.setItem(SLOT_DRAFT_KEY, JSON.stringify({name: clean($("heroName").value, 24), power: clean($("heroPower").value, 80), world: sel.world, arch: sel.arch, vibe: sel.vibe, look: setupLook})); }catch(e){}
+}
+function slotRestoreDraft(){
+  let d = null;
+  try{ d = JSON.parse(sessionStorage.getItem(SLOT_DRAFT_KEY) || "null"); sessionStorage.removeItem(SLOT_DRAFT_KEY); }catch(e){ d = null; }
+  if(!d || typeof d !== "object") return false;
+  $("heroName").value = clean(d.name, 24); $("heroPower").value = clean(d.power, 80);
+  if(WORLDS.some(w => w.id === d.world)) sel.world = d.world;
+  if(ARCHES.some(a => a.id === d.arch)) sel.arch = d.arch;
+  if(VIBES.some(v => v.id === d.vibe)) sel.vibe = d.vibe;
+  buildOptions("worldGrid", WORLDS, "world"); buildOptions("archGrid", ARCHES, "arch"); buildOptions("vibeChips", VIBES, "vibe", "chip");
+  setupLook = sanitizeLook(d.look); lookEditor($("lookEditor"), setupLook, l => { setupLook = l; });
+  return !!$("heroName").value;
+}
+/* True when slot n already holds something (a story or an unreadable save): a new story must not land on the active slot
+   unless the player confirmed a replace (slotArmed). */
+function slotFilled(n){ if(n === activeSlot && state) return true; try{ return localStorage.getItem(slotKey(SAVE_BASE, n)) !== null; }catch(e){ return false; } }
+let slotArmed = false, pickerFrom = "", pickerOpener = null, slotReplaceN = 0, slotConfirmN = 0;
+function slotMsg(text, kind){ codeMsg($("slotMsg"), text, kind); }
+/* Saves the story being left (if any). Returns false, with a message, when it can't be written: then nothing switches. */
+function slotSaveCurrent(){
+  if(!state || swapping) return true;
+  state.lastPlayed = Date.now();
+  try{ writeSave(state); return true; }
+  catch(e){ slotMsg(slotText(e && e.code === "quota" ? "noRoom" : "writeFail", {N: activeSlot}), "bad"); return false; }
+}
+/* Points the page at slot n and reloads. intent: "resume" (play it), "new" (setup form for an empty slot), "replace"
+   (setup form; the story there is kept as the slot's backup when the new one starts). The pointer is written and read back
+   before anything else changes; swapping stops every later save, and the prefetch and rewind snapshot are dropped. */
+function slotGo(n, intent){
+  n = parseSlot(n);
+  if(!n || swapping) return false;
+  if(!slotSaveCurrent()) return false;
+  if(intent !== "resume") slotSaveDraft();
+  try{ storeSet(SLOT_KEY, String(n)); }
+  catch(e){ slotMsg(slotText(e && e.code === "quota" ? "noRoom" : "writeFail", {N: n}), "bad"); return false; }
+  swapping = true;
+  clearPrefetch(); rewindSnap = null;
+  $("slotPicker").querySelectorAll("button").forEach(b => { b.disabled = true; });
+  try{ if(intent === "resume") sessionStorage.setItem(RESUME_KEY, "1"); else sessionStorage.setItem(SLOT_INTENT_KEY, intent === "replace" ? "replace" : "new"); }catch(e){}
+  location.reload();
+  return true;
+}
+function slotContinue(n){
+  n = parseSlot(n); if(!n || swapping) return;
+  if(n !== activeSlot){ slotGo(n, "resume"); return; }
+  // Already playing it: back to the story. L39: focus leaves the picker before it hides.
+  if(state){ $("dlg").focus({preventScroll:true}); closePicker(true); return; }
+  $("startBtn").focus({preventScroll:true}); closePicker(true);
+  resumeSaved();
+}
+/* An empty slot (or a confirmed replace) gets the setup form. The same slot on the setup screen needs no reload. */
+function slotStartNew(n, replace){
+  n = parseSlot(n); if(!n || swapping) return;
+  if(n === activeSlot && !state){
+    slotArmed = true;
+    ($("heroName").value ? $("startBtn") : $("heroName")).focus({preventScroll:true});   // L39: focus first, then hide the picker
+    closePicker(true);
+    $("setupErr").hidden = true;
+    return;
+  }
+  slotGo(n, replace ? "replace" : "new");
+}
+/* Deletes slot n: its save, sum and backup (no orphaned backup). Removing the loaded story reloads (swapping first). */
+function slotDelete(n){
+  n = parseSlot(n); if(!n || swapping || n !== slotConfirmN) return;
+  slotConfirmN = 0;
+  const live = n === activeSlot && !!state;
+  if(live){ swapping = true; clearPrefetch(); rewindSnap = null; $("slotPicker").querySelectorAll("button").forEach(b => { b.disabled = true; }); }
+  for(const base of [SAVE_BASE, SUM_BASE, BACKUP_BASE]) try{ localStorage.removeItem(slotKey(base, n)); }catch(e){}
+  let gone = true;
+  try{ gone = localStorage.getItem(slotKey(SAVE_BASE, n)) === null; }catch(e){ gone = false; }
+  if(live){
+    try{ sessionStorage.setItem(SLOT_INTENT_KEY, gone ? "deleted:" + n : "picker"); }catch(e){}
+    location.reload();
+    return;
+  }
+  $("slotClose").focus({preventScroll:true});   // L39: the focused Yes button is about to be removed
+  if(n === activeSlot){ $("continueBtn").hidden = true; codeSetup.reset(); }
+  renderSlots();
+  slotMsg(gone ? slotText("deleted", {N: n}) : slotText("writeFail", {N: n}), gone ? "ok" : "bad");
+  const f = $("slotNew" + n); if(f) f.focus({preventScroll:true});
+}
+function slotButton(id, cls, text, fn){
+  const b = document.createElement("button"); b.type = "button"; b.className = cls; if(id) b.id = id; b.textContent = text;
+  b.onclick = e => { e.stopPropagation(); if(swapping || b.disabled) return; fn(b); };
+  return b;
+}
+function renderSlots(){
+  const list = $("slotList"), infos = slotAll();
+  $("slotPickerTitle").textContent = slotText("title");
+  $("slotPickerHint").textContent = slotText("hint");
+  $("slotClose").textContent = slotText("cancel");
+  list.replaceChildren();
+  for(const info of infos){
+    const n = info.n, v = slotVars(info);
+    const card = document.createElement("div");
+    card.id = "slotCard" + n; card.className = "slot-card"; card.dataset.slot = String(n); card.dataset.state = info.st;
+    if(n === activeSlot) card.classList.add("is-active");
+    if(info.st === "empty") card.classList.add("is-empty");
+    if(info.st === "bad") card.classList.add("is-bad");
+    const art = document.createElement("div"); art.className = "slot-art"; art.setAttribute("aria-hidden", "true");
+    if(info.st === "ok") art.innerHTML = animeSVG(info.save.hero.look, {id: "slotart" + n, expression: "smile", noGlow: true});   // look is sanitized (sanitizeSave, then animeSVG's own sanitizeLook)
+    else art.textContent = info.st === "bad" ? "?" : "+";
+    const num = document.createElement("b"); num.className = "slot-num"; num.textContent = slotText("storyN", v);
+    const ser = document.createElement("div"); ser.className = "slot-series";
+    const met = document.createElement("div"); met.className = "slot-meta";
+    const when = document.createElement("div"); when.className = "slot-when";
+    const acts = document.createElement("div"); acts.className = "slot-actions";
+    if(info.st === "ok"){
+      ser.textContent = v.SERIES; met.textContent = slotText("meta", v); when.textContent = v.WHEN;
+      acts.append(slotButton("slotContinue" + n, "btn", slotText("continue", v), () => slotContinue(n)));
+    } else if(info.st === "empty"){
+      ser.textContent = slotText("emptyShelf", v); met.textContent = slotText("emptyHint", v); when.hidden = true;
+      acts.append(slotButton("slotNew" + n, "btn", slotText("newStory", v), () => slotStartNew(n, false)));
+    } else {
+      ser.textContent = slotText("bad", v); met.textContent = slotText("badHint", v); when.hidden = true;
+    }
+    if(info.st !== "empty") acts.append(slotButton("slotDel" + n, "btn ghost", slotText("del", v), () => slotAskDelete(n)));
+    const conf = document.createElement("div"); conf.id = "slotConfirm" + n; conf.className = "slot-confirm"; conf.hidden = true;
+    card.append(art, num, ser, met, when, acts, conf);
+    list.append(card);
+  }
+  renderReplace(infos);
+}
+/* The inline delete check (L37: scrolled into view; L39: focus moves into it before anything hides). "Keep it" is focused. */
+function slotAskDelete(n){
+  const info = slotInfo(n), v = slotVars(info), card = $("slotCard" + n), conf = $("slotConfirm" + n);
+  if(!card || !conf || swapping) return;
+  slotCancelDelete(true);
+  slotConfirmN = n;
+  const q = document.createElement("p"); q.className = "slot-ask"; q.textContent = slotText("delAsk", v);
+  const body = document.createElement("p"); body.className = "note"; body.textContent = slotText("delBody", v);
+  const row = document.createElement("div"); row.className = "row";
+  const yes = slotButton("", "danger slot-yes", slotText("delYes", v), () => slotDelete(n));
+  const no = slotButton("", "btn ghost slot-no", slotText("delNo", v), () => { const d = $("slotDel" + n); if(d) d.focus({preventScroll:true}); slotCancelDelete(); });
+  row.append(yes, no); conf.replaceChildren(q, body, row);
+  conf.hidden = false; card.classList.add("confirming");
+  no.focus({preventScroll:true});
+  try{ conf.scrollIntoView({block:"nearest"}); }catch(e){}
+}
+function slotCancelDelete(quiet){
+  document.querySelectorAll("#slotList .slot-card.confirming").forEach(c => c.classList.remove("confirming"));
+  document.querySelectorAll("#slotList .slot-confirm").forEach(c => { c.hidden = true; c.replaceChildren(); });
+  if(!quiet) slotConfirmN = 0;
+}
+/* A full shelf: pick a story to replace, then confirm it by name. */
+function renderReplace(infos){
+  const box = $("slotReplace"); box.replaceChildren(); slotReplaceN = 0;
+  const full = infos.every(i => i.st !== "empty");
+  box.hidden = !full;
+  if(!full) return;
+  const ask = document.createElement("p"); ask.className = "slot-ask"; ask.textContent = slotText("fullAsk");
+  const body = document.createElement("p"); body.className = "note"; body.textContent = slotText("fullBody");
+  const row = document.createElement("div"); row.className = "row slot-picks";
+  const conf = document.createElement("div"); conf.className = "slot-confirm"; conf.id = "slotReplaceConfirm"; conf.hidden = true;
+  for(const info of infos) row.append(slotButton("slotPick" + info.n, "btn ghost", slotText("pickBtn", slotVars(info)), () => {
+    slotReplaceN = info.n;
+    const v = slotVars(slotInfo(info.n));
+    const q = document.createElement("p"); q.className = "slot-ask"; q.textContent = slotText("replaceAsk", v);
+    const r2 = document.createElement("div"); r2.className = "row";
+    const yes = slotButton("slotReplaceYes", "danger slot-yes", slotText("replaceYes", v), () => { if(slotReplaceN === info.n) slotStartNew(info.n, true); });
+    const no = slotButton("slotPickCancel", "btn ghost slot-no", slotText("cancel", v), () => { const p = $("slotPick" + info.n); if(p) p.focus({preventScroll:true}); conf.hidden = true; conf.replaceChildren(); slotReplaceN = 0; });
+    r2.append(yes, no); conf.replaceChildren(q, r2); conf.hidden = false;
+    no.focus({preventScroll:true});
+    try{ conf.scrollIntoView({block:"nearest"}); }catch(e){}
+  }));
+  box.append(ask, body, row, conf);
+}
+/* mode "new": the player asked for a new story (Menu, or Start on a filled slot), so focus goes to an empty slot or the
+   replace row. mode "switch": focus goes to the active story's card. Opening from the Menu closes the Menu first. */
+function openPicker(mode, msg){
+  if(swapping) return;
+  pickerFrom = state ? (!$("panel").hidden ? "menu" : "game") : "setup";
+  pickerOpener = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+  if(!$("panel").hidden){ if(!$("letterCard").hidden) closeLetter(); $("panel").hidden = true; }
+  slotConfirmN = 0; renderSlots(); slotMsg(msg || "", msg ? "ok" : "");
+  toastHold();
+  $("slotPicker").hidden = false;
+  const f = mode === "new" ? ($("slotList").querySelector('[id^="slotNew"]') || $("slotReplace").querySelector("button")) : $("slotContinue" + activeSlot) || $("slotList").querySelector("button");
+  (f || $("slotClose")).focus({preventScroll:true});
+  try{ $("slotPicker").scrollTop = 0; if(f && mode === "new") f.scrollIntoView({block:"nearest"}); }catch(e){}
+}
+/* keep: the caller has already moved focus (it goes on to the setup form or a story). Otherwise focus goes back where the
+   picker came from: the Menu (its opener), the story (#dlg, L10), or the setup screen. */
+function closePicker(keep){
+  if($("slotPicker").hidden) return;
+  const from = pickerFrom, opener = pickerOpener;
+  if(!keep){
+    if(from === "menu" && state){ openPanel(false); if(opener && opener.isConnected && !opener.hidden){ opener.focus({preventScroll:true}); try{ opener.scrollIntoView({block:"nearest"}); }catch(e){} } }
+    else if(state) $("dlg").focus({preventScroll:true});
+    else ($("continueBtn").hidden ? $("heroName") : $("continueBtn")).focus({preventScroll:true});
+  }
+  $("slotPicker").hidden = true;
+  syncShelfBtn();
+  slotCancelDelete(); $("slotList").replaceChildren(); $("slotReplace").replaceChildren(); slotMsg("");
+  toastRelease();
+}
+$("slotClose").onclick = e => { e.stopPropagation(); closePicker(); };
+$("slotPicker").addEventListener("click", e => e.stopPropagation());
+$("slotSwitchBtn").onclick = () => openPicker("switch");
+/* The setup screen's way back to the shelf (shown while any slot holds a story). */
+function syncShelfBtn(){ const b = $("slotShelfBtn"); b.textContent = slotText("title"); b.hidden = !!state || !slotAll().some(i => i.st !== "empty"); }
+$("slotShelfBtn").onclick = () => openPicker("switch");
+/* Test hook (R30): only when a test page set window.__arcTest before load. Read-only. */
+try{ if(window.__arcTest && typeof window.__arcTest === "object") window.__arcTest.slots = {active: () => activeSlot, key: (b, n) => { try{ return slotKey(b, n); }catch(e){ return null; } }, parse: v => parseSlot(v), text: (k, v) => slotText(k, v), info: n => { const i = slotInfo(n); return {n: i.n, st: i.st, series: i.save ? i.save.series : null}; }}; }catch(e){}
 
 /* ---------- character customization ---------- */
 let setupLook = randomLook();
@@ -6522,7 +6842,7 @@ function openPanel(showLog){
   $("emoteToggle").checked = prefsEmote(); $("emoteState").textContent = prefsEmote() ? "on" : "off";
   $("usageLine").textContent = useBuiltin() ? "The built-in story engine is writing, so no Claude usage is being spent." :
     `Scenes Claude wrote this session: ${sessionScenes} played${sessionAhead?`, plus ${sessionAhead} written ahead for instant choices`:""}. All time in this story: ${state.scenesWritten}.`;
-  resetArmed(false);
+  resetArmed();
   codeMenu.reset();
   updateLetterUI();
   $("panel").hidden = false;
@@ -6558,15 +6878,14 @@ $("prefetchToggle").onchange = e => { state.prefetch = e.target.checked; save();
 $("clashToggle").onchange = e => { prefs.clash = e.target.checked; savePrefs(); $("clashState").textContent = prefs.clash ? "on" : "off"; if(!prefs.clash && clashRun) clashRun.cancel(); if(state && !prefs.clash) startPrefetch(); };
 $("emoteToggle").onchange = e => { prefs.emote = e.target.checked; savePrefs(); $("emoteState").textContent = prefs.emote ? "on" : "off"; if(!prefs.emote) clearEmote(); };
 $("creditsToggle").onchange = e => { prefs.credits = e.target.checked; savePrefs(); $("creditsState").textContent = prefs.credits ? "on" : "off"; if(!prefs.credits && creditsSkipFn) creditsSkipFn(); };
-function resetArmed(on){
+/* P-015: "Start a new story" never wipes the current story any more. It opens the story picker, where a new story goes
+   into an empty slot, or replaces one only after the player picks it and confirms by name. Deleting lives on the cards. */
+function resetArmed(){
   const a = $("resetArea"); a.replaceChildren();
-  if(!on){ const b=document.createElement("button"); b.id="resetBtn"; b.className="danger"; b.type="button"; b.textContent="Start a new story"; b.onclick=()=>resetArmed(true); a.append(b); return; }
-  const p=document.createElement("p"); p.className="note"; p.textContent="This erases the current series. Your badges and characters met are kept. Sure?";
-  const row=document.createElement("div"); row.className="row";
-  const y=document.createElement("button"); y.className="danger"; y.type="button"; y.textContent="Yes, erase it";
-  y.onclick=()=>{ if(swapping) return; swapping = true; y.disabled = true; clearPrefetch(); try{localStorage.removeItem(SAVE_KEY); localStorage.removeItem(SUM_KEY);}catch(e){} location.reload(); };
-  const n=document.createElement("button"); n.className="btn ghost"; n.type="button"; n.textContent="Keep playing"; n.onclick=()=>resetArmed(false);
-  row.append(y,n); a.append(p,row); y.focus();
+  const b = document.createElement("button"); b.id = "resetBtn"; b.className = "btn ghost"; b.type = "button"; b.textContent = slotText("newStory");
+  b.onclick = () => openPicker("new"); a.append(b);
+  $("slotNow").textContent = slotText("menuNow", {N: activeSlot});
+  $("slotSwitchBtn").textContent = slotText("switch");
 }
 
 /* ---------- audio settings ---------- */
@@ -6608,6 +6927,17 @@ document.addEventListener("keydown", e=>{
       return;
     }
     if(!(e.target && e.target.closest && e.target.closest("#letterCard button"))) e.preventDefault();
+    return;
+  }
+  // P-015: the story picker is a blocking modal too: Escape closes it, Tab stays inside, buttons keep Enter/Space.
+  if(!$("slotPicker").hidden){
+    if(e.key==="Escape"){ e.preventDefault(); if(!swapping) closePicker(); return; }
+    if(e.key==="Tab"){
+      const f = [...$("slotPicker").querySelectorAll("button:not([disabled])")].filter(b => b.offsetParent !== null);
+      if(f.length){ const i = f.indexOf(document.activeElement); const n = e.shiftKey ? (i <= 0 ? f.length-1 : i-1) : (i < 0 || i === f.length-1 ? 0 : i+1); e.preventDefault(); f[n].focus(); }
+      return;
+    }
+    if(!(e.target && e.target.closest && e.target.closest("#slotPicker button"))) e.preventDefault();
     return;
   }
   if(e.key==="Escape" && !$("panel").hidden){ e.preventDefault(); closePanel(); return; }
@@ -6658,6 +6988,23 @@ document.addEventListener("keydown", e=>{
   let resume = false;
   try{ resume = sessionStorage.getItem(RESUME_KEY) === "1"; sessionStorage.removeItem(RESUME_KEY); }catch(e){}
   if(resume && existing) resumeSaved();
+  /* P-015: after a slot action's reload, show what it asked for. Otherwise the picker opens by itself when there is a
+     choice to make (2+ stories, or stories elsewhere while this slot is empty); a single story boots exactly as before. */
+  syncShelfBtn();
+  let intent = "";
+  try{ intent = sessionStorage.getItem(SLOT_INTENT_KEY) || ""; sessionStorage.removeItem(SLOT_INTENT_KEY); }catch(e){}
+  if(!resume){
+    if(intent === "new" || intent === "replace"){
+      slotArmed = true;
+      (slotRestoreDraft() ? $("startBtn") : $("heroName")).focus({preventScroll:true});
+    } else {
+      try{ sessionStorage.removeItem(SLOT_DRAFT_KEY); }catch(e){}
+      const used = slotAll().filter(i => i.st !== "empty").length, here = slotFilled(activeSlot);
+      const del = /^deleted:([1-9])$/.exec(intent), dn = del ? parseSlot(del[1]) : 0;
+      if(dn) openPicker("switch", slotText("deleted", {N: dn}));
+      else if(intent === "picker" || used >= 2 || (used >= 1 && !here)) openPicker("switch");
+    }
+  }
 }
 })();
 </script>

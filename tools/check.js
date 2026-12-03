@@ -2778,6 +2778,336 @@ async function r28Runtime(page, ready){
   }
 }
 
+/* R30a (P-015, node): slot index and key rules. parseSlot accepts only 1..3; slotKey keeps the legacy keys for Story 1 and
+   suffixes 2-3; no other code builds a save/sum/backup key (the legacy key names appear on one line only); the line
+   validator for the writer's SLOT_LINES rejects markup, unknown placeholders and non-strings. */
+try {
+  const grab = name => { const i = js.indexOf("function " + name + "("); if(i < 0) throw new Error(name + " not found"); const j = js.indexOf("\n", i); return js.slice(i, j); };
+  const consts = js.match(/const SAVE_BASE = [^\n]+\n/)[0] + js.match(/const SLOT_KEY = [^\n]+\n/)[0];
+  const F = eval("(()=>{" + consts + grab("parseSlot") + "\n" + grab("slotKey") + "\nreturn {parseSlot, slotKey, SAVE_BASE, SUM_BASE, BACKUP_BASE, SLOT_MAX};})()");
+  const bad = [];
+  const want = [[1,1],[2,2],[3,3],["1",1],["3",3],[0,0],[4,0],[-1,0],[1.5,0],["1.0",0],["2abc",0],["__proto__",0],["constructor",0],["",0],[null,0],[undefined,0],[NaN,0],[{},0],[[2],0],["12",0],["01",0],[true,0]];
+  for(const [v, w] of want) if(F.parseSlot(v) !== w) bad.push(`parseSlot(${JSON.stringify(v)}) = ${F.parseSlot(v)}, want ${w}`);
+  if(F.SLOT_MAX !== 3) bad.push("SLOT_MAX " + F.SLOT_MAX);
+  const k = [F.slotKey(F.SAVE_BASE, 1), F.slotKey(F.SUM_BASE, 1), F.slotKey(F.BACKUP_BASE, 1), F.slotKey(F.SAVE_BASE, 2), F.slotKey(F.SUM_BASE, 3), F.slotKey(F.BACKUP_BASE, "2")];
+  const kw = ["your-own-arc-v1", "your-own-arc-v1-sum", "your-own-arc-v1-backup", "your-own-arc-v1-s2", "your-own-arc-v1-sum-s3", "your-own-arc-v1-backup-s2"];
+  if(JSON.stringify(k) !== JSON.stringify(kw)) bad.push("keys " + JSON.stringify(k));
+  for(const [b, n] of [[F.SAVE_BASE, 0], [F.SAVE_BASE, 4], [F.SAVE_BASE, "__proto__"], ["your-own-arc-meta-v1", 2]]){ let threw = false; try{ F.slotKey(b, n); }catch(e){ threw = true; } if(!threw) bad.push(`slotKey(${b}, ${n}) did not throw`); }
+  const all = new Set(); for(let n = 1; n <= 3; n++) for(const b of [F.SAVE_BASE, F.SUM_BASE, F.BACKUP_BASE]) all.add(F.slotKey(b, n));
+  if(all.size !== 9) bad.push("slot keys collide");
+  const lines = js.split("\n").filter(l => /"your-own-arc-v1/.test(l));
+  if(lines.length !== 1) bad.push(`legacy key names on ${lines.length} lines (only the SAVE_BASE line may name them)`);
+  if(/localStorage\.(?:get|set|remove)Item\(\s*["'`]/.test(js)) bad.push("a storage call with a literal key");
+  if(/your-own-arc-slot-v1/.test(js.replace(/const SLOT_KEY = "your-own-arc-slot-v1"/, ""))) bad.push("pointer key named outside SLOT_KEY");
+  // The writer-line validator (same clean() as the game).
+  const clean = eval("(" + grab("clean").replace(/^function clean/, "function") + ")");
+  const V = eval("(()=>{" + js.match(/const SLOT_VARS = [^\n]+\n/)[0] + js.slice(js.indexOf("function slotLineOk("), js.indexOf("function slotText(")) + "return slotLineOk;})()");
+  const lineCases = [["Story {N}", "Story {N}"], [["Story {N}", "x"], "Story {N}"], ["<b>Story</b>", null], ["Story {X}", null], ["{SERIES} on {WHEN}", "{SERIES} on {WHEN}"], [42, null], [{}, null], ["", null], ["x".repeat(161), null], ["a" + String.fromCharCode(0x2028) + "b", "a b"]];
+  for(const [v, w] of lineCases) if(V(v) !== w) bad.push(`slotLineOk(${JSON.stringify(v).slice(0, 30)}) = ${JSON.stringify(V(v))}`);
+  ok("R30a slot index, keys and line rules: 1..3 only, Story 1 = legacy keys, keys built only by slotKey, writer lines validated", !bad.length, bad.slice(0, 6).join("; ") || `${want.length} indexes, ${kw.length} keys, ${lineCases.length} lines`);
+} catch(e){ ok("R30a slot index, keys and line rules: 1..3 only, Story 1 = legacy keys, keys built only by slotKey, writer lines validated", false, e.message); }
+
+/* R30 runtime (P-015): save slots in the real game. */
+async function r30Runtime(page, ready){
+  const SK = "your-own-arc-v1", PTR = "your-own-arc-slot-v1";
+  const key = (b, n) => n === 1 ? b : `${b}-s${n}`;
+  const SAVE = n => key("your-own-arc-v1", n), SUM = n => key("your-own-arc-v1-sum", n), BAK = n => key("your-own-arc-v1-backup", n);
+  const errs = (...ps) => ps.flatMap(x => x.errs).length ? " errors " + ps.flatMap(x => x.errs).join(" | ") : "";
+  const st = (series, extra) => Object.assign({series, hero:{name:"Tess", power:"wind"}, world:"academy", stats:{power:4,bond:4,resolve:4}, ep:2, sceneInEp:2, beatIdx:0, sceneNo:7, sinceBond:5, engine:"builtin", prefetch:false,
+    memory:["E1: The story began.", "E2: " + series + " moved on."], lastPlayed: Date.now() - 864e5 * 3,
+    scene:{location:"Yard", mood:"calm", beats:[{speaker:"Narrator",text:"One."},{speaker:"Tess",text:"Two."}], choices:[{text:"Push",tag:"power"},{text:"Help",tag:"bond"},{text:"Look",tag:"resolve"}]},
+    cast:[{name:"Mio", role:"classmate", color:"#ff8fb5", bond:2, tier:0}]}, extra || {});
+  /* Seeds raw key -> string pairs on the page's first load only (reloads keep what the game did). */
+  const seedKeys = obj => `window.__arcTest = window.__arcTest || {}; if(!localStorage.getItem("__seeded")){ localStorage.setItem("__seeded","1"); const o = ${JSON.stringify(obj)}; for(const k of Object.keys(o)) localStorage.setItem(k, o[k]); }`;
+  const J = o => JSON.stringify(o);
+  const dump = p => p.evaluate(() => { const o = {}; for(let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if(!k.startsWith("__")) o[k] = localStorage.getItem(k); } return o; });
+  const raw = (p, k) => p.evaluate(k => localStorage.getItem(k), k);
+  const series = async (p, k) => { const r = await raw(p, k); try{ return r === null ? null : JSON.parse(r).series; }catch(e){ return "unreadable"; } };
+  const vis = (p, sel) => p.isVisible(sel).catch(() => false);
+  const focusId = p => p.evaluate(() => { const a = document.activeElement; return a ? (a.id || a.className || a.tagName) : ""; });
+  const markReload = p => p.evaluate(() => { window.__beforeReload = true; });
+  const afterReload = async p => { for(let i = 0; i < 150; i++){ if(await p.evaluate(() => !window.__beforeReload && document.readyState === "complete").catch(() => false)) break; await p.waitForTimeout(100); } await p.waitForTimeout(400); };
+  /* Clicks a button 4 times in one go (L22). A reload tearing the page down mid-evaluate counts as clicked. */
+  const quad = (p, sel) => p.evaluate(sel => { window.__beforeReload = true; const b = document.querySelector(sel); if(!b || b.offsetParent === null) return false; for(let i = 0; i < 4; i++) b.click(); return true; }, sel).catch(e => /context was destroyed|navigat/i.test(e.message));
+  const toChoices = async p => { for(let i = 0; i < 60; i++){ if(await p.locator(".endcard").count()) await p.locator(".endcard button").first().click().catch(()=>{}); if(await p.locator(".titlecard").count()) await p.click(".titlecard").catch(()=>{}); if(await p.locator(".choice:not(.locked)").count()) return true; await p.click("#line", {timeout:500}).catch(()=>{}); await p.waitForTimeout(40); } return false; };
+  const playOne = async p => { if(!(await toChoices(p))) return false; await p.locator(".choice:not(.locked)").first().click(); await p.waitForTimeout(600); return true; };
+  const openMenuPicker = async (p, btn) => { if(!(await vis(p, "#panel"))) await p.click("#menuBtn", {timeout:5000}); await p.waitForTimeout(150); await p.click(btn, {timeout:5000}); await p.waitForTimeout(150); };
+  const TOASTS = `document.addEventListener("DOMContentLoaded",()=>{window.__toasts=[];new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes)if(n.classList&&n.classList.contains("toast"))window.__toasts.push(n.textContent);}).observe(document.getElementById("app"),{childList:true});});`;
+
+  // R30b: zero-copy migration. A legacy store (save, sum, backup, meta, endings, prefs) boots byte-identical: no key is
+  // added or changed by loading, the picker stays shut, Continue plays Story 1, and playing writes only legacy keys.
+  { const bad = [], legacy = {[SAVE(1)]: J(st("Old Story")), [BAK(1)]: J(st("Older Story")), "your-own-arc-meta-v1": J({badges:["pilot"], chars:[], worlds:["academy"], eps:3}), "your-own-arc-endings-v1": "[]", "your-own-arc-prefs-v1": J({clashSeen:true})};
+    const p = await page(seedKeys(legacy));
+    await p.waitForTimeout(500);
+    const d0 = await dump(p);
+    const diff = Object.keys({...legacy, ...d0}).filter(k => legacy[k] !== d0[k]);
+    if(diff.length) bad.push("boot changed keys: " + diff.join(", "));
+    if(await vis(p, "#slotPicker")) bad.push("picker opened for a single legacy story");
+    if(!(await vis(p, "#continueBtn"))) bad.push("no Continue");
+    const active = await p.evaluate(() => window.__arcTest.slots && window.__arcTest.slots.active());
+    if(active !== 1) bad.push("active slot " + active);
+    await p.click("#continueBtn"); await ready(p);
+    if(!(await playOne(p))) bad.push("could not play a scene");
+    const d1 = await dump(p), extra = Object.keys(d1).filter(k => !(k in legacy) && k !== SUM(1));
+    if(extra.length) bad.push("new keys after playing: " + extra.join(", "));
+    const s1 = JSON.parse(d1[SAVE(1)] || "null");
+    if(!s1 || s1.series !== "Old Story" || !(s1.sceneNo > 7)) bad.push("Story 1 not played on: " + (s1 && [s1.series, s1.sceneNo]));
+    if(d1[BAK(1)] !== legacy[BAK(1)]) bad.push("backup changed");
+    await p.click("#menuBtn"); await p.waitForTimeout(150);
+    const now = await p.textContent("#slotNow");
+    if(!/1/.test(now)) bad.push("Menu line " + JSON.stringify(now));
+    ok("R30b zero-copy migration: a legacy store boots byte-identical, plays as Story 1, writes legacy keys only", !bad.length && !p.errs.length, bad.slice(0, 5).join("; ") + errs(p) || `${Object.keys(legacy).length} keys unchanged at boot; Menu "${now}"`);
+    await p.close(); }
+
+  // R30c: a new story never wipes. Start on a filled slot opens the picker (the typed form is kept across the reload into
+  // Story 2); the Menu's "Start a new story" opens the picker too. Story 1 stays byte-identical throughout.
+  // R30d: switching back: Continue Story 1 (4 clicks) saves Story 2, reloads into Story 1, rewind snapshot gone.
+  { const bad = [], bad2 = [], home = J(st("Home Story"));
+    const p = await page(seedKeys({[SAVE(1)]: home}) + TOASTS);
+    try {
+      await p.fill("#heroName", "Nia"); await p.click("#world-sky"); await p.fill("#heroPower", "cloud steps");
+      await p.click("#startBtn"); await p.waitForTimeout(200);
+      if(!(await vis(p, "#slotPicker"))) bad.push("Start on a filled slot did not open the picker");
+      if(await focusId(p) !== "slotNew2") bad.push("focus " + await focusId(p));
+      if(await raw(p, SAVE(1)) !== home) bad.push("Story 1 changed by Start");
+      if(!(await quad(p, "#slotNew2"))) bad.push("no #slotNew2");
+      await afterReload(p);
+      if(await raw(p, PTR) !== "2") bad.push("pointer " + await raw(p, PTR));
+      if(await vis(p, "#slotPicker")) bad.push("picker open after New");
+      const form = await p.evaluate(() => ({name: document.getElementById("heroName").value, power: document.getElementById("heroPower").value, sky: document.getElementById("world-sky").getAttribute("aria-pressed"), f: document.activeElement && document.activeElement.id}));
+      if(form.name !== "Nia" || form.power !== "cloud steps" || form.sky !== "true" || form.f !== "startBtn") bad.push("form not carried over " + J(form));
+      await p.click("#startBtn"); await ready(p);
+      if(!(await playOne(p))) bad.push("could not play Story 2");
+      const s2 = JSON.parse(await raw(p, SAVE(2)) || "null");
+      if(!s2 || s2.hero.name !== "Nia" || s2.world !== "sky") bad.push("Story 2 " + (s2 && [s2.hero.name, s2.world]));
+      if(await raw(p, SAVE(1)) !== home) bad.push("Story 1 changed by the new story");
+      if(!(await p.evaluate(() => (window.__toasts || []).some(t => /2/.test(t))))) bad.push("no 'saved in Story 2' toast " + J(await p.evaluate(() => window.__toasts)));
+      // Menu "Start a new story": the picker, never an erase.
+      const before = await dump(p);
+      await openMenuPicker(p, "#resetBtn");
+      if(!(await vis(p, "#slotPicker"))) bad.push("Menu's new story did not open the picker");
+      if(await focusId(p) !== "slotNew3") bad.push("Menu new: focus " + await focusId(p));
+      if(J(await dump(p)) !== J(before)) bad.push("Menu new story changed storage");
+      await p.keyboard.press("Escape"); await p.waitForTimeout(150);
+      if(await vis(p, "#slotPicker") || !(await vis(p, "#panel")) || await focusId(p) !== "resetBtn") bad.push("Escape: back to the Menu with focus on the opener, got " + await focusId(p));
+      if(await raw(p, SAVE(1)) !== home || !(await raw(p, SAVE(2)))) bad.push("a story was lost");
+      ok("R30c a new story never wipes: Start on a filled slot and Menu's new story open the picker, the form carries into Story 2", !bad.length && !p.errs.length, bad.slice(0, 5).join("; ") + errs(p) || "Story 1 byte-identical, Story 2 started from the carried form, Escape returns to the Menu");
+      // R30d
+      await p.click("#slotSwitchBtn"); await p.waitForTimeout(150);
+      if(await focusId(p) !== "slotContinue2") bad2.push("switch: focus " + await focusId(p));
+      const s2a = JSON.parse(await raw(p, SAVE(2)));
+      if(!(await quad(p, "#slotContinue1"))) bad2.push("no #slotContinue1");
+      await afterReload(p);
+      if(!(await ready(p))) bad2.push("Story 1 did not resume");
+      if(await vis(p, "#slotPicker")) bad2.push("picker open after resume");
+      if(await raw(p, PTR) !== "1") bad2.push("pointer " + await raw(p, PTR));
+      const s2b = JSON.parse(await raw(p, SAVE(2)) || "null");
+      if(!s2b || s2b.sceneNo !== s2a.sceneNo || s2b.hero.name !== "Nia") bad2.push("Story 2 not kept");
+      const hud = await p.evaluate(() => document.body.textContent.includes("Home Story"));
+      if(!hud) bad2.push("Home Story not on screen");
+      if(await p.evaluate(() => window.__arcTest.rewind && window.__arcTest.rewind.has())) bad2.push("rewind snapshot survived the switch");
+      const s1 = JSON.parse(await raw(p, SAVE(1)));
+      if(s1.series !== "Home Story") bad2.push("slot 1 " + s1.series);
+      ok("R30d switching stories: Continue on another card saves, reloads into it once (4 clicks), keeps the other story, drops the rewind snapshot", !bad2.length && !p.errs.length, bad2.slice(0, 5).join("; ") + errs(p) || "Story 2 kept, Story 1 resumed, pointer 1");
+    } catch(e){ ok("R30c a new story never wipes: Start on a filled slot and Menu's new story open the picker, the form carries into Story 2", false, "harness: " + e.message.split("\n")[0]); ok("R30d switching stories: Continue on another card saves, reloads into it once (4 clicks), keeps the other story, drops the rewind snapshot", false, "skipped by the R30c failure"); }
+    await p.close(); }
+
+  const three = (extra) => Object.assign({[SAVE(1)]: J(st("One Story")), [SAVE(2)]: J(st("Two Story", {world:"ninja"})), [SUM(2)]: "00000000", [BAK(2)]: J(st("Two Backup")), [SAVE(3)]: J(st("Three Story", {world:"space"})), [BAK(3)]: J(st("Three Backup"))}, extra || {});
+
+  // R30e: deleting. The picker opens by itself with 3 stories; Delete asks by name with "Keep it" focused; Keep changes
+  // nothing; Yes (4 clicks) removes that slot's save, sum and backup only. Deleting the loaded story reloads to the picker.
+  { const bad = [], seeded = three(), p = await page(seedKeys(seeded));
+    try {
+      await p.waitForTimeout(300);
+      if(!(await vis(p, "#slotPicker"))) bad.push("picker did not open with 3 stories");
+      const cards = await p.evaluate(() => [1,2,3].map(n => { const c = document.getElementById("slotCard" + n); return c && [c.dataset.slot, c.dataset.state, c.classList.contains("is-active"), c.querySelector(".slot-series").textContent]; }));
+      if(J(cards) !== J([["1","ok",true,"“One Story”"],["2","ok",false,"“Two Story”"],["3","ok",false,"“Three Story”"]])) bad.push("cards " + J(cards));
+      const meta3 = await p.textContent("#slotCard3 .slot-meta"), when3 = await p.textContent("#slotCard3 .slot-when");
+      if(!/Starbound/.test(meta3) || !/2/.test(meta3)) bad.push("meta " + meta3);
+      if(!/3/.test(when3)) bad.push("when " + when3);
+      if(!(await vis(p, "#slotReplace"))) bad.push("full shelf: no replace row");
+      await p.click("#slotDel3"); await p.waitForTimeout(150);
+      const c = await p.evaluate(() => ({conf: !document.getElementById("slotConfirm3").hidden, cls: document.getElementById("slotCard3").classList.contains("confirming"), ask: document.getElementById("slotConfirm3").textContent, f: document.activeElement.className}));
+      if(!c.conf || !c.cls || !/Three Story/.test(c.ask) || !/slot-no/.test(c.f)) bad.push("confirm " + J(c));
+      await p.click("#slotConfirm3 .slot-no"); await p.waitForTimeout(100);
+      if(await vis(p, "#slotConfirm3") || await focusId(p) !== "slotDel3") bad.push("Keep: confirm still open or focus " + await focusId(p));
+      if(await raw(p, SAVE(3)) !== seeded[SAVE(3)] || await raw(p, BAK(3)) !== seeded[BAK(3)]) bad.push("Keep changed storage");
+      await p.click("#slotDel3"); await p.waitForTimeout(100);
+      await quad(p, "#slotConfirm3 .slot-yes"); await p.waitForTimeout(200);
+      const k3 = [await raw(p, SAVE(3)), await raw(p, SUM(3)), await raw(p, BAK(3))];
+      if(k3.some(x => x !== null)) bad.push("slot 3 keys left " + J(k3.map(x => x && x.slice(0, 20))));
+      for(const k of [SAVE(1), SAVE(2), SUM(2), BAK(2)]) if(await raw(p, k) !== seeded[k]) bad.push(k + " changed");
+      const after = await p.evaluate(() => ({st: document.getElementById("slotCard3").dataset.state, msg: document.getElementById("slotMsg").textContent, f: document.activeElement.id, rep: document.getElementById("slotReplace").hidden}));
+      if(after.st !== "empty" || !/3/.test(after.msg) || after.f !== "slotNew3" || !after.rep) bad.push("after delete " + J(after));
+      if(await p.evaluate(() => typeof window.__beforeReload === "undefined")) bad.push("deleting another slot reloaded");
+      // Delete the loaded story: Continue 1, then Menu > Switch > Delete 1 > Yes.
+      await p.click("#slotContinue1"); await ready(p);
+      await openMenuPicker(p, "#slotSwitchBtn");
+      await p.click("#slotDel1"); await p.waitForTimeout(100);
+      await quad(p, "#slotConfirm1 .slot-yes"); await afterReload(p);
+      if(await raw(p, SAVE(1)) !== null || await raw(p, SUM(1)) !== null) bad.push("Story 1 not deleted");
+      if(await raw(p, SAVE(2)) !== seeded[SAVE(2)]) bad.push("Story 2 changed by deleting Story 1");
+      const m = await p.evaluate(() => ({open: !document.getElementById("slotPicker").hidden, msg: document.getElementById("slotMsg").textContent, st: document.getElementById("slotCard1") && document.getElementById("slotCard1").dataset.state}));
+      if(!m.open || !/1/.test(m.msg) || m.st !== "empty") bad.push("after deleting the loaded story " + J(m));
+    } catch(e){ bad.push("harness: " + e.message.split("\n")[0]); }
+    ok("R30e delete: asks by name with Keep focused, removes only that slot's save, sum and backup (4 clicks act once), the loaded story reloads to the picker", !bad.length && !p.errs.length, bad.slice(0, 5).join("; ") + errs(p) || "other slots byte-identical");
+    await p.close(); }
+
+  // R30f: a full shelf replace. Pick asks by name; Cancel changes nothing; Yes (4 clicks) goes to the setup form without
+  // touching the old story; Start then writes the new story and keeps the old one as that slot's backup.
+  { const bad = [], seeded = three(), p = await page(seedKeys(seeded));
+    try {
+      await p.waitForTimeout(300);
+      await p.click("#slotPick2"); await p.waitForTimeout(100);
+      const ask = await p.textContent("#slotReplaceConfirm");
+      if(!/Two Story/.test(ask) || await focusId(p) !== "slotPickCancel") bad.push("replace ask " + J(ask) + " focus " + await focusId(p));
+      await p.click("#slotPickCancel"); await p.waitForTimeout(100);
+      if(await vis(p, "#slotReplaceConfirm") || await focusId(p) !== "slotPick2") bad.push("Cancel: still open or focus " + await focusId(p));
+      await p.click("#slotPick2"); await p.waitForTimeout(100);
+      await quad(p, "#slotReplaceYes"); await afterReload(p);
+      if(await raw(p, PTR) !== "2" || await vis(p, "#slotPicker") || !(await vis(p, "#setup"))) bad.push("not on the setup form for Story 2");
+      if(await raw(p, SAVE(2)) !== seeded[SAVE(2)]) bad.push("old Story 2 touched before Start");
+      await p.fill("#heroName", "Rei"); await p.click("#startBtn"); await ready(p);
+      const s2 = JSON.parse(await raw(p, SAVE(2)) || "null"), b2 = JSON.parse(await raw(p, BAK(2)) || "null");
+      if(!s2 || s2.hero.name !== "Rei") bad.push("new Story 2 " + (s2 && s2.hero.name));
+      if(!b2 || b2.series !== "Two Story") bad.push("backup " + (b2 && b2.series));
+      for(const k of [SAVE(1), SAVE(3), BAK(3)]) if(await raw(p, k) !== seeded[k]) bad.push(k + " changed");
+    } catch(e){ bad.push("harness: " + e.message.split("\n")[0]); }
+    ok("R30f full shelf: replace asks by name, Cancel is a no-op, the old story is kept until Start and then becomes the backup", !bad.length && !p.errs.length, bad.slice(0, 5).join("; ") + errs(p) || "Stories 1 and 3 byte-identical");
+    await p.close(); }
+
+  // R30g: untrusted data. Tampered pointers fall back to Story 1 and write nothing; a broken save shows as "bad" with Delete
+  // only; markup in a series or look is text, never HTML.
+  { const bad = [];
+    for(const ptr of ["__proto__", "4", "0", "-1", "2abc", "1.0", "constructor", "<img src=x onerror=window.__pwned=1>", "{}"]){
+      const seeded = {[PTR]: ptr, [SAVE(1)]: J(st("Ptr Story"))}, p = await page(seedKeys(seeded));
+      await p.waitForTimeout(250);
+      const a = await p.evaluate(() => window.__arcTest.slots.active()), d = await dump(p);
+      if(a !== 1) bad.push(`pointer ${J(ptr)}: active ${a}`);
+      if(J(Object.keys(d).sort()) !== J(Object.keys(seeded).sort()) || d[PTR] !== ptr) bad.push(`pointer ${J(ptr)}: storage changed`);
+      if(p.errs.length) bad.push(`pointer ${J(ptr)}: ` + p.errs.join(" | "));
+      await p.close();
+    }
+    const EVIL = "<img src=x onerror=window.__pwned=1>";
+    const seeded = {[SAVE(1)]: J(st("Fine Story")), [SAVE(2)]: "{not json", [SAVE(3)]: J(st(EVIL, {hero:{name:"<b>X</b>", power:"p", look:{hairColor:'red"/><img src=x onerror="window.__pwned=1">', skin:"javascript:alert(1)"}}}))};
+    const p = await page(seedKeys(seeded));
+    try {
+      await p.waitForTimeout(400);
+      const r = await p.evaluate(() => ({open: !document.getElementById("slotPicker").hidden, imgs: document.querySelectorAll("#slotPicker img").length, pw: window.__pwned, st2: document.getElementById("slotCard2").dataset.state, bad2: document.getElementById("slotCard2").classList.contains("is-bad"),
+        btn2: [...document.querySelectorAll("#slotCard2 button")].map(b => b.id), ser3: document.getElementById("slotCard3").querySelector(".slot-series").textContent, svgOk: !/onerror|javascript:/i.test(document.getElementById("slotCard3").querySelector(".slot-art").innerHTML)}));
+      if(!r.open) bad.push("picker shut");
+      if(r.imgs || r.pw || !r.svgOk) bad.push("markup ran or reached the DOM");
+      if(r.st2 !== "bad" || !r.bad2 || J(r.btn2) !== J(["slotDel2"])) bad.push("bad slot " + J([r.st2, r.bad2, r.btn2]));
+      if(r.ser3 !== "“" + EVIL + "”") bad.push("series not text " + J(r.ser3));
+      await p.click("#slotDel2"); await p.waitForTimeout(100); await p.click("#slotConfirm2 .slot-yes"); await p.waitForTimeout(150);
+      if(await raw(p, SAVE(2)) !== null) bad.push("bad slot not deletable");
+      if(await raw(p, SAVE(1)) !== seeded[SAVE(1)] || await raw(p, SAVE(3)) !== seeded[SAVE(3)]) bad.push("other slots changed");
+      if(await p.evaluate(() => window.__pwned)) bad.push("pwned");
+    } catch(e){ bad.push("harness: " + e.message.split("\n")[0]); }
+    ok("R30g untrusted slot data: bad pointers mean Story 1 and write nothing; a broken save is 'bad' with Delete only; markup stays text", !bad.length && !p.errs.length, bad.slice(0, 5).join("; ") + errs(p) || "9 pointers, broken JSON, markup series and look");
+    await p.close(); }
+
+  // R30h: a full store. A write that hits the quota drops the OTHER slots' backups and retries (never a story, never this
+  // slot's backup); with still no room, the old save stays intact and the player is told.
+  { const bad = [];
+    const QUOTA = lim => `(()=>{const S=Storage.prototype,set=S.setItem;S.setItem=function(k,v){k=String(k);v=String(v);if(!k.startsWith("__")&&window.__quotaOn){let n=0;for(let i=0;i<this.length;i++){const kk=this.key(i);if(kk.startsWith("__")||kk===k)continue;n+=kk.length+this.getItem(kk).length;}if(n+k.length+v.length>window.__quotaLimit){window.__quotaHits=(window.__quotaHits||0)+1;throw new DOMException("full","QuotaExceededError");}}return set.call(this,k,v);};document.addEventListener("DOMContentLoaded",()=>{let n=0;for(let i=0;i<localStorage.length;i++){const kk=localStorage.key(i);if(!kk.startsWith("__"))n+=kk.length+localStorage.getItem(kk).length;}window.__quotaLimit=n+${lim};window.__quotaOn=1;});})();`;
+    const big = J(st("Big Backup", {memory: Array.from({length: 100}, (_, i) => "E1: " + "x".repeat(200) + i)}));
+    // (1) room after dropping the other backups.
+    { const seeded = {[SAVE(1)]: J(st("Main Story")), [BAK(1)]: J(st("Main Backup")), [SAVE(2)]: J(st("Two Story")), [BAK(2)]: big, [SAVE(3)]: J(st("Three Story")), [BAK(3)]: big};
+      const p = await page(seedKeys(seeded) + QUOTA(40) + TOASTS);
+      try {
+        await p.waitForTimeout(300); if(await vis(p, "#slotPicker")) await p.click("#slotContinue1"); else await p.click("#continueBtn");
+        await ready(p); await playOne(p); await p.waitForTimeout(300);
+        const hits = await p.evaluate(() => window.__quotaHits || 0), s1 = JSON.parse(await raw(p, SAVE(1)) || "null");
+        if(!hits) bad.push("(1) the quota never triggered (harness)");
+        if(!s1 || !(s1.sceneNo > 7)) bad.push("(1) Story 1 not saved after the retry");
+        if(await raw(p, BAK(2)) !== null || await raw(p, BAK(3)) !== null) bad.push("(1) other backups not dropped");
+        for(const k of [BAK(1), SAVE(2), SAVE(3)]) if(await raw(p, k) !== seeded[k]) bad.push("(1) " + k + " changed");
+        const ts = await p.evaluate(() => window.__toasts || []);
+        if(ts.some(t => /room|couldn't be saved/i.test(t))) bad.push("(1) warned although it saved");
+      } catch(e){ bad.push("(1) harness: " + e.message.split("\n")[0]); }
+      if(p.errs.length) bad.push("(1)" + errs(p));
+      await p.close(); }
+    // (2) still no room: the stored story stays as it was and the player is told once.
+    { const seeded = {[SAVE(1)]: J(st("Main Story")), [SAVE(2)]: J(st("Two Story"))};
+      const p = await page(seedKeys(seeded) + QUOTA(5) + TOASTS);
+      try {
+        await p.waitForTimeout(300); await p.click(await vis(p, "#slotPicker") ? "#slotContinue1" : "#continueBtn");
+        await ready(p); await playOne(p); await playOne(p); await p.waitForTimeout(300);
+        const s1 = JSON.parse(await raw(p, SAVE(1)) || "null");
+        if(!s1 || s1.series !== "Main Story" || s1.sceneNo !== 7) bad.push("(2) Story 1 damaged: " + (s1 && [s1.series, s1.sceneNo]));
+        if(await raw(p, SAVE(2)) !== seeded[SAVE(2)]) bad.push("(2) Story 2 changed");
+        const ts = await p.evaluate(() => window.__toasts || []), warn = ts.filter(t => /room/i.test(t));
+        if(warn.length !== 1) bad.push("(2) out-of-room toasts " + J(ts));
+        // A switch that can't save the story being left does not switch.
+        await openMenuPicker(p, "#slotSwitchBtn");
+        await p.click("#slotContinue2"); await p.waitForTimeout(400);
+        const sw = await p.evaluate(() => ({open: !document.getElementById("slotPicker").hidden, msg: document.getElementById("slotMsg").textContent, ptr: localStorage.getItem("your-own-arc-slot-v1")}));
+        if(!sw.open || !/room/i.test(sw.msg) || sw.ptr !== null) bad.push("(2) switch without room " + J(sw));
+      } catch(e){ bad.push("(2) harness: " + e.message.split("\n")[0]); }
+      if(p.errs.length) bad.push("(2)" + errs(p));
+      await p.close(); }
+    ok("R30h full storage: retries after dropping other slots' backups; with no room the old save stays intact, one warning, no switch", !bad.length, bad.slice(0, 5).join("; ") || "both cases");
+  }
+
+  // R30i: the picker is a blocking modal (L10, L32): Tab stays inside, Space/Enter never reach the story, toasts wait
+  // until it closes, and closing returns focus to the story or the setup screen.
+  { const bad = [], p = await page(seedKeys(three()));
+    try {
+      await p.waitForTimeout(300);
+      for(let i = 0; i < 14; i++){ await p.keyboard.press("Tab"); if(!(await p.evaluate(() => !!document.activeElement.closest("#slotPicker")))){ bad.push("Tab left the picker at press " + (i + 1)); break; } }
+      await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+      if(await vis(p, "#slotPicker") || await focusId(p) !== "continueBtn") bad.push("boot Escape: focus " + await focusId(p));
+      if(!(await vis(p, "#slotShelfBtn"))) bad.push("no way back to the shelf on the setup screen");
+      await p.click("#slotShelfBtn"); await p.waitForTimeout(100);
+      if(!(await vis(p, "#slotPicker"))) bad.push("shelf button did not open the picker");
+      await p.click("#slotContinue1"); await ready(p);
+      await openMenuPicker(p, "#slotSwitchBtn");
+      const b0 = await p.evaluate(() => JSON.parse(localStorage.getItem("your-own-arc-v1")).beatIdx);
+      const line0 = await p.textContent("#line");
+      await p.evaluate(() => document.getElementById("slotPickerTitle").focus && document.getElementById("slotPicker").focus());
+      for(const k of ["Space", "Enter", "1", "t"]) await p.keyboard.press(k);
+      await p.mouse.click(5, 400); await p.waitForTimeout(250);
+      if(!(await vis(p, "#slotPicker"))) bad.push("keys or a click closed the picker");
+      if(await p.textContent("#line") !== line0 && (await p.evaluate(() => JSON.parse(localStorage.getItem("your-own-arc-v1")).beatIdx)) !== b0) bad.push("the story advanced behind the picker");
+      await p.evaluate(() => window.__arcTest.toast("Held toast"));
+      await p.waitForTimeout(150);
+      if(await p.evaluate(() => [...document.querySelectorAll(".toast")].some(t => t.textContent === "Held toast"))) bad.push("toast shown over the picker");
+      await p.click("#slotClose"); await p.waitForTimeout(250);
+      if(!(await vis(p, "#panel")) || await focusId(p) !== "slotSwitchBtn") bad.push("close: Menu/opener focus " + await focusId(p));
+      if(!(await p.evaluate(() => [...document.querySelectorAll(".toast")].some(t => t.textContent === "Held toast")))) bad.push("held toast not shown after closing");
+      await p.click("#closePanel"); await p.waitForTimeout(100);
+      await openMenuPicker(p, "#slotSwitchBtn"); await p.click("#slotContinue1"); await p.waitForTimeout(200);
+      if(await vis(p, "#slotPicker") || await vis(p, "#panel") || await focusId(p) !== "dlg") bad.push("Continue on the loaded story: focus " + await focusId(p));
+    } catch(e){ bad.push("harness: " + e.message.split("\n")[0]); }
+    ok("R30i picker is modal: Tab stays inside, keys and taps never reach the story, toasts wait, focus returns to its opener (L10, L32)", !bad.length && !p.errs.length, bad.slice(0, 5).join("; ") + errs(p) || "boot, Menu and story");
+    await p.close(); }
+
+  // R30j: layout at phone sizes (L04, L37). Long titles, 3 stories: nothing scrolls sideways, every card button is inside
+  // the screen width, and the delete and replace confirms are on screen after they open.
+  { const bad = [], LONG = "The Extraordinarily Long Chronicle of the Girl Who Rewound Time";
+    for(const [w, h] of [[320, 568], [360, 640], [390, 844], [844, 390]]){
+      const p = await page(seedKeys(three({[SAVE(1)]: J(st(LONG)), [SAVE(3)]: J(st(LONG + " II", {world:"isekai"}))})), w, h);
+      try {
+        await p.waitForTimeout(300);
+        const m = await p.evaluate(() => { const pk = document.getElementById("slotPicker"); return {sw: document.documentElement.scrollWidth, iw: innerWidth, psw: pk.scrollWidth, pcw: pk.clientWidth, out: [...pk.querySelectorAll("button")].filter(b => b.offsetParent).map(b => b.getBoundingClientRect()).filter(r => r.left < -0.5 || r.right > innerWidth + 0.5).length}; });
+        if(m.sw > m.iw + 1 || m.psw > m.pcw + 1 || m.out) bad.push(`${w}x${h}: sideways ${J(m)}`);
+        const onScreen = sel => p.evaluate(sel => { const r = document.querySelector(sel).getBoundingClientRect(); return r.top >= -0.5 && r.bottom <= innerHeight + 0.5 && r.width > 0; }, sel);
+        await p.evaluate(() => { const pk = document.getElementById("slotPicker"); pk.scrollTop = pk.scrollHeight; });
+        await p.click("#slotDel3"); await p.waitForTimeout(150);
+        if(!(await onScreen("#slotConfirm3 .slot-yes")) || !(await onScreen("#slotConfirm3 .slot-no"))) bad.push(`${w}x${h}: delete confirm off screen`);
+        await p.click("#slotConfirm3 .slot-no"); await p.waitForTimeout(100);
+        await p.evaluate(() => { document.getElementById("slotPicker").scrollTop = 0; });
+        await p.click("#slotPick3"); await p.waitForTimeout(150);
+        if(!(await onScreen("#slotReplaceYes")) || !(await onScreen("#slotPickCancel"))) bad.push(`${w}x${h}: replace confirm off screen`);
+      } catch(e){ bad.push(`${w}x${h} harness: ` + e.message.split("\n")[0]); }
+      if(p.errs.length) bad.push(`${w}x${h}` + errs(p));
+      await p.close();
+    }
+    ok("R30j picker layout at 320x568, 360x640, 390x844 and landscape: no sideways scroll, confirms open on screen (L04, L37)", !bad.length, bad.slice(0, 5).join("; ") || "4 sizes, long titles");
+  }
+}
+
 async function runtime(){
   let chromium;
   try { ({chromium} = require("playwright")); } catch(e){ ok("R00 playwright available", false, "install or use the preinstalled Playwright"); return; }
@@ -2810,6 +3140,7 @@ async function runtime(){
     return true;
   };
   /* CHECK_ONLY=R26 runs only the R26 runtime block (quick iteration); the full gate always runs everything. */
+  if(process.env.CHECK_ONLY === "R30"){ try { await r30Runtime(page, ready); } catch(e){ ok("R99 runtime harness (R30)", false, e.message); } await b.close(); srv.close(); return; }
   if(process.env.CHECK_ONLY === "R29"){ try { await r29Runtime(page, ready, PRE014_URL); } catch(e){ ok("R99 runtime harness (R29)", false, e.message); } await b.close(); srv.close(); return; }
   if(process.env.CHECK_ONLY === "R28"){ try { await r28Runtime(page, ready); } catch(e){ ok("R99 runtime harness (R28)", false, e.message); } await b.close(); srv.close(); return; }
   if(process.env.CHECK_ONLY === "R27"){ try { await r27Runtime(page, ready, ECHO_URL); } catch(e){ ok("R99 runtime harness (R27)", false, e.message); } await b.close(); srv.close(); return; }
@@ -4748,6 +5079,8 @@ async function runtime(){
     await r28Runtime(page, ready);
     // R29 (P-014): duo attacks
     await r29Runtime(page, ready, PRE014_URL);
+    // R30 (P-015): save slots
+    await r30Runtime(page, ready);
   } catch(e){ ok("R99 runtime harness", false, e.message); }
   await b.close(); srv.close();
 }
