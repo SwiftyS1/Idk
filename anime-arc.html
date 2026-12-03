@@ -3690,6 +3690,39 @@ const Engine = (() => {
     ]
   };
 
+  // Save slots (P-015): three story slots. Plain text; placeholders {N} slot number, {SERIES} series title (the UI adds the quote marks), {WORLD}, {S} season, {E} episode, {WHEN} a when-line. Buttons stay under 22 chars.
+  const SLOT_LINES = {
+    title: "Your stories",
+    hint: "You've got three story slots. Pick one to keep going, or start a new one.",
+    emptyShelf: "Room for a new story",
+    emptyHint: "Nothing here yet. Start a new story and it'll show up here.",
+    storyN: "Story {N}",
+    meta: "{WORLD} \u00b7 Season {S}, Episode {E} \u00b7 {WHEN}",
+    when: { today: "today", yesterday: "yesterday", days: "{N} days ago" },
+    whenNever: "not played yet",
+    "continue": "Continue",
+    newStory: "Start a new story",
+    del: "Let this story go",
+    delAsk: "Let this story go?",
+    delBody: "{SERIES} will leave your shelf. Your badges and endings stay with you.",
+    delYes: "Let it go",
+    delNo: "Keep it",
+    deleted: "Story {N} is let go. Your badges and endings are safe.",
+    bad: "This story can't be opened",
+    badHint: "Something's off with this save. Your other stories are fine.",
+    fullAsk: "Your shelf is full",
+    fullBody: "All three slots have stories. Pick one to replace with your new story.",
+    pickBtn: "Choose a story",
+    replaceAsk: "Replace {SERIES}?",
+    replaceYes: "Replace it",
+    cancel: "Never mind",
+    menuNow: "Story {N} of 3: {SERIES}",
+    "switch": "Switch story",
+    noRoom: "Your device is out of room, so the new story wasn't saved. Your old stories are safe.",
+    writeFail: "That didn't save. Your old story is still here, safe and sound.",
+    savedHere: "Saved in Story {N}"
+  };
+
   // Promises (P-011): vows made at bond moments, kept by picking the same tag later. Lines are plain text; {N} is the character's name (mid-sentence only).
   const PROMISE_LINES = {
     vow: {
