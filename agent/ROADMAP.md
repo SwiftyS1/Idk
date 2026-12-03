@@ -39,6 +39,7 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 - Pre-existing: at 320x568 and landscape the Narrator nameplate overlaps the location label (artist).
 - Intensity: Gentle-only variants for the romantic/sad/calm moods (each has under 20 cards); reword the 'bleed on the other shoe' choice so 'Truce, sort of' can return in Gentle; check a Gentle battle still feels exciting (writer/QA).
 - Catch me up (P-016 QA polish): on 320x568 and landscape the long recap still scrolls (with a cue) and clamps the summary/threads; with long Claude text the long tier can show fewer lines than medium; true independent columns would need wrapper divs (engineer+artist).
+- Soulbound duo (QA LOW): at 320x568 the second after-line is below the #dlg fold (max-height 170px) and needs a scroll; at 844x390 with a very long hero name the duo call-out top sits 9px into the empty middle of the HUD row (engineer+artist).
 - Clash outcome lines feel generic in the kitchen and idol worlds; add world-flavoured variants (writer).
 
 ## Done (approved by the owner)

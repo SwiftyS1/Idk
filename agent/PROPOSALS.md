@@ -58,6 +58,12 @@ Template for each entry (newest first):
 
 - Polish round 2 (17:45 cycle, team waiting on owner review): rewrote three duo after-lines that read as praise after a missed attack (rival x2, mentor x1) so they fit any outcome. Gate 161/161. Preview: https://claude.ai/artifact/M7aY6do53SihhUK9cN5qaK
 - QA re-test (18:46 cycle): the three new after-lines were played on screen at 390x844 and 320x568, hit and miss, for roles A, R and M (12 runs): no clipping, {H} filled in, no errors. Static check: all 21 after-lines have exactly one {H} and the right role prefix, and none claims a win. Bored-player pass through 3 episodes: no errors. Not covered: the Soulbound double line, landscape and desktop sizes, live mode, Gentle intensity.
+- QA re-test of the gaps (19:45 cycle): all PASS.
+  - Soulbound double after-line, hit and miss, at 4 sizes.
+  - Landscape 844x390 and desktop 1280x800 for the duo, the catch-up card at every tier, and the slot picker.
+  - Gentle intensity: episode 1, the catch-up card, and a seeded duo.
+  - Hacker pass on slot 2 (bad JSON, XSS names, a 2.4 MB save): shown as damaged or as plain text, nothing ran.
+  - Low notes added to ROADMAP.
 
 ## P-015 · Save slots · PENDING
 - Date: 2026-12-03
