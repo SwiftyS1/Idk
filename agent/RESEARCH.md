@@ -360,3 +360,61 @@ Worst-case save (every cap in `sanitizeSave` and `normalizeScene` filled: memory
 - META, endings shelf, badges, characters met and prefs stay global. The daily letter, rewind use, SUM and BACKUP are per slot because they live in the save or beside it.
 - New Story never wipes; a full shelf asks which story to replace, then confirms by name.
 - localStorage `setItem` is atomic per key (a throw leaves the old value), so "write new, then swap" means: never remove the old value first, write the new story, read it back through sanitizeSave, and only then switch the active slot.
+
+## Catch me up (P-016)
+
+Date: 2026-12-03. Question: how should a returning player be caught up (master priority #13)? Method note: web-search summaries only, no full pages read. No developer talk or measured study on recap length was found. The Telltale, Persona, Kingdom Hearts, Ace Attorney and Mass Effect comparisons were NOT verified by search (Kingdom Hearts and Xenoblade returned only fan guides); I do not claim them. Treat all findings as supporting evidence.
+
+### Findings
+1. Giant Bomb's concept page lists two standard fixes: a browsable log or encyclopedia read at the player's own pace, and a short text or video recap shown when a session resumes. https://giantbomb.com/wiki/Concepts/Story_Recap
+2. Game Developer's "catch-up systems" article says the classic problem after a long break is that players have forgotten characters, motivations and goals (summary only). https://gamedeveloper.com/design/catch-up-systems-and-what-the-heck-are-those-
+3. A returning player needs three things: where they were, what they were doing, what to do next (a low-authority blog). https://bugnet.io/blog/how-to-design-a-games-onboarding-for-returning-players
+4. Xbox Accessibility Guideline 109 and Game Accessibility Guidelines both advise a "story so far" or progress summary for long narratives, reachable on demand. https://devdocs.xbox.com/gaming/accessibility/xbox-accessibility-guidelines/109 , https://gameaccessibilityguidelines.com/?p=3358
+5. Death Stranding 2 added a menu "Story So Far" over the first game's logs and cutscene replay (Sportskeeda summary). https://www.sportskeeda.com/esports/how-check-story-so-far-death-stranding-2
+6. A cluttered, unclear quest log costs a returning Destiny player their first hour (Vice). https://www.vice.com/en/article/after-one-year-away-ive-forgotten-what-is-happening-in-destiny/ Meaning: keep the card to a few lines.
+7. Telltale: Giant Bomb's "Previously On" pieces opened with the prior save choice, so recapping choices is the form players know. Telltale also shipped a separate choices-recap video before a finale. The "recaps don't show your choices because of load cost" claim is a forum guess. https://www.giantbomb.com/articles/previously-on-the-walking-dead-a-house-divided/1100-4875/ , https://wegotthiscovered.com/gaming/walking-dead-frontier-video-recaps-events-season-finale/
+8. Welcome-back gifts are the most common re-engagement tool on mobile (Gamerefinery). Not recommended here: it is a pressure/reward hook the playbook avoids. https://gamerefinery.com/four-ways-how-mobile-games-re-engage-lapsed-players
+9. Playbook: no hits for recap. Its red lines (no fail state, no shame for skipping, no timers) bind this feature. No Kingdom Hearts source found.
+
+### Repo facts (anime-arc.html)
+- `previouslyOn()` (~5678): last 3 memory lines, always the same, on resume if away >10 min (~6453). Uses `overlayCard()` (focus on first button, returns focus to `#dlg`).
+- Memory lines are "E<n>: sentence" (the "E3: " prefix is stripped). Skips "—" (episode heads), "✉", "⚔".
+- Fields available: `state.memory`, `state.bible.{summary,facts,threads}` (Claude only), `state.cast[{name,role,color,bond,tier,status}]`, `state.promises[{role,name,tag,ep,st}]` (open/kept/slipped), `state.scene.{episodeEnd,nextEpisodeTitle,location}`, `state.ep`, `state.tones`, `state.lastPlayed`, `state.series`. Menu log (~7032) shows 40 memory lines and the bible summary but no bonds or goal.
+- Built-in mode has no bible, so memory lines, cast and promises are the only inputs. Note `state.lastPlayed` is set on every save (1321), so slot switching (P-015) must not reset it on load.
+
+### Recommendation
+One recap card, two entry points. Auto on resume, and "Catch me up" in the Menu any time (a button above the story log). Same card, same builder. No audio, no narration (L12).
+
+Tiers by time away (`Date.now()-lastPlayed`), tunable constants:
+- under 10 min: none (unchanged).
+- 10 min to 2 days ("short"): 1 line, the last memory line, plus "Where you left off". Skippable, tap anywhere outside the button also closes.
+- 2 to 14 days ("medium"): up to 3 memory lines, 1 open promise, closest ally.
+- over 14 days or after a switch to a slot unplayed 14+ days ("long"): up to 4 memory lines, who's who (up to 3 portraits with role and a heart count), open promise, series so far (Claude: bible.summary trimmed to 240 chars; built-in: first memory line of each of the last 2 episodes).
+These cut-offs are my judgement; no source gives numbers. The Menu button always shows the "long" layout. Card never longer than one phone screen; no scrolling.
+Reading level: lines of 12 words or fewer, present-tense where possible. Built-in memory lines are already engine-written; Claude lines are capped by `clean`.
+
+Mode difference: built-in builds everything from memory, cast, promises. Claude mode may add `bible.summary` and `bible.threads` ("Still open"). No new Claude call (cost, latency, safety); do not add recap to prompts.
+
+### Data contract
+`Engine.catchUp(state, nowMs) -> {tier:"short|medium|long|none", series, ep, where, lines:[str<=140], allies:[{name,role,color,bond}] (<=3, by bond), promise:{name,text}|null, threads:[str] (<=2, Claude only), summary:str|"" , next:str|""}`. Pure function, no DOM. All strings come out of `clean()`; sort/filters are deterministic. `where` = `state.scene.location` or "". `next` only if `scene.episodeEnd && nextEpisodeTitle`. Reads only the fields above; writes nothing (no state change, no save).
+
+### DOM contract (rendered by the engineer via overlayCard, textContent only)
+`.endcard.catchup[data-tier]` containing `.in`: `.sub` series and episode, `.big#cuTitle`, `ul.cu-lines>li`, `.cu-where`, `.cu-cast>.cu-ally` (portrait via existing `portrait`/`animeSVG`, `.cu-name`, `.cu-role`, `.cu-hearts`), `.cu-promise`, `.cu-threads`, `.cu-next`, `button#cuGo.btn` ("Continue the story" on resume, "Close" from Menu), `button#cuSkip.btn.ghost` ("Skip"). Menu button `#catchUpBtn`. Artist: tier-based density, large tap targets, `#app.gentle` and reduced-motion variants, calm fade only (no flash).
+
+### Text keys (writer; placeholders in braces)
+`cu.title.resume` "Previously on…", `cu.title.menu` "Your story so far", `cu.where` "You left off at {WHERE}.", `cu.where.none` "You left off in {SERIES}.", `cu.allies` "Who's with you", `cu.promise` "You promised {NAME} you would choose {TAG} when it counts.", `cu.threads` "Still open", `cu.next` "Up next: {TITLE}", `cu.empty` "Your story is just starting.", `cu.go`, `cu.skip`, `cu.menu`. The promise text must not copy player-written text.
+
+### Risks
+Kid safety: all lines come from memory (already vetted/clamped); no new free text. Red lines: Skip is neutral wording, no guilt, no streak or "you were away N days" shaming, no reward for returning. Spoilers: a recap must not reveal the next scene. Slot switching (P-015): recap on load of any slot, uses that slot's own `lastPlayed`. Empty `state.memory`: show `cu.empty` or skip. Do not duplicate with the tip line at ~5572, which already reuses "Previously:".
+
+### Check ideas (R31a-)
+a. `Engine.catchUp` tier boundaries (9 min none, 11 min short, 3 d medium, 15 d long) with a fixed `nowMs`.
+b. Built-in save with no bible produces lines, never empty strings or "undefined".
+c. Claude save with bible: summary appears only in long tier and is <=240 chars.
+d. Hostile strings (`<img onerror>`, 2028 char via fromCharCode) in memory/cast/promise render as text, no new elements (L02, L06).
+e. Menu `#catchUpBtn` opens the card, Escape and `#cuSkip` close it, focus returns to `#dlg` (L10).
+f. Card fits 390x700 with no scroll and no horizontal overflow, in every tier (L04).
+g. Resume does not mutate or save state (`JSON.stringify(state)` equal before and after).
+h. No `speechSynthesis`/audio added (L08/L12); no `animation` over 3 Hz; `reduceMotion` honoured.
+i. Slot switch shows recap from that slot's data only.
+j. Skip works by one tap; the story is playable with the card ignored (fake-player: kid persona).
