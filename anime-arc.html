@@ -3837,6 +3837,25 @@ const Engine = (() => {
     savedHere: "Saved in Story {N}"
   };
 
+  // Catch me up (P-016): the recap card shown when a player returns, and from the Menu. Plain text, short, no shaming, no time-away counts. titleResume is a list (engine picks one). Placeholders: {WHERE} location, {SERIES} series title, {NAME} ally name, {TAG} promise tag, {TITLE} next episode title.
+  const CATCHUP_LINES = {
+    titleResume: ["Previously on...", "Last time...", "Where we left off", "Quick recap"],
+    titleMenu: "The story so far",
+    where: "You left off at {WHERE}.",
+    whereNone: "You left off in {SERIES}.",
+    linesHead: "What just happened",
+    allies: "Who's with you",
+    promise: "You told {NAME} you'd choose {TAG}.",
+    threads: "Still open",
+    summaryHead: "The story so far",
+    next: "Up next: {TITLE}",
+    empty: "Your story is just starting.",
+    go: "Continue the story",
+    skip: "Close",
+    menu: "Catch me up",
+    menuHint: "A quick look at what happened."
+  };
+
   // Promises (P-011): vows made at bond moments, kept by picking the same tag later. Lines are plain text; {N} is the character's name (mid-sentence only).
   const PROMISE_LINES = {
     vow: {
@@ -4499,7 +4518,8 @@ const Engine = (() => {
   const promiseLines = () => typeof PROMISE_LINES !== "undefined" && PROMISE_LINES && typeof PROMISE_LINES === "object" ? PROMISE_LINES : null;   // P-011
   const rewindLines = () => typeof REWIND_LINES !== "undefined" && REWIND_LINES && typeof REWIND_LINES === "object" ? REWIND_LINES : null;   // P-012
   const slotLines = () => typeof SLOT_LINES !== "undefined" && SLOT_LINES && typeof SLOT_LINES === "object" ? SLOT_LINES : null;   // P-015
-  return {/* gentle:begin */ setIntensity, intensityLines, gentleSkipped: () => EVENTS.filter(e => !gentlePool().includes(e)).map(e => e.t), /* gentle:end */ scene, promiseLines, rewindLines, slotLines, /* duo:begin */ duoLines, duoText, duoUi, /* duo:end */ eventCard, combos, roles, emoteWords, toneLines, toneFallback: TONE_FB, toneLineOk, castRoles: () => Object.values(W).flatMap(w => ["allies","rivals","mentors","extras"].flatMap(g => (Array.isArray(w[g]) ? w[g] : []).map(x => x[1]))), clashLine, letter, creditsData, chainTitle: s => { const c = chainFor(s); return c ? c.t : ""; }, isChainTitle: t => !!chainByTitle(t), echoRecord, echoDue, echoEligible, echoFill, echoWorlds, echoLabelMax: ECHO_LABEL_MAX, chainTitles: () => [...CHAINS, ...worldChains()].map(c => c.t), hasEcho: (t, tag) => !!echoEntry(t, tag), hasBondScene, bondTheme, seasonEndingText, hasSeasonEnding: id => !!seasonEndingTpl(id), hasSeasonOpeners: () => seasonOpeners().length > 0, counts:{events:EVENTS.length, finales:FINALES.length, twists:TWISTS.length, openers:OPENERS.length, chains:CHAINS.length, worldChains:worldChains().length, worlds:Object.keys(W).length}};
+  const catchUpLines = () => typeof CATCHUP_LINES !== "undefined" && CATCHUP_LINES && typeof CATCHUP_LINES === "object" ? CATCHUP_LINES : null;   // P-016
+  return {/* gentle:begin */ setIntensity, intensityLines, gentleSkipped: () => EVENTS.filter(e => !gentlePool().includes(e)).map(e => e.t), /* gentle:end */ scene, promiseLines, rewindLines, slotLines, catchUpLines, /* duo:begin */ duoLines, duoText, duoUi, /* duo:end */ eventCard, combos, roles, emoteWords, toneLines, toneFallback: TONE_FB, toneLineOk, castRoles: () => Object.values(W).flatMap(w => ["allies","rivals","mentors","extras"].flatMap(g => (Array.isArray(w[g]) ? w[g] : []).map(x => x[1]))), clashLine, letter, creditsData, chainTitle: s => { const c = chainFor(s); return c ? c.t : ""; }, isChainTitle: t => !!chainByTitle(t), echoRecord, echoDue, echoEligible, echoFill, echoWorlds, echoLabelMax: ECHO_LABEL_MAX, chainTitles: () => [...CHAINS, ...worldChains()].map(c => c.t), hasEcho: (t, tag) => !!echoEntry(t, tag), hasBondScene, bondTheme, seasonEndingText, hasSeasonEnding: id => !!seasonEndingTpl(id), hasSeasonOpeners: () => seasonOpeners().length > 0, counts:{events:EVENTS.length, finales:FINALES.length, twists:TWISTS.length, openers:OPENERS.length, chains:CHAINS.length, worldChains:worldChains().length, worlds:Object.keys(W).length}};
 })();
 
 /* ---------- scene generation ---------- */
