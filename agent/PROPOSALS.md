@@ -56,6 +56,8 @@ Template for each entry (newest first):
   - on the smallest phones and in landscape the long recap still scrolls a little (with a cue), and the summary is cut to 3 lines and threads to 1 line there (full text stays in the Menu's story log);
   - with very long Claude text the long recap may show fewer "what happened" lines than the medium one.
 
+- Polish round 2 (17:45 cycle, team waiting on owner review): rewrote three duo after-lines that read as praise after a missed attack (rival x2, mentor x1) so they fit any outcome. Gate 161/161. Preview: https://claude.ai/artifact/M7aY6do53SihhUK9cN5qaK
+
 ## P-015 · Save slots · PENDING
 - Date: 2026-12-03
 - Branch: `proposal/p-015-slots`
