@@ -903,10 +903,19 @@ button{cursor:pointer}
    #slotReplace: a centred box over a dimmed screen (fixed, z-index 13: it blocks input on purpose, L20) holding the question, the three
    #slotPick buttons (neutral, never red: the named confirm comes after) and #slotPickCancel. Every target is at least 44px. Motion is one short
    fade for the confirm and a 2px hover lift, both dropped by reduced motion (global rule) and by #app.gentle. */
-#slotPicker{container:slots/inline-size;margin:0 0 26px;min-width:0}
-#slotPickerTitle{display:block;margin:0 0 10px;font-family:var(--f-ui);font-weight:700;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+/* Fix round 1: the layer is fixed to the viewport (it stopped 26px short and let the page ghost through) and opaque.
+   The container is .slot-in, the element with the final width: 560px by default, widened to 960px on screens 800px and up,
+   and the cards go 3 across only when .slot-in is at least 740px (each card then >= 236px, room for Continue + Delete). */
+#slotPicker.slotpicker{position:fixed;inset:0;height:100%;height:100dvh;margin:0;min-width:0;
+  background:radial-gradient(ellipse 90% 50% at 50% 0%,#2a1748 0%,transparent 70%),linear-gradient(180deg,#140f30,#0b0918 70%) #0b0918}
+#slotPicker .slot-in{container:slots/inline-size;width:min(560px,100%);min-width:0}
+@media (min-width:800px){#slotPicker .slot-in{width:min(960px,100%)}}
+#slotPickerTitle{display:block;margin:4px 0 6px;font-family:var(--f-display);font-weight:400;font-size:clamp(24px,6vw,34px);line-height:1.1;color:var(--fg);text-shadow:3px 3px 0 rgba(255,79,139,.45)}
+#slotPickerHint{margin:0 0 14px}
+#slotNewAny{display:block;width:100%;min-height:44px;margin:14px 0 0;white-space:normal}
+#slotClose{display:block;min-height:44px;min-width:120px;margin:16px auto 0}
 .slot-list{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:0;padding:0;list-style:none}
-@container slots (min-width:680px){.slot-list{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container slots (min-width:740px){.slot-list{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .slot-card{--sc:var(--line);position:relative;display:grid;grid-template-columns:56px minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr);column-gap:12px;row-gap:3px;align-items:start;min-width:0;
   padding:14px 14px 12px;border:1px solid var(--sc);border-radius:16px;overflow:hidden;
   background:linear-gradient(160deg,rgba(255,79,139,.10),transparent 42%),linear-gradient(180deg,rgba(32,26,66,.92),rgba(18,14,40,.92));
@@ -926,10 +935,10 @@ button{cursor:pointer}
 .slot-meta{margin:2px 0 0;font-family:var(--f-ui);font-size:13px;line-height:1.35;color:#d6cff0;overflow-wrap:anywhere;
   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
 .slot-when{margin:1px 0 0;font-size:12px;line-height:1.35;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.slot-actions{grid-column:1 / -1;align-self:end;display:flex;align-items:center;gap:10px;margin-top:10px;min-width:0}
+.slot-actions{grid-column:1 / -1;align-self:end;display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px;min-width:0}
 .slot-actions button{min-height:44px;margin:0;font-family:var(--f-ui);font-weight:700;line-height:1.15;cursor:pointer}
-.slot-actions :is([id^=slotContinue],[id^=slotNew]){flex:0 1 auto;min-width:0;max-width:100%;padding:0 18px;border:0;border-radius:12px;background:var(--hot);color:#fff;font-size:14.5px;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 3px 0 #b3285b,0 6px 16px rgba(255,79,139,.25)}
+.slot-actions :is([id^=slotContinue],[id^=slotNew]){flex:0 1 auto;min-width:0;max-width:100%;padding:6px 18px;border:0;border-radius:12px;background:var(--hot);color:#fff;font-size:14.5px;
+  white-space:normal;overflow-wrap:anywhere;text-align:center;box-shadow:0 3px 0 #b3285b,0 6px 16px rgba(255,79,139,.25)}
 .slot-actions :is([id^=slotContinue],[id^=slotNew]):hover{background:#ff6a9d}
 .slot-actions [id^=slotDel]{flex:none;margin-left:auto;min-width:44px;padding:0 10px;border:1px solid transparent;border-radius:10px;background:transparent;color:#a39bc6;
   font-size:12.5px;font-weight:500;letter-spacing:.04em;text-decoration:underline;text-decoration-color:rgba(163,155,198,.4);text-underline-offset:3px}
@@ -962,7 +971,12 @@ button{cursor:pointer}
 :is(.slot-confirm,[id^=slotConfirm]){grid-column:1 / -1;align-self:end;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;padding:8px;min-width:0;
   border-radius:14px;border:1px dashed rgba(201,184,255,.45);background:rgba(18,14,40,.85);animation:rwconfirm .16s ease-out}
 :is(.slot-confirm,[id^=slotConfirm])>:not(button){flex:1 1 100%;min-width:0;margin:0;padding:2px 4px 0;color:#e6defd;font-family:var(--f-ui);font-weight:700;font-size:14px;line-height:1.3;overflow-wrap:anywhere}
-.slot-yes,.slot-no{flex:1 1 0;min-width:0;min-height:44px;margin:0;padding:0 12px;border-radius:11px;font-family:var(--f-ui);font-weight:700;font-size:14px;line-height:1.15;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slot-yes,.slot-no{flex:1 1 auto;min-width:min(100%,9em);min-height:44px;margin:0;padding:6px 12px;border-radius:11px;font-family:var(--f-ui);font-weight:700;font-size:14px;line-height:1.2;cursor:pointer;white-space:normal;overflow-wrap:anywhere;text-align:center}
+:is(.slot-confirm,[id^=slotConfirm]) .row{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 0}
+:is(.slot-confirm,[id^=slotConfirm]) .note{margin:0;font-weight:500;font-size:13px;color:var(--muted)}
+.slot-yes.danger{border:0;color:#fff}
+#slotReplace .slot-confirm{align-self:stretch;display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 0;padding:0;border:0;border-radius:0;background:none;animation:none}
+#slotReplace .slot-confirm>button{flex:1 1 9em}
 .slot-yes{border:0;background:linear-gradient(180deg,#ff6b6b,#d63745);color:#fff;box-shadow:0 2px 10px rgba(214,55,69,.32)}
 .slot-yes:hover{background:linear-gradient(180deg,#ff8080,#e0434f)}
 .slot-no{border:1px solid var(--line);background:transparent;color:var(--fg)}
@@ -978,7 +992,8 @@ button{cursor:pointer}
 #slotReplace{right:auto;bottom:auto}
 #slotReplace:is(dialog):not([open]){display:none}
 #slotReplace::backdrop{background:rgba(8,6,20,.74)}
-#slotReplace>:not(button){margin:0 0 4px;font-family:var(--f-ui);font-weight:700;font-size:15px;line-height:1.4;color:#e6defd;overflow-wrap:anywhere}
+#slotReplace>:not(button):not(.slot-confirm){margin:0 0 4px;font-family:var(--f-ui);font-weight:700;font-size:15px;line-height:1.4;color:#e6defd;overflow-wrap:anywhere}
+#slotReplace>#slotReplaceAsk{font-family:var(--f-display);font-weight:400;font-size:19px;line-height:1.25;color:var(--fg)}
 #slotReplace>:is(h2,h3){font-family:var(--f-display);font-weight:400;font-size:20px;line-height:1.2;color:var(--fg)}
 #slotReplace [id^=slotPick]:not(#slotPickCancel){display:block;width:100%;min-height:48px;margin:0;padding:10px 14px;text-align:left;border:1px solid var(--line);border-radius:12px;
   background:rgba(255,255,255,.05);color:var(--fg);font-family:var(--f-ui);font-weight:700;font-size:14.5px;line-height:1.3;overflow-wrap:anywhere;cursor:pointer}
@@ -989,6 +1004,7 @@ button{cursor:pointer}
 /* Menu: which story is open, and the switch button */
 #slotNow{margin:0 0 8px;font-size:14px;line-height:1.45;color:#ddd6f5;overflow-wrap:anywhere}
 #slotSwitchBtn{min-height:44px}
+.panel .row:has(>#slotSwitchBtn){margin:12px 0 10px}
 /* gentle and reduced motion: no lift and no fade */
 #app.gentle .slot-card,#app.gentle .slot-card:hover{transform:none;transition:border-color .15s}
 #app.gentle :is(.slot-confirm,[id^=slotConfirm]),#app.gentle #slotReplace{animation:none}
