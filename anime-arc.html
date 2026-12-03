@@ -1588,6 +1588,9 @@ const SPEED_LABEL = {normal:"Normal", fast:"Fast", instant:"Instant"};
 /* ---------- helpers ---------- */
 function hash(str){ let h=0; for(const c of String(str)) h=(h*31+c.charCodeAt(0))|0; return Math.abs(h); }
 function clean(s, n){ return String(s ?? "").replace(/[\s\u0085\u2028\u2029]+/g," ").trim().slice(0, n); }
+/* The hero's name for display: a name cut at its 24-char cap by clean() can end in a space ("Seven Skies "), which then
+   lands before punctuation ("Skies !"). Display only: the stored name and every seed that hashes it are unchanged. */
+const heroDisp = s => clean(s && s.hero && s.hero.name, 24);
 /* Player text going into the prompt: strip the characters used for fences and JSON. */
 function fence(s, n){ return clean(String(s ?? "").replace(/[<>{}\[\]`]/g,""), n); }
 function safeColor(c, i){ return (typeof c==="string" && /^#[0-9a-f]{6}$/i.test(c)) ? c : PALETTE[(i||0) % PALETTE.length]; }
@@ -2704,7 +2707,7 @@ function dedupeChoices(sc){
 function applyScene(sc){
   for(const nc of sc.newCharacters){
     const name = clean(nc&&nc.name,30);
-    if(!name || /^(narrator|\?\?\?)$/i.test(name) || name.toLowerCase()===state.hero.name.toLowerCase() || state.cast.some(c=>c.name.toLowerCase()===name.toLowerCase())) continue;
+    if(!name || /^(narrator|\?\?\?)$/i.test(name) || name.toLowerCase()===heroDisp(state).toLowerCase() || state.cast.some(c=>c.name.toLowerCase()===name.toLowerCase())) continue;
     if(state.cast.length >= 30) break;
     const color = safeColor(nc.color, state.cast.length);
     state.cast.push({name, role:clean(nc.role,100)||"A new face", color, bond:0, status:"alive", tier:0, reveals:[]});
@@ -4308,7 +4311,7 @@ const Engine = (() => {
   function ctxFor(s, r){
     const w = W[s.world] || W.academy, c = castFor(s), RT = roleTable(s, c);
     const X = c.extras[Math.floor(r() * Math.min(c.extras.length, 2 + Math.floor(s.ep / 2)))];
-    return {w, c, RT, H:s.hero.name, A:RT.A[0], R:RT.R[0], M:RT.M[0], X:X[0], Xrole:X[1],
+    return {w, c, RT, H:String(s.hero.name).trim(), A:RT.A[0], R:RT.R[0], M:RT.M[0], X:X[0], Xrole:X[1],
       L:pickR(r, w.locs), O:pickR(r, w.objs), F:pickR(r, w.factions), T:w.threats[seriesSeed(s) % w.threats.length], P:s.hero.power.replace(/[.!]+$/,"")};
   }
   const fill = (str, x) => String(str).replace(/\{(H|A|R|M|X|L|O|F|T|P|C|ATMO)\}/g, (_, k) => x[k] || "");
@@ -5057,7 +5060,7 @@ const REWIND_FB = {toast:["The moment rewinds. Choose again."], used:["Rewind us
 function rewindLines(){
   let L = null;
   try{ L = Engine.rewindLines ? Engine.rewindLines() : null; }catch(e){ L = null; }
-  const hero = state ? state.hero.name : "You";
+  const hero = state ? heroDisp(state) : "You";
   const get = k => {
     const a = L && typeof L === "object" && Array.isArray(L[k]) ? L[k].filter(x => typeof x === "string").map(x => clean(x.split("{P}").join(hero), 90)).filter(x => x && !/[{}<>]/.test(x)) : [];
     return a.length ? a : REWIND_FB[k];
@@ -5627,7 +5630,7 @@ function impact(mood){
 }
 
 function speakerInfo(sp){
-  const hero = state.hero.name;
+  const hero = heroDisp(state);
   if(sp==="Narrator") return {kind:"narr", name:"Narrator"};
   if(sp.toLowerCase().startsWith(hero.toLowerCase()) && /thought/i.test(sp)) return {kind:"mono", name:hero, color:"#6ee7ff", hero:true};
   if(sp.toLowerCase()===hero.toLowerCase()) return {kind:"hero", name:hero, color:"#ff4f8b", hero:true};
@@ -6353,7 +6356,7 @@ function openClash(sc){
   const DUO_CALL_MS = 1200;
   const showDuoCall = () => {
     const soul = tierFor(duoMem.bond) >= 3, at = duoTextSafe(state, "name", duoRole, duoMem, soul), cl = duoTextSafe(state, "call", duoRole, duoMem, false);
-    call.querySelector(".duo-name").textContent = `${state.hero.name.trim()} + ${duoMem.name.trim()}` + (at ? `: ${at.text.replace(/[.!?]+$/, "")}!` : "!");
+    call.querySelector(".duo-name").textContent = `${heroDisp(state)} + ${duoMem.name.trim()}` + (at ? `: ${at.text.replace(/[.!?]+$/, "")}!` : "!");
     call.querySelector(".duo-line").textContent = cl ? cl.text : "";
     call.querySelector(".duo-l").innerHTML = animeSVG(state.hero.look, {id:"dul", expression:"smile", noGlow:true});
     call.querySelector(".duo-r").innerHTML = animeSVG(castLook(duoMem.name, duoMem.color, state.world), {id:"dur", expression:"smile", noGlow:true});
@@ -6384,6 +6387,7 @@ function openClash(sc){
   const finish = (grade, skipped) => {
     if(done) return;
     done = true; locked = true; cancelAnimationFrame(raf);
+    call.classList.remove("show"); call.hidden = true;   // the duo call-out never overlaps the grade stamp
     setClashGrade(sc, grade);
     if(!skipped){ prefs.clashSeen = true; savePrefs(); }
     if(grade === "S" && !skipped) clashSfx("clash_win");
@@ -7055,7 +7059,7 @@ function codeUI(root, withExport, idp){
     pending = r.save;
     const s = r.save, w = WORLDS.find(x => x.id === s.world);
     const b = mk("b", "", s.series);
-    const lines = [`Hero: ${s.hero.name}`, `Episode ${s.ep}`, `World: ${w ? w.name : s.world}`].map(t => mk("small", "", t));
+    const lines = [`Hero: ${heroDisp(s)}`, `Episode ${s.ep}`, `World: ${w ? w.name : s.world}`].map(t => mk("small", "", t));
     ui.preview.append(b, ...lines);
     if(s.edited){ const sm = mk("small"); sm.append(mk("span", "tag-edited", "Edited save")); ui.preview.append(sm); }
     ui.okBtn.textContent = storyExists() ? "Replace my current story with this one" : "Start this story";
@@ -7394,6 +7398,14 @@ $("slotReplace").addEventListener("click", e => {
   if(!box.contains(document.activeElement)){ const f = box.querySelector(".slot-no, #slotPickCancel, button"); if(f) f.focus({preventScroll:true}); }
 });
 $("slotPicker").addEventListener("click", e => e.stopPropagation());
+/* A mouse click on blank picker space (a card's art or text, the padding) keeps focus where it is instead of dropping it to
+   <body> (L10). If focus was already outside the picker, it goes to the picker's title (tabindex -1, not in the Tab order). */
+$("slotPicker").addEventListener("mousedown", e => {
+  const t = e.target, pk = $("slotPicker");
+  if(e.button !== 0 || (t && t.closest && t.closest("button, input, select, textarea, a[href], [tabindex]"))) return;
+  e.preventDefault();
+  if(!pk.contains(document.activeElement)){ const h = $("slotPickerTitle"); h.tabIndex = -1; h.focus({preventScroll:true}); }
+});
 $("slotSwitchBtn").onclick = () => openPicker("switch");
 /* The setup screen's way back to the shelf (shown while any slot holds a story). */
 function syncShelfBtn(){ const b = $("slotShelfBtn"); b.textContent = slotText("title"); b.hidden = !!state || !slotAll().some(i => i.st !== "empty"); }
@@ -7488,7 +7500,7 @@ function openPanel(showLog){
   stopAuto(); stopSkip(); clearBondBanner();
   const cl = $("castList"); cl.replaceChildren();
   const arch = ARCHES.find(a=>a.id===state.arch) || ARCHES[0];
-  const all = [{name:state.hero.name, role:`You · ${arch.name} · ${state.hero.power}`, color:"#ff4f8b", bond:null}, ...state.cast];
+  const all = [{name:heroDisp(state), role:`You · ${arch.name} · ${state.hero.power}`, color:"#ff4f8b", bond:null}, ...state.cast];
   all.forEach((c,i)=>{
     const m = document.createElement("div"); m.className="member";
     const d = document.createElement("div"); d.className="dot"; d.style.background=safeColor(c.color,i);
