@@ -2808,7 +2808,8 @@ try {
 } catch(e){ ok("R30a slot index, keys and line rules: 1..3 only, Story 1 = legacy keys, keys built only by slotKey, writer lines validated", false, e.message); }
 
 /* R30 runtime (P-015): save slots in the real game. */
-async function r30Runtime(page, ready){
+async function r30Runtime(page, ready0){
+  const ready = async p => { for(let i = 0; i < 80; i++){ if(await p.locator(".endcard button").count()) await p.locator(".endcard button").first().click({timeout:1000}).catch(()=>{}); else if(await p.locator(".titlecard").count()) await p.click(".titlecard", {timeout:1000}).catch(()=>{}); if(await p.isVisible("#dlg").catch(() => false) && (await p.textContent("#line").catch(() => "")).length) return true; await p.waitForTimeout(100); } return false; };
   const SK = "your-own-arc-v1", PTR = "your-own-arc-slot-v1";
   const key = (b, n) => n === 1 ? b : `${b}-s${n}`;
   const SAVE = n => key("your-own-arc-v1", n), SUM = n => key("your-own-arc-v1-sum", n), BAK = n => key("your-own-arc-v1-backup", n);
@@ -2921,11 +2922,11 @@ async function r30Runtime(page, ready){
       await p.waitForTimeout(300);
       if(!(await vis(p, "#slotPicker"))) bad.push("picker did not open with 3 stories");
       const cards = await p.evaluate(() => [1,2,3].map(n => { const c = document.getElementById("slotCard" + n); return c && [c.dataset.slot, c.dataset.state, c.classList.contains("is-active"), c.querySelector(".slot-series").textContent]; }));
-      if(J(cards) !== J([["1","ok",true,"“One Story”"],["2","ok",false,"“Two Story”"],["3","ok",false,"“Three Story”"]])) bad.push("cards " + J(cards));
+      if(J(cards) !== J([["1","full",true,"“One Story”"],["2","full",false,"“Two Story”"],["3","full",false,"“Three Story”"]])) bad.push("cards " + J(cards));
       const meta3 = await p.textContent("#slotCard3 .slot-meta"), card3 = await p.evaluate(() => document.getElementById("slotCard3").innerText);
       if(!/Starbound/.test(meta3) || !/2/.test(meta3)) bad.push("meta " + meta3);
       if(!/\b3\b/.test(card3.replace(/Story 3/, ""))) bad.push("no 'played 3 days ago' on the card: " + JSON.stringify(card3));
-      if(!(await vis(p, "#slotReplace"))) bad.push("full shelf: no replace row");
+      if(!(await vis(p, "#slotNewAny")) || await vis(p, "#slotReplace")) bad.push("full shelf: no 'Start a new story' button, or the replace box opened by itself");
       await p.click("#slotDel3"); await p.waitForTimeout(150);
       const c = await p.evaluate(() => ({conf: !document.getElementById("slotConfirm3").hidden, cls: document.getElementById("slotCard3").classList.contains("confirming"), ask: document.getElementById("slotConfirm3").textContent, f: document.activeElement.className}));
       if(!c.conf || !c.cls || !/Three Story/.test(c.ask) || !/slot-no/.test(c.f)) bad.push("confirm " + J(c));
@@ -2937,7 +2938,7 @@ async function r30Runtime(page, ready){
       const k3 = [await raw(p, SAVE(3)), await raw(p, SUM(3)), await raw(p, BAK(3))];
       if(k3.some(x => x !== null)) bad.push("slot 3 keys left " + J(k3.map(x => x && x.slice(0, 20))));
       for(const k of [SAVE(1), SAVE(2), SUM(2), BAK(2)]) if(await raw(p, k) !== seeded[k]) bad.push(k + " changed");
-      const after = await p.evaluate(() => ({st: document.getElementById("slotCard3").dataset.state, msg: document.getElementById("slotMsg").textContent, f: document.activeElement.id, rep: document.getElementById("slotReplace").hidden}));
+      const after = await p.evaluate(() => ({st: document.getElementById("slotCard3").dataset.state, msg: document.getElementById("slotMsg").textContent, f: document.activeElement.id, rep: document.getElementById("slotNewAny").hidden}));
       if(after.st !== "empty" || !/3/.test(after.msg) || after.f !== "slotNew3" || !after.rep) bad.push("after delete " + J(after));
       if(await p.evaluate(() => typeof window.__beforeReload === "undefined")) bad.push("deleting another slot reloaded");
       // Delete the loaded story: Continue 1, then Menu > Switch > Delete 1 > Yes.
@@ -2958,11 +2959,17 @@ async function r30Runtime(page, ready){
   { const bad = [], seeded = three(), p = await page(seedKeys(seeded));
     try {
       await p.waitForTimeout(300);
+      await p.click("#slotNewAny"); await p.waitForTimeout(100);
+      if(!(await vis(p, "#slotReplace")) || await focusId(p) !== "slotPick1") bad.push("replace box: open/focus " + await focusId(p));
+      await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+      if(await vis(p, "#slotReplace") || !(await vis(p, "#slotPicker")) || await focusId(p) !== "slotNewAny") bad.push("Escape in the replace box: " + await focusId(p));
+      await p.click("#slotNewAny"); await p.waitForTimeout(100);
       await p.click("#slotPick2"); await p.waitForTimeout(100);
-      const ask = await p.textContent("#slotReplaceConfirm");
+      const ask = await p.textContent("#slotReplace");
       if(!/Two Story/.test(ask) || await focusId(p) !== "slotPickCancel") bad.push("replace ask " + J(ask) + " focus " + await focusId(p));
       await p.click("#slotPickCancel"); await p.waitForTimeout(100);
       if(await vis(p, "#slotReplaceConfirm") || await focusId(p) !== "slotPick2") bad.push("Cancel: still open or focus " + await focusId(p));
+      for(let i = 0; i < 8; i++){ await p.keyboard.press("Tab"); if(!(await p.evaluate(() => !!document.activeElement.closest("#slotReplace")))){ bad.push("Tab left the replace box"); break; } }
       await p.click("#slotPick2"); await p.waitForTimeout(100);
       await quad(p, "#slotReplaceYes"); await afterReload(p);
       if(await raw(p, PTR) !== "2" || await vis(p, "#slotPicker") || !(await vis(p, "#setup"))) bad.push("not on the setup form for Story 2");
@@ -3067,7 +3074,7 @@ async function r30Runtime(page, ready){
       await openMenuPicker(p, "#slotSwitchBtn");
       const b0 = await p.evaluate(() => JSON.parse(localStorage.getItem("your-own-arc-v1")).beatIdx);
       const line0 = await p.textContent("#line");
-      await p.evaluate(() => document.getElementById("slotPickerTitle").focus && document.getElementById("slotPicker").focus());
+      await p.evaluate(() => document.activeElement && document.activeElement.blur());   // keys on no control (a focused button may act on Space)
       for(const k of ["Space", "Enter", "1", "t"]) await p.keyboard.press(k);
       await p.mouse.click(5, 400); await p.waitForTimeout(250);
       if(!(await vis(p, "#slotPicker"))) bad.push("keys or a click closed the picker");
@@ -3100,7 +3107,7 @@ async function r30Runtime(page, ready){
         if(!(await onScreen("#slotConfirm3 .slot-yes")) || !(await onScreen("#slotConfirm3 .slot-no"))) bad.push(`${w}x${h}: delete confirm off screen`);
         await p.click("#slotConfirm3 .slot-no"); await p.waitForTimeout(100);
         await p.evaluate(() => { document.getElementById("slotPicker").scrollTop = 0; });
-        await p.click("#slotPick3"); await p.waitForTimeout(150);
+        await p.click("#slotNewAny"); await p.waitForTimeout(100); await p.click("#slotPick3"); await p.waitForTimeout(150);
         if(!(await onScreen("#slotReplaceYes")) || !(await onScreen("#slotPickCancel"))) bad.push(`${w}x${h}: replace confirm off screen`);
       } catch(e){ bad.push(`${w}x${h} harness: ` + e.message.split("\n")[0]); }
       if(p.errs.length) bad.push(`${w}x${h}` + errs(p));
@@ -3386,7 +3393,7 @@ async function runtime(){
       ok("R12 save-code round trip (+ edited code is labelled)", okA && okB, `code ${CODE.length} chars, story matches ${!!same}, preview "${a.prev.slice(0,40)}"; edit at ${how}: preview label ${b.tag}, menu label ${menuTag}, msg "${(b.msg||"").slice(0,50)}"${[...errs1, ...errsA, ...b.p.errs].length ? ", errors " + [...errs1, ...errsA, ...b.p.errs].join(" | ") : ""}`);
       await b.p.close(); }
 
-    // R13 double-click guards (L22): rapid repeat clicks (4) on Replace, then Bring back, then "Yes, erase it". No story may be lost.
+    // R13 double-click guards (L22): rapid repeat clicks (4) on Replace, then Bring back, then Delete on the story picker (P-015). No story may be lost.
     if(!CODE) ok("R13 double-click guards keep every story", false, "no save code from R12");
     else { const p = await page(seed(story("Home Story")));
       const bad = [];
@@ -3409,12 +3416,14 @@ async function runtime(){
           await ready(p); await menu();
           if(await stage("Bring back", "Bring back the story I replaced", "#codeMenu", ["Home Story", "Code Story"])){
             await ready(p); await menu();
-            await p.click("#resetBtn", {timeout:5000});
-            if(await stage("erase", "Yes, erase it", "#resetArea", [null, "Code Story"]) && !(await p.isVisible("#setup"))) bad.push("erase: setup screen not shown");
+            // P-015: the Menu's new story no longer erases; deleting lives on the story picker's cards. A delete removes the
+            // slot's save AND its backup (no orphaned backup), once, and reloads to the picker.
+            await p.click("#slotSwitchBtn", {timeout:5000}); await p.click("#slotDel1", {timeout:5000});
+            if(await stage("delete", "", "#slotConfirm1", [null, null]) && !(await p.isVisible("#slotPicker"))) bad.push("delete: story picker not shown");
           }
         }
       } catch(e){ bad.push("harness: " + e.message.split("\n")[0]); }
-      ok("R13 double-click guards keep every story", !bad.length && !p.errs.length, bad.join("; ") + (p.errs.length ? " errors " + p.errs.join(" | ") : "") || "Replace, Bring back and erase each acted once");
+      ok("R13 double-click guards keep every story", !bad.length && !p.errs.length, bad.join("; ") + (p.errs.length ? " errors " + p.errs.join(" | ") : "") || "Replace, Bring back and delete (picker) each acted once");
       await p.close(); }
 
     // R14 phone top bar (L23): with a long series title, #loc never overlaps a HUD item and nothing scrolls sideways.

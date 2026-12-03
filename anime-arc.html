@@ -1145,7 +1145,8 @@ button{cursor:pointer}
       <h2 id="slotPickerTitle">Your stories</h2>
       <p class="note" id="slotPickerHint"></p>
       <div class="slot-list" id="slotList"></div>
-      <div id="slotReplace" class="slot-replace" hidden></div>
+      <button class="btn ghost" id="slotNewAny" type="button" hidden>Start a new story</button>
+      <dialog id="slotReplace" class="slot-replace" aria-labelledby="slotReplaceAsk"></dialog>
       <p id="slotMsg" class="code-msg" role="status" hidden></p>
       <button class="btn ghost" id="slotClose" type="button">Close</button>
     </div>
@@ -6669,7 +6670,7 @@ function slotContinue(n){
   n = parseSlot(n); if(!n || swapping) return;
   if(n !== activeSlot){ slotGo(n, "resume"); return; }
   // Already playing it: back to the story. L39: focus leaves the picker before it hides.
-  if(state){ $("dlg").focus({preventScroll:true}); closePicker(true); return; }
+  if(state){ const t = [$("dlg"), document.querySelector(".endcard button"), document.querySelector(".choice:not(.locked)")].find(x => x && x.getClientRects().length); (t || $("dlg")).focus({preventScroll:true}); closePicker(true); return; }
   $("startBtn").focus({preventScroll:true}); closePicker(true);
   resumeSaved();
 }
@@ -6719,13 +6720,14 @@ function renderSlots(){
   for(const info of infos){
     const n = info.n, v = slotVars(info);
     const card = document.createElement("div");
-    card.id = "slotCard" + n; card.className = "slot-card"; card.dataset.slot = String(n); card.dataset.state = info.st;
-    if(n === activeSlot) card.classList.add("is-active");
+    card.id = "slotCard" + n; card.className = "slot-card"; card.dataset.slot = String(n); card.dataset.state = info.st === "ok" ? "full" : info.st;
+    card.setAttribute("role", "group"); card.setAttribute("aria-label", info.st === "ok" ? `${slotText("storyN", v)}: ${v.SERIES}` : slotText("storyN", v));
+    if(n === activeSlot){ card.classList.add("is-active"); card.setAttribute("aria-current", "true"); }   // .is-active is visual; aria-current tells screen readers
     if(info.st === "empty") card.classList.add("is-empty");
     if(info.st === "bad") card.classList.add("is-bad");
     const art = document.createElement("div"); art.className = "slot-art"; art.setAttribute("aria-hidden", "true");
-    if(info.st === "ok") art.innerHTML = animeSVG(info.save.hero.look, {id: "slotart" + n, expression: "smile", noGlow: true});   // look is sanitized (sanitizeSave, then animeSVG's own sanitizeLook)
-    else art.textContent = info.st === "bad" ? "?" : "+";
+    if(info.st === "ok") art.innerHTML = animeSVG(info.save.hero.look, {id: "sl" + n, expression: "smile", noGlow: true});   // look is sanitized (sanitizeSave, then animeSVG's own sanitizeLook)
+    else if(info.st === "bad") art.textContent = "?";   // an empty card's art stays empty: the CSS draws its "+"
     const num = document.createElement("b"); num.className = "slot-num"; num.textContent = slotText("storyN", v);
     const ser = document.createElement("div"); ser.className = "slot-series";
     const met = document.createElement("div"); met.className = "slot-meta";
@@ -6757,7 +6759,8 @@ function slotAskDelete(n){
   const body = document.createElement("p"); body.className = "note"; body.textContent = slotText("delBody", v);
   const row = document.createElement("div"); row.className = "row";
   const yes = slotButton("", "danger slot-yes", slotText("delYes", v), () => slotDelete(n));
-  const no = slotButton("", "btn ghost slot-no", slotText("delNo", v), () => { const d = $("slotDel" + n); if(d) d.focus({preventScroll:true}); slotCancelDelete(); });
+  // L39: show the card's actions again (.confirming hides them), move focus to Delete, and only then remove the confirm.
+  const no = slotButton("", "btn ghost slot-no", slotText("delNo", v), () => { card.classList.remove("confirming"); const d = $("slotDel" + n); if(d) d.focus({preventScroll:true}); slotCancelDelete(); });
   row.append(yes, no); conf.replaceChildren(q, body, row);
   conf.hidden = false; card.classList.add("confirming");
   no.focus({preventScroll:true});
@@ -6768,30 +6771,46 @@ function slotCancelDelete(quiet){
   document.querySelectorAll("#slotList .slot-confirm").forEach(c => { c.hidden = true; c.replaceChildren(); });
   if(!quiet) slotConfirmN = 0;
 }
-/* A full shelf: pick a story to replace, then confirm it by name. */
+/* A full shelf: "Start a new story" (#slotNewAny) opens #slotReplace, a modal <dialog> (the rest of the page is inert):
+   pick a story (#slotPick1..3), then confirm it by name (.slot-yes / .slot-no). #slotPickCancel (or Escape) leaves it;
+   on the named step it goes back to the pick with focus on the story picked (L39). */
 function renderReplace(infos){
-  const box = $("slotReplace"); box.replaceChildren(); slotReplaceN = 0;
+  closeReplace(true);
   const full = infos.every(i => i.st !== "empty");
-  box.hidden = !full;
-  if(!full) return;
-  const ask = document.createElement("p"); ask.className = "slot-ask"; ask.textContent = slotText("fullAsk");
+  $("slotNewAny").hidden = !full; $("slotNewAny").textContent = slotText("newStory");
+}
+const replaceOpen = () => $("slotReplace").open;
+function closeReplace(quiet){
+  const box = $("slotReplace"); slotReplaceN = 0;
+  if(box.open){ if(!quiet && !$("slotNewAny").hidden) $("slotNewAny").focus({preventScroll:true}); try{ box.close(); }catch(e){ box.removeAttribute("open"); } }
+  box.replaceChildren();
+}
+function openReplace(focusN){
+  if(swapping) return;
+  const box = $("slotReplace"), infos = slotAll();
+  slotReplaceN = 0;
+  const ask = document.createElement("p"); ask.id = "slotReplaceAsk"; ask.textContent = slotText("fullAsk");
   const body = document.createElement("p"); body.className = "note"; body.textContent = slotText("fullBody");
-  const row = document.createElement("div"); row.className = "row slot-picks"; row.setAttribute("role", "group"); row.setAttribute("aria-label", slotText("pickBtn", {N: ""}));
-  // pickBtn may be one generic label ("Choose a story"): then each button names its story instead.
+  // pickBtn may be one generic label ("Choose a story"): it names the group, and each button names its story.
   const pickLabel = info => slotUses("pickBtn", "N") ? slotText("pickBtn", slotVars(info, true)) : info.save ? `${slotText("storyN", {N: info.n})}: ${slotVars(info, true).SERIES}` : slotText("storyN", {N: info.n});
-  const conf = document.createElement("div"); conf.className = "slot-confirm"; conf.id = "slotReplaceConfirm"; conf.hidden = true;
-  for(const info of infos) row.append(slotButton("slotPick" + info.n, "btn ghost", pickLabel(info), () => {
-    slotReplaceN = info.n;
-    const v = slotVars(slotInfo(info.n), true);
-    const q = document.createElement("p"); q.className = "slot-ask"; q.textContent = slotText("replaceAsk", v);
-    const r2 = document.createElement("div"); r2.className = "row";
-    const yes = slotButton("slotReplaceYes", "danger slot-yes", slotText("replaceYes", v), () => { if(slotReplaceN === info.n) slotStartNew(info.n, true); });
-    const no = slotButton("slotPickCancel", "btn ghost slot-no", slotText("cancel", v), () => { const p = $("slotPick" + info.n); if(p) p.focus({preventScroll:true}); conf.hidden = true; conf.replaceChildren(); slotReplaceN = 0; });
-    r2.append(yes, no); conf.replaceChildren(q, r2); conf.hidden = false;
-    no.focus({preventScroll:true});
-    try{ conf.scrollIntoView({block:"nearest"}); }catch(e){}
-  }));
-  box.append(ask, body, row, conf);
+  const picks = infos.map(info => slotButton("slotPick" + info.n, "btn ghost", pickLabel(info), () => askReplace(info.n)));
+  picks.forEach(b => b.setAttribute("aria-describedby", "slotReplaceAsk"));
+  const cancel = slotButton("slotPickCancel", "btn ghost", slotText("cancel"), () => closeReplace());
+  box.replaceChildren(ask, body, ...picks, cancel);
+  if(!box.open){ try{ box.showModal(); }catch(e){ box.setAttribute("open", ""); } }
+  const f = focusN && $("slotPick" + focusN) || picks[0]; if(f) f.focus({preventScroll:true});
+}
+function askReplace(n){
+  const box = $("slotReplace"), v = slotVars(slotInfo(n), true);
+  slotReplaceN = n;
+  const q = document.createElement("p"); q.id = "slotReplaceAsk"; q.textContent = slotText("replaceAsk", v);
+  const conf = document.createElement("div"); conf.className = "slot-confirm"; conf.id = "slotReplaceConfirm";
+  const yes = slotButton("slotReplaceYes", "danger slot-yes", slotText("replaceYes", v), () => { if(slotReplaceN === n) slotStartNew(n, true); });
+  const no = slotButton("slotPickCancel", "btn ghost slot-no", slotText("cancel", v), () => openReplace(n));
+  conf.append(yes, no);
+  no.focus({preventScroll:true});   // L39: nothing focused is removed before focus moves (the picks go next)
+  box.replaceChildren(q, conf);
+  no.focus({preventScroll:true});
 }
 /* mode "new": the player asked for a new story (Menu, or Start on a filled slot), so focus goes to an empty slot or the
    replace row. mode "switch": focus goes to the active story's card. Opening from the Menu closes the Menu first. */
@@ -6803,9 +6822,10 @@ function openPicker(mode, msg){
   slotConfirmN = 0; renderSlots(); slotMsg(msg || "", msg ? "ok" : "");
   toastHold();
   $("slotPicker").hidden = false;
-  const f = mode === "new" ? ($("slotList").querySelector('[id^="slotNew"]') || $("slotReplace").querySelector("button")) : $("slotContinue" + activeSlot) || $("slotList").querySelector("button");
+  const f = mode === "new" ? ($("slotList").querySelector('[id^="slotNew"]') || $("slotNewAny")) : $("slotContinue" + activeSlot) || $("slotList").querySelector("button");
   (f || $("slotClose")).focus({preventScroll:true});
   try{ $("slotPicker").scrollTop = 0; if(f && mode === "new") f.scrollIntoView({block:"nearest"}); }catch(e){}
+  if(mode === "new" && !$("slotNewAny").hidden) openReplace();   // a full shelf: straight to "which story makes room?"
 }
 /* keep: the caller has already moved focus (it goes on to the setup form or a story). Otherwise focus goes back where the
    picker came from: the Menu (its opener), the story (#dlg, L10), or the setup screen. */
@@ -6819,10 +6839,12 @@ function closePicker(keep){
   }
   $("slotPicker").hidden = true;
   syncShelfBtn();
-  slotCancelDelete(); $("slotList").replaceChildren(); $("slotReplace").replaceChildren(); slotMsg("");
+  closeReplace(true); slotCancelDelete(); $("slotList").replaceChildren(); slotMsg("");
   toastRelease();
 }
 $("slotClose").onclick = e => { e.stopPropagation(); closePicker(); };
+$("slotNewAny").onclick = e => { e.stopPropagation(); openReplace(); };
+$("slotReplace").addEventListener("cancel", e => { e.preventDefault(); closeReplace(); });   // Escape = Cancel (the key handler does it too)
 $("slotPicker").addEventListener("click", e => e.stopPropagation());
 $("slotSwitchBtn").onclick = () => openPicker("switch");
 /* The setup screen's way back to the shelf (shown while any slot holds a story). */
@@ -7073,13 +7095,14 @@ document.addEventListener("keydown", e=>{
   }
   // P-015: the story picker is a blocking modal too: Escape closes it, Tab stays inside, buttons keep Enter/Space.
   if(!$("slotPicker").hidden){
-    if(e.key==="Escape"){ e.preventDefault(); if(!swapping) closePicker(); return; }
+    const scope = replaceOpen() ? $("slotReplace") : $("slotPicker");
+    if(e.key==="Escape"){ e.preventDefault(); if(swapping) return; if(replaceOpen()) closeReplace(); else closePicker(); return; }
     if(e.key==="Tab"){
-      const f = [...$("slotPicker").querySelectorAll("button:not([disabled])")].filter(b => b.offsetParent !== null);
+      const f = [...scope.querySelectorAll("button:not([disabled])")].filter(b => b.getClientRects().length);
       if(f.length){ const i = f.indexOf(document.activeElement); const n = e.shiftKey ? (i <= 0 ? f.length-1 : i-1) : (i < 0 || i === f.length-1 ? 0 : i+1); e.preventDefault(); f[n].focus(); }
       return;
     }
-    if(!(e.target && e.target.closest && e.target.closest("#slotPicker button"))) e.preventDefault();
+    if(!(e.target && e.target.closest && scope.contains(e.target) && e.target.closest("button"))) e.preventDefault();
     return;
   }
   if(e.key==="Escape" && !$("panel").hidden){ e.preventDefault(); closePanel(); return; }

@@ -16,6 +16,7 @@ Format: **ID. Title** · what happened · root cause · rule · how it's checked
 **L02. Escape codes turned into invisible characters**
 - What: ` ` written in a regex became a real line-separator character, breaking the script. It happened twice, including while writing `tools/check.js`.
 - Root cause: the file-writing tool converts `\uXXXX` escapes inside written text into the actual characters.
+- Sharpened after P-015: it happened a third time, in a NEW check written to the scratchpad (a copied clean() regex). Never retype the game's helpers in a check: extract them from the game source (as R30a does with grab()), and build test strings with String.fromCharCode(0x2028).
 - Rule: after writing any file that should contain ` `, ` ` or `\u0085` escapes, run a Python fix-up that converts the real characters back into escapes. Prefer avoiding those escapes entirely.
 - Check: L02.
 
@@ -225,3 +226,9 @@ Format: **ID. Title** · what happened · root cause · rule · how it's checked
 - Root cause: the spans were tested with one line only (a non-Soulbound partner), and nothing put them on their own rows or between separators.
 - Rule: any two text pieces that can show at the same time each get their own line (block layout) or a visible separator. Test the case that shows the most pieces, at 390 px.
 - Check: R29j (bond 9: the two spans' rows must not overlap).
+
+**L41. A seeded save's age changed what the game booted into**
+- What (P-015, engineer): the new slot checks seeded stories played "3 days ago" (to test the card's when-line). Resuming such a story opens the "Previously on" end card first, so the shared ready() helper (which only clicks title cards) timed out, and the next steps ran with #dlg hidden. Two checks failed with misleading reasons ("Story 1 did not resume", "focus BODY").
+- Root cause: a test fixture value (lastPlayed) that the game reads for an unrelated feature, and a helper that knew only one kind of interstitial card.
+- Rule: when a check seeds a save, list which features read each seeded field (lastPlayed drives "Previously on"; ep and sceneInEp drive credits and finales). Helpers that resume a story click through end cards and title cards alike. A focus fix must also handle #dlg being hidden behind a card.
+- Check: R30d and R30i (resume 3-day-old stories through the recap card; Continue on the loaded story focuses what is on screen).
