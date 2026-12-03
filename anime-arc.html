@@ -1300,7 +1300,7 @@ button{cursor:pointer}
     <p class="usage" id="toneStyle"></p>
     <p class="usage" id="rewindStatus" hidden></p>
     <div class="row"><button class="btn ghost" id="catchUpBtn" type="button">Catch me up</button></div>
-    <p class="usage" id="catchUpHint"></p>
+    <p class="cu-menu-hint" id="catchUpHint"></p>
     <h3>Story so far</h3>
     <ol class="log" id="logList"></ol>
     <h3>Story engine</h3>
@@ -5891,6 +5891,11 @@ const CU_TIERS = ["none", "short", "medium", "long"];
 const CU_SIZES = {none:[0, 0], short:[1, 0], medium:[3, 1], long:[4, 3]};   // [recap lines, allies]
 const CU_GONE = ["dead", "missing", "enemy"];   // never listed as allies (gentle mode calls the dead "missing": both are out)
 const CU_TAG = {power:"strength", bond:"your friends", resolve:"to stand firm"};   // a promise's tag as a kid-readable phrase
+/* Long-tier text budget (the card must fit one phone screen, 390x700, with the longest Claude text): the newest recap lines are
+   kept while their total stays within LINES chars (always at least one); the summary is cut at SUMMARY; the "Still open"
+   threads are kept, newest first, while their total stays within THREADS (always at least one); roles are cut at ROLE. */
+const CU_BUDGET = {LINES: 160, SUMMARY: 200, THREADS: 120, ROLE: 26};   // ROLE: two rows of the 3-across portrait card at 390px
+const cuFit = (list, max) => { const out = []; let n = 0; for(const t of list.slice().reverse()){ if(out.length && n + t.length > max) break; out.unshift(t); n += t.length; } return out; };
 /* Cut at a word with "…" (L29: never mid-word). */
 function cuCut(s, n){
   const t = clean(s, 2000);
@@ -5922,11 +5927,12 @@ function catchUpData(s, nowMs, force){
     const t = cuCut(m.replace(/^E\d+: /, "").replace(/^(?:↺|🤝)\s*/u, ""), 140);
     if(t) rows.push({ep, t});
   }
-  const lines = nLines ? rows.slice(-nLines).map(r => r.t) : [];
+  const recent = nLines ? rows.slice(-nLines).map(r => r.t) : [];
+  const lines = tier === "long" ? cuFit(recent, CU_BUDGET.LINES) : recent;
   const allies = !nAllies ? [] : cast.map((c, i) => ({c, i}))
     .filter(({c}) => clean(c.name, 30) && Number(c.bond) > 0 && !CU_GONE.includes(c.status))
     .sort((a, b) => Number(b.c.bond) - Number(a.c.bond) || a.i - b.i).slice(0, nAllies)
-    .map(({c}) => ({name: clean(c.name, 30), role: cuCut(c.role, 60), color: typeof c.color === "string" && /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : "", bond: Math.min(10, Math.round(Number(c.bond)))}));
+    .map(({c}) => ({name: clean(c.name, 30), role: cuCut(c.role, CU_BUDGET.ROLE), color: typeof c.color === "string" && /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : "", bond: Math.min(10, Math.round(Number(c.bond)))}));
   let promise = null;
   if(tier === "medium" || tier === "long"){
     const gone = n => cast.some(c => c.name === n && (c.status === "dead" || c.status === "missing"));
@@ -5937,13 +5943,14 @@ function catchUpData(s, nowMs, force){
   let summary = "", threads = [];
   if(tier === "long"){
     const b = s.bible && typeof s.bible === "object" ? s.bible : {};
-    if(clean(b.summary, 900)) summary = cuCut(b.summary, 240);   // Claude mode: its running summary
+    if(clean(b.summary, 900)) summary = cuCut(b.summary, CU_BUDGET.SUMMARY);   // Claude mode: its running summary
     else {   // built-in: the first line of each of the last 2 episodes before the current one
       const cur = rows.length ? rows[rows.length - 1].ep : 0, firsts = [];
       for(const r of rows) if(r.ep && r.ep < cur && !firsts.some(f => f.ep === r.ep)) firsts.push(r);
-      summary = cuCut(firsts.slice(-2).map(r => r.t).filter(t => !lines.includes(t)).join(" "), 240);
+      summary = cuCut(firsts.slice(-2).map(r => r.t).filter(t => !lines.includes(t)).join(" "), CU_BUDGET.SUMMARY);
     }
     threads = (Array.isArray(b.threads) ? b.threads : []).filter(t => typeof t === "string").map(t => cuCut(t, 140)).filter(Boolean).slice(-2);
+    threads = cuFit(threads, CU_BUDGET.THREADS);
   }
   return {
     tier, series: cuCut(s.series, 60) || "Your Own Arc", ep: Math.max(1, Math.min(999, Math.floor(Number(s.ep)) || 1)),

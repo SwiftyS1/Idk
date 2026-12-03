@@ -2866,7 +2866,7 @@ try {
   if(cm.summary || cs.summary || cm.threads.length || cs.threads.length) badC.push("summary/threads outside the long tier");
   if(JSON.stringify(cl.threads) !== JSON.stringify(["Why did the bell ring?", "Where is Kai?"])) badC.push("threads " + JSON.stringify(cl.threads));
   if(C(20 * DAY).summary !== cl.summary) badC.push("not deterministic");
-  ok("R31c Claude save: bible summary only in the long tier, <= 240 chars cut on a word with …; at most 2 'Still open' threads", !badC.length, badC.slice(0, 5).join("; ") || `summary ${cl.summary.length} chars, ${cl.threads.length} threads`);
+  ok("R31c Claude save: bible summary only in the long tier, <= 240 chars (budget 200) cut on a word with …; at most 2 'Still open' threads", !badC.length, badC.slice(0, 5).join("; ") || `summary ${cl.summary.length} chars, ${cl.threads.length} threads`);
 } catch(e){ ok("R31a catchUpData tiers: none < 10 min <= short < 2 days <= medium < 14 days <= long; pure, deterministic, sized per tier", false, e.message); }
 
 /* R30 runtime (P-015): save slots in the real game. */
@@ -3271,7 +3271,7 @@ async function r31Runtime(page0){
   const waitCard = async p => { for(let i = 0; i < 40; i++){ const c = await card(p); if(c) return c; await p.waitForTimeout(50); } return null; };
   const ready = async p => { for(let i = 0; i < 60; i++){ if(await p.locator(".titlecard").count()) await p.click(".titlecard", {timeout:1000}).catch(()=>{}); if(await vis(p, "#dlg") && (await p.textContent("#line").catch(() => "")).length && !(await p.locator(".endcard").count())) return true; await p.waitForTimeout(100); } return false; };
   const RICH = {bible:{summary: "The academy hides a door that opens only in storms, and every class has a story about who walked through it last. ".repeat(4), threads:["Who stole the bell tower key and why did they hide it in the library?", "What waits behind the storm door on the roof of the old academy tower?", "Third thread."]},
-    memory:Array.from({length: 8}, (_, i) => `E${1 + (i >> 2)}: ` + `Line ${i} is long on purpose so the card has to hold four full lines of text with words that wrap across the phone screen`.slice(0, 140)),
+    memory:Array.from({length: 8}, (_, i) => `E${1 + (i >> 2)}: ` + `Line ${i} is long on purpose so two lines fill the whole recap budget of text`.padEnd(79, ".")),
     scene:{location:"The Old Clock Tower Above The Rainy Academy", mood:"calm", episodeEnd:true, nextEpisodeTitle:"The Door That Opens Only In Storms", beats:[{speaker:"Narrator",text:"One."},{speaker:"Tess",text:"Two."}], choices:[{text:"Push",tag:"power"},{text:"Help",tag:"bond"},{text:"Look",tag:"resolve"}]},
     cast:[{name:"Mio Hanazawa", role:"a classmate who draws maps of places nobody has ever seen", color:"#ff8fb5", bond:9}, {name:"Yui Kirigaya", role:"the friend who always arrives late but never leaves early", color:"#aaffcc", bond:8}, {name:"Aki Tsukishiro", role:"the gate guard who knows every secret passage", color:"#654321", bond:7}]};
 
@@ -3315,7 +3315,8 @@ async function r31Runtime(page0){
       if(await focusId(p) !== "cuGo") bad.push("open: focus " + await focusId(p));
       if(await vis(p, "#panel")) bad.push("Menu still showing over/under the card");
       if(c && !/Mio/.test(c.text)) bad.push("no ally in the long card");
-      if(c && /Ren/.test(c.text)) bad.push("a dead character listed");
+      const names = await p.evaluate(() => [...document.querySelectorAll(".endcard.catchup .cu-name")].map(x => x.textContent));
+      if(names.includes("Ren")) bad.push("a dead character listed as an ally: " + J(names));
       await p.keyboard.press("Tab"); if(await focusId(p) !== "cuSkip") bad.push("Tab: " + await focusId(p));
       await p.keyboard.press("Tab"); if(await focusId(p) !== "cuGo") bad.push("Tab did not wrap: " + await focusId(p));
       await p.keyboard.press("Escape"); await p.waitForTimeout(120);
@@ -3327,11 +3328,11 @@ async function r31Runtime(page0){
       if(await p.evaluate(k => localStorage.getItem(k), SK) !== raw0) badG.push("save written by the card");
       if(await p.evaluate(() => window.__arcTest.catchUp.state()) !== st0) badG.push("state changed by the card");
       // Blocked while an end card shows: visible, disabled, with a reason; a click does nothing.
-      await p.evaluate(() => window.__arcTest.emote.endCard()); await p.waitForTimeout(100);
+      await p.evaluate(() => { window.__arcTest.emote.endCard(); }); await p.waitForTimeout(100);
       await p.click("#menuBtn"); await p.waitForTimeout(150);
       const b1 = await p.evaluate(() => ({d: document.getElementById("catchUpBtn").disabled, h: document.getElementById("catchUpHint").textContent, busy: window.__arcTest.catchUp.text("busy")}));
       if(!b1.d || b1.h !== b1.busy) bad.push("blocked state " + J(b1));
-      await p.evaluate(() => window.__arcTest.catchUp.open()); await p.waitForTimeout(100);
+      await p.evaluate(() => { window.__arcTest.catchUp.open(); }); await p.waitForTimeout(100);
       if(await card(p)) bad.push("opened over an end card");
       await p.click("#closePanel"); await p.waitForTimeout(100);
       if(await focusId(p) !== "BUTTON") bad.push("closing the Menu over an end card: focus " + await focusId(p) + " (want the card's button, never a hidden #dlg)");
@@ -3352,11 +3353,13 @@ async function r31Runtime(page0){
         const c = await waitCard(p); if(!c){ bad.push(name + ": no card"); await p.close(); continue; }
         await p.waitForTimeout(700);
         const m = await p.evaluate(() => { const el = document.querySelector(".endcard.catchup"), r = x => x.getBoundingClientRect(); const out = {sh: el.scrollHeight, ch: el.clientHeight, sw: el.scrollWidth, cw: el.clientWidth, dw: document.documentElement.scrollWidth, clipped: []};
-          for(const x of el.querySelectorAll("button,.cu-name,.cu-role,.cu-hearts,.cu-where,.cu-next")) if(x.scrollWidth > x.clientWidth + 1) out.clipped.push(x.id || x.className);
+          for(const x of el.querySelectorAll("button,.cu-name,.cu-role,.cu-hearts,.cu-where,.cu-next")) if(x.scrollWidth > x.clientWidth + 1 || (getComputedStyle(x).overflowY !== "visible" && x.scrollHeight > x.clientHeight + 1)) out.clipped.push((x.id || x.className) + " " + JSON.stringify(x.textContent.slice(0, 30)));
+          out.rows = [...el.querySelector(".in").children].map(x => { const b = r(x); return (x.id || x.className || x.tagName) + ":" + Math.round(b.top) + "+" + Math.round(b.height); }).join(" "); out.roles = [...el.querySelectorAll(".cu-role")].map(x => [x.scrollWidth, x.clientWidth, x.scrollHeight, x.clientHeight, x.textContent]);
           for(const x of el.querySelectorAll("button")){ const b = r(x); if(b.bottom > innerHeight + 0.5 || b.top < 0) out.clipped.push(x.id + " off screen"); }
           return out; });
         if(c.tier !== (name === "menu" ? "long" : name)) bad.push(`${name}: tier ${c.tier}`);
         if(m.sh > m.ch + 1) bad.push(`${name}: scrolls ${m.sh} > ${m.ch}`);
+        dbg(name, m.rows, JSON.stringify(m.roles));
         if(m.sw > m.cw + 1 || m.dw > 390) bad.push(`${name}: sideways ${m.sw}/${m.cw}, page ${m.dw}`);
         if(m.clipped.length) bad.push(`${name}: clipped ${m.clipped.join(",")}`);
       } catch(e){ bad.push(name + " harness: " + e.message.split("\n")[0]); }
