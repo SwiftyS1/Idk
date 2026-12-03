@@ -3369,6 +3369,31 @@ async function r31Runtime(page0){
     ok("R31f catch-up card fits 390x700 with no scroll in every tier", !bad.length, bad.slice(0, 5).join("; ") || "short, medium, long and Menu with the longest content");
   }
 
+  // R31k (P-016 QA, L40): R31f only measured 390x700. At every size the card's buttons stay fully on screen (the action row is
+  // sticky), nothing scrolls sideways, and no TEXT box is clipped (the portraits are decorative and excluded). A tall card may
+  // scroll inside itself at small sizes, but its last line must be reachable above the buttons.
+  { const bad = [];
+    for(const [w, h] of [[320, 568], [360, 640], [390, 844], [844, 390], [568, 320], [1280, 800]]){
+      const p = await page(seed(st("A Very Long Series Title For Testing", 20 * DAY, RICH)), w, h);
+      try {
+        await p.click("#continueBtn"); if(!(await waitCard(p))){ bad.push(`${w}x${h}: no card`); await p.close(); continue; }
+        await p.waitForTimeout(700);
+        const m = await p.evaluate(() => { const el = document.querySelector(".endcard.catchup"), out = {bad: []};
+          el.scrollTop = el.scrollHeight;
+          const row = el.querySelector(".row"), rb = row.getBoundingClientRect(), last = [...el.querySelector(".in").children].filter(x => x !== row).pop().getBoundingClientRect();
+          for(const b of el.querySelectorAll("button")){ const r = b.getBoundingClientRect(); if(r.top < 0 || r.bottom > innerHeight + 0.5 || r.left < 0 || r.right > innerWidth + 0.5) out.bad.push(b.id + " off screen"); }
+          if(last.bottom > rb.top + 1) out.bad.push("last line hidden behind the buttons");
+          if(el.scrollWidth > el.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth) out.bad.push("sideways scroll");
+          for(const x of el.querySelectorAll("button,.cu-name,.cu-role,.cu-hearts,.cu-where,.cu-next,.cu-lines li,.cu-promise,.cu-summary,.cu-threads li,.sub,.big")) if(x.scrollWidth > x.clientWidth + 1) out.bad.push("clipped " + (x.id || x.className) + " " + JSON.stringify(x.textContent.slice(0, 20)));
+          return out; });
+        for(const x of m.bad) bad.push(`${w}x${h}: ${x}`);
+      } catch(e){ bad.push(`${w}x${h} harness: ` + e.message.split("\n")[0]); }
+      if(p.errs.length) bad.push(`${w}x${h}` + errs(p));
+      await p.close();
+    }
+    ok("R31k catch-up card at 320x568, 360x640, 390x844, 844x390, 568x320 and 1280x800: buttons on screen, last line reachable, no sideways scroll, no clipped text (L40)", !bad.length, bad.slice(0, 5).join("; ") || "6 sizes, longest content");
+  }
+
   // R31h: reduced motion: nothing in the card animates; in normal motion nothing loops faster than 3 Hz. No audio/tts added.
   { const bad = [];
     for(const reduce of [true, false]){
