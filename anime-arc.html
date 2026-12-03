@@ -1041,10 +1041,10 @@ button{cursor:pointer}
       <div class="clash-hint">Tap or press Space when the marker is in the light</div>
       <div class="clash-pips"><span class="pip"></span><span class="pip"></span><span class="pip"></span></div>
       <div class="clash-result" hidden><b class="grade"></b></div>
-      <div id="duoCall" class="duo-call" role="status" hidden><div class="duo-split"><span class="duo-l"></span><span class="duo-r"></span></div><b class="duo-name"></b><p class="duo-line"></p></div>
-      <button type="button" id="clashDuo" class="clash-duo" hidden><span class="duo-face"></span><b></b><small></small></button>
+      <button type="button" id="clashDuo" class="clash-duo" hidden><span class="duo-face"></span><span><b></b><small></small></span></button>
       <button type="button" id="clashSkip" class="clash-skip">Skip</button>
     </div>
+    <div id="duoCall" class="duo-call" role="status" hidden><div class="duo-split"><span class="duo-l"></span><span class="duo-r"></span></div><b class="duo-name"></b><p class="duo-line"></p></div>
   </div>
   <div id="credits" class="credits" role="dialog" aria-label="Credits" hidden>
     <div class="cr-in">
@@ -1644,6 +1644,9 @@ function duoUsed(sc, s){
 /* The writer's text through the engine (recomputed from the series, world, partner and episode; never saved). */
 function duoTextSafe(s, kind, role, c, soul){ try{ const t = Engine.duoText(s, kind, role, s.ep, c.name, soul); return t && t.text ? t : null; }catch(e){ return null; } }
 function duoUiSafe(){ try{ const u = Engine.duoUi(); if(u && typeof u === "object") return u; }catch(e){} return {button:"Duo: {P}", buttonNote:"Counts as A", toast:"Duo with {P}! Bond up."}; }
+/* Colours for the artist's --hc / --pc custom properties: only a checked hex value ever reaches a style (L06). */
+const DUO_HERO_HEX = "#ff4f8b";   // the hero's nameplate colour (speakerInfo)
+const duoHex = c => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? c : "#ff6fa0";
 const duoFill = (t, name, n) => clean(String(t || "").replace(/\{P\}/g, () => String(name || "")), n);
 
 /* The state a choice would lead to, without touching the real one (used for prompts and prefetch). */
@@ -5509,6 +5512,7 @@ function showDuoAfter(sc){
   const ls = [duoTextSafe(state, "after", du.role, du.c, du.soul)];
   if(du.soul) ls.push(duoTextSafe(state, "afterSoul", du.role, du.c, true));
   el.replaceChildren();
+  el.style.setProperty("--pc", duoHex(du.c.color));
   for(const x of ls){
     if(!x) continue;
     const sp = document.createElement("span");
@@ -5578,6 +5582,7 @@ function openClash(sc){
     duoBtn.querySelector("b").textContent = duoFill(ui.button, duoMem.name, 60);
     duoBtn.querySelector("small").textContent = duoFill(ui.buttonNote, duoMem.name, 60);
     duoBtn.querySelector(".duo-face").innerHTML = animeSVG(castLook(duoMem.name, duoMem.color, state.world), {id:"duf", expression:"smile", noGlow:true});
+    duoBtn.style.setProperty("--pc", duoHex(duoMem.color));
   }
   marker.style.left = "0%";
   const startRound = () => {
@@ -5619,6 +5624,7 @@ function openClash(sc){
     call.querySelector(".duo-line").textContent = cl ? cl.text : "";
     call.querySelector(".duo-l").innerHTML = animeSVG(state.hero.look, {id:"dul", expression:"smile", noGlow:true});
     call.querySelector(".duo-r").innerHTML = animeSVG(castLook(duoMem.name, duoMem.color, state.world), {id:"dur", expression:"smile", noGlow:true});
+    call.style.setProperty("--hc", DUO_HERO_HEX); call.style.setProperty("--pc", duoHex(duoMem.color));
     call.hidden = false; call.classList.remove("show"); void call.offsetWidth; call.classList.add("show");
     later(() => call.classList.remove("show"), DUO_CALL_MS);
     later(() => { call.hidden = true; }, DUO_CALL_MS + 250);

@@ -2385,9 +2385,10 @@ async function r29Runtime(page, ready, BASE_URL){
       const m = await p.evaluate(() => {
         const d = document.getElementById("duoCall"), hud = document.getElementById("hud").getBoundingClientRect(), r = d.getBoundingClientRect(), n = d.querySelector(".duo-name");
         const cs = getComputedStyle(d);
-        return {shown: !d.hidden && r.height > 0, name: n.textContent, top: r.top, hudBottom: hud.bottom, left: r.left, right: r.right, vw: innerWidth, z: getComputedStyle(document.getElementById("clash")).zIndex, inClash: !!d.closest("#clash"), op: cs.opacity, flash: window.__flash};
+        return {shown: !d.hidden && r.height > 0, name: n.textContent, top: r.top, hudBottom: hud.bottom, left: r.left, right: r.right, vw: innerWidth, z: getComputedStyle(document.getElementById("clash")).zIndex, inClash: !!d.closest("#clash"), op: cs.opacity, vis: cs.visibility, pc: d.style.getPropertyValue("--pc"), flash: window.__flash};
       });
-      if(!m.shown || !m.name) bad.push(`${label}: call-out not shown ${JSON.stringify(m)}`);
+      if(!m.shown || !m.name || m.vis !== "visible" || Number(m.op) < .9) bad.push(`${label}: call-out not shown ${JSON.stringify(m)}`);
+      if(!/^#[0-9a-f]{6}$/i.test(m.pc)) bad.push(`${label}: --pc not set to a checked hex (${m.pc})`);
       if(m.top < m.hudBottom - 1) bad.push(`${label}: call-out under the HUD (top ${m.top}, HUD ${m.hudBottom})`);
       if(m.left < -1 || m.right > m.vw + 1) bad.push(`${label}: call-out off screen ${m.left}..${m.right}`);
       if(!m.inClash || m.z !== "9") bad.push(`${label}: call-out not in the clash layer (z ${m.z})`);
