@@ -23,7 +23,7 @@ Template for each entry (newest first):
 - Date: 2026-12-03
 - Branch: `proposal/p-016-catchup`
 - Builds on: P-015, P-014, P-013, P-012 and P-011 (all pending). Approving P-016 also approves them.
-- Preview: https://claude.ai/artifact/TvHViM6e9JXbB8S72sPipg (private; separate save from the live game)
+- Preview: https://claude.ai/artifact/4xfLQo7Jk71UPqp74wpnsB (private; includes the polish round below). First preview: https://claude.ai/artifact/TvHViM6e9JXbB8S72sPipg
 - What changed:
   - **A recap card when you come back,** replacing the old 3-line "Previously on..." card. It grows with time away from that story:
     - under 10 minutes: nothing (as before);
@@ -45,6 +45,13 @@ Template for each entry (newest first):
 - QA: no open bugs.
 - Lessons added: L43 (size new cards at every screen size; new Menu entries in the first screen; disabled controls must look disabled), L44 (a page.evaluate on a promise that settles only on close hangs the check). L02 happened again and was caught.
 - Not tested: real devices and Safari, real Claude output, a clash or the look editor blocking the button (read in code only).
+- Polish round (added while 6 proposals were pending; no new features):
+  - Duo (P-014): the call-out is hidden before the grade stamp shows (R29c).
+  - Hero names cut at 24 characters with a trailing space no longer show "Skies !" anywhere; trimmed at display only, so seeds and saves are unchanged (R29k, R29k-b). The hero's own lines keep the hero nameplate.
+  - Save picker (P-015): a click or tap on blank picker space keeps focus inside the picker (R30i). Side effect: picker text can't be drag-selected.
+  - Writer: 9 duo after-lines rewritten so they fit a B or C grade; SLOT_LINES.delBackup added.
+  - Gate 161/161; QA re-test passed all 4 items (2 Low writing nits logged in ROADMAP).
+  - Researched ahead: speed-line battle scenes (#14), in RESEARCH.md, not built.
 - Known polish (in ROADMAP):
   - on the smallest phones and in landscape the long recap still scrolls a little (with a cue), and the summary is cut to 3 lines and threads to 1 line there (full text stays in the Menu's story log);
   - with very long Claude text the long recap may show fewer "what happened" lines than the medium one.

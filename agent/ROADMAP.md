@@ -38,9 +38,7 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 - Rewind: in built-in mode a re-pick changes only the first beats; consider a visible cue or varying the next scene by pick (engineer/writer).
 - Pre-existing: at 320x568 and landscape the Narrator nameplate overlaps the location label (artist).
 - Intensity: Gentle-only variants for the romantic/sad/calm moods (each has under 20 cards); reword the 'bleed on the other shoe' choice so 'Truce, sort of' can return in Gentle; check a Gentle battle still feels exciting (writer/QA).
-- Hero names cut at the 24-char cap keep a trailing space, so clash outcome and other engine lines can read 'Skies !'. Trim at display everywhere, or fix clean() with a seed-compat plan (engineer; found in P-014 QA).
-- Duo (P-014 QA polish): on a last-round duo the call-out fades out ~200ms after the result stamp appears; hide #duoCall at finish() (engineer). A few mentor after-lines read as praise after a B/C grade (writer).
-- Save slots (P-015 QA polish): a mouse click on blank picker space focuses BODY (Tab recovers); closePanel can focus a hidden #dlg behind an end card (old code, rare); add SLOT_LINES.delBackup or fold the backup into delBody (engineer/writer).
+- Duo after-lines (polish QA): two rival lines ('We worked well together', 'Teaming up wasn't a terrible idea') and one mentor line ('I'm proud of how we moved together') still read as praise after a miss (writer).
 - Catch me up (P-016 QA polish): on 320x568 and landscape the long recap still scrolls (with a cue) and clamps the summary/threads; with long Claude text the long tier can show fewer lines than medium; true independent columns would need wrapper divs (engineer+artist).
 - Clash outcome lines feel generic in the kitchen and idol worlds; add world-flavoured variants (writer).
 
