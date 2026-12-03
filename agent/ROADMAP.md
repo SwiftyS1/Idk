@@ -22,6 +22,7 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 - P-013 Story intensity, Gentle / Standard (master priority #10), pending; builds on P-012.
 - P-014 Duo attacks (master priority #11), pending; builds on P-013.
 - P-015 Save slots (master priority #12), pending; builds on P-014.
+- P-016 Catch me up (master priority #13), pending; builds on P-015.
 
 ## Small fixes found along the way
 - Check the bond banner position on landscape phones (artist).
@@ -40,6 +41,7 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 - Hero names cut at the 24-char cap keep a trailing space, so clash outcome and other engine lines can read 'Skies !'. Trim at display everywhere, or fix clean() with a seed-compat plan (engineer; found in P-014 QA).
 - Duo (P-014 QA polish): on a last-round duo the call-out fades out ~200ms after the result stamp appears; hide #duoCall at finish() (engineer). A few mentor after-lines read as praise after a B/C grade (writer).
 - Save slots (P-015 QA polish): a mouse click on blank picker space focuses BODY (Tab recovers); closePanel can focus a hidden #dlg behind an end card (old code, rare); add SLOT_LINES.delBackup or fold the backup into delBody (engineer/writer).
+- Catch me up (P-016 QA polish): on 320x568 and landscape the long recap still scrolls (with a cue) and clamps the summary/threads; with long Claude text the long tier can show fewer lines than medium; true independent columns would need wrapper divs (engineer+artist).
 - Clash outcome lines feel generic in the kitchen and idol worlds; add world-flavoured variants (writer).
 
 ## Done (approved by the owner)

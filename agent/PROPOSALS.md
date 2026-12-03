@@ -19,6 +19,36 @@ Template for each entry (newest first):
 
 ---
 
+## P-016 · Catch me up · PENDING
+- Date: 2026-12-03
+- Branch: `proposal/p-016-catchup`
+- Builds on: P-015, P-014, P-013, P-012 and P-011 (all pending). Approving P-016 also approves them.
+- Preview: https://claude.ai/artifact/TvHViM6e9JXbB8S72sPipg (private; separate save from the live game)
+- What changed:
+  - **A recap card when you come back,** replacing the old 3-line "Previously on..." card. It grows with time away from that story:
+    - under 10 minutes: nothing (as before);
+    - 10 minutes to 2 days: your last moment and where you left off;
+    - 2 to 14 days: up to 3 recent moments, an open promise and your closest ally;
+    - over 14 days: up to 4 moments, up to 3 allies with portraits and hearts, an open promise and "the story so far".
+  - **A "Catch me up" button at the top of the Menu** opens the full recap any time. When something else is on screen it is greyed out with the reason beside it.
+  - Promise lines read naturally ("You promised Mio you'd stand by your friends.").
+  - One tap to skip (Close, Esc or tapping outside). It never says how long you were away, never shows the next scene (only the "Up next" title the end card already shows), makes no new Claude call, and has no narration.
+  - Claude mode adds the story summary and "Still open" threads; built-in mode builds the recap from the story log.
+  - Uses the time of the save slot you loaded (P-015), and showing it never changes your save.
+- Why: master priority #13 ("helps players returning after a break"). Research in `agent/RESEARCH.md` ("Catch me up (P-016)"): Telltale "previously on", Death Stranding 2's "Story So Far", Xbox accessibility guideline 109. The time thresholds are the team's judgement; no study gave numbers.
+- Team: researcher; writer (all recap text and per-promise lines); engineer (tiers, data, Menu button, focus fix, checks); artist (card, tiers, small-screen layout, disabled look); QA (playtest plus two re-tests).
+- Also fixed: closing the Menu over an end card could put focus on the hidden dialogue box (new `focusStory()`).
+- Fix rounds: 2.
+  - Round 1: the Menu button sat ~1800px down the Menu; the disabled button looked live; the long card scrolled with no cue on small screens and slid under the HUD title; "you'd choose to stand firm" wording. Re-test: all pass.
+  - Round 2: the scroll arrow covered an ally's hearts at 568x320; a blank gap in the wide two-column layout; R31j was timing-flaky (now waits on game state; QA proved it still fails when Skip is broken). Re-test: all pass.
+- Checks: `node tools/check.js` gives **159/159**. New checks R31a-m: tier boundaries and junk times, built-in and Claude content, hostile text, Menu open/close/focus, fit and no clipping at 6 sizes, save unchanged, slot switch, one-tap skip, reduced motion, per-promise lines, button on the Menu's first screen.
+- QA: no open bugs.
+- Lessons added: L43 (size new cards at every screen size; new Menu entries in the first screen; disabled controls must look disabled), L44 (a page.evaluate on a promise that settles only on close hangs the check). L02 happened again and was caught.
+- Not tested: real devices and Safari, real Claude output, a clash or the look editor blocking the button (read in code only).
+- Known polish (in ROADMAP):
+  - on the smallest phones and in landscape the long recap still scrolls a little (with a cue), and the summary is cut to 3 lines and threads to 1 line there (full text stays in the Menu's story log);
+  - with very long Claude text the long recap may show fewer "what happened" lines than the medium one.
+
 ## P-015 · Save slots · PENDING
 - Date: 2026-12-03
 - Branch: `proposal/p-015-slots`

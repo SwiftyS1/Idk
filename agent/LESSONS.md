@@ -238,3 +238,14 @@ Format: **ID. Title** · what happened · root cause · rule · how it's checked
 - Root cause: the artist's container query measured the full-screen #slotPicker layer, while the engineer's .slot-in box inside it was capped at 560px, so the 3-across layout fired in a box too small for it. R30j only checked for sideways page scroll, never clipped text.
 - Rule: put container or size queries on the element that actually has the final width. Layout checks must also assert that no button or label is clipped (scrollWidth <= clientWidth) at every tested width, desktop included.
 - Check: R30k.
+
+**L43. A new card was sized at one screen, and a new Menu entry went to the bottom**
+- What (P-016, QA): the catch-up card was built and checked only at 390x700. Below that it scrolled with its summary hidden behind the sticky buttons and slid under the HUD title. Its Menu button sat ~1800px down the Menu, and when disabled it looked exactly like the enabled one.
+- Root cause: layout checks measured one viewport, and a new entry point was appended to an already long panel.
+- Rule: size every new card at 320x568, 360x640, 390x844, 844x390, 568x320 and 1280x800, including any scroll cue against real content at the smallest landscape size. Put a new Menu entry point in the first screen. A disabled control must look disabled and show its reason beside it.
+- Check: R31k (6 sizes, no clipping, buttons on screen), R31m (button in the Menu's first screen).
+
+**L44. A check awaited a promise that only settles when a card closes**
+- What (P-016, engineer): `page.evaluate(() => hookReturningPromise())` on hooks like `emote.endCard()` or `catchUp.open()` waited forever, hung the harness and later surfaced as a misleading "Target closed".
+- Rule: when a test hook returns a promise that settles only on close, call it inside a block body so evaluate returns at once (`() => { hook(); }`), then wait on visible state. Never use fixed sleeps to wait for the game; poll real state (L15).
+- Check: R31 helpers `until`, `noCard`, `waitCard`.

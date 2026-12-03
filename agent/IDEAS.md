@@ -26,7 +26,7 @@
 | 10 | ✅ Content settings (P-013) (scary/battle intensity) | safer for younger players | S |
 | 11 | ✅ (P-014) Duo attacks with high-bond characters | rewards bond moments in battle | M |
 | 12 | ✅ (P-015) Save slots | multiple series without wiping | S |
-| 13 | "Catch me up" summary | helps players returning after a break | S |
+| 13 | ✅ (P-016) "Catch me up" summary | helps players returning after a break | S |
 | 14 | Speed-line battle scenes | makes fights look like anime | S |
 | 15 | Character quests | gives side characters their own wants | M |
 | 16 | Reputation (Hero/Rebel/Trickster/Ghost) | the world reacts to your play style | M |
