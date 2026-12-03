@@ -4916,6 +4916,13 @@ const sfx = {
         synth(d, 1350, t+.12, .22, "triangle", .1, {slideTo:300, lp:2600, lpTo:900});
         synth(d, 210, t+.34, .06, "sine", .18);
       }
+      else if(kind==="duo"){
+        // P-014 duo attack: a bright two-note chord (a major third, then the octave above it), with a soft shimmer. Ends by about 0.5 s.
+        synth(d, 659.3, t, .3, "triangle", .38);
+        synth(d, 830.6, t, .3, "triangle", .32);
+        synth(d, 1318.5, t+.09, .36, "sine", .3, {attack:.01, send:.2});
+        synth(d, 1661.2, t+.09, .32, "sine", .18, {attack:.01});
+      }
       else if(kind==="clash_win"){
         // Clash! result: a short rising flourish (a quick major run up to a ringing top note). Ends by about 0.55 s.
         [523.3,659.3,784,1046.5].forEach((f,i)=>synth(d, f, t+i*.055, .16, "triangle", .5));
