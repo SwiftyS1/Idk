@@ -891,6 +891,108 @@ button{cursor:pointer}
 #app.gentle .duo-line{color:#5a2a44}
 #app.gentle .duo-split::after{box-shadow:none}
 @media (prefers-reduced-motion:reduce){.duo-call.show{animation:none!important;transform:none}.duo-call::before,.duo-call::after{display:none}.clash-duo{transition:none}}
+/* ---------- P-015 save slots (artist). Title screen: #slotPicker > #slotPickerTitle + .slot-list of 3 cards (#slotCard1..3, data-state full|empty|bad).
+   The picker is its own inline-size container: one card per row (stacked) below 680px of width, 3 across above it (desktop and landscape phones).
+   Card grid: the 56px portrait circle (.slot-art) on the left spans the text rows (.slot-num skewed tag like the HUD's EP pill, .slot-series bold,
+   2 lines then an ellipsis, .slot-meta, .slot-when); .slot-actions and the inline confirm run full width under them, pinned to the card's bottom so
+   the 3 desktop cards line up. Active (.is-active): hot border plus a gold stripe and a gold number tag. Empty (.is-empty): dashed outline, a "+"
+   in a dashed circle, an inviting New story button. Bad (.is-bad): dotted, greyed portrait, dimmer text, never red.
+   Delete ([id^=slotDel]) is a small ghost text button pushed to the far right, away from Continue; its box is still 44px. Red is used only by
+   .slot-yes. The confirm ([id^=slotConfirm], .slot-confirm) reuses the P-012 rewind-confirm look: dashed lavender box, question line, then
+   the red yes and the "Keep it" ghost side by side. While .confirming, the card's normal actions are hidden by CSS.
+   #slotReplace: a centred box over a dimmed screen (fixed, z-index 13: it blocks input on purpose, L20) holding the question, the three
+   #slotPick buttons (neutral, never red: the named confirm comes after) and #slotPickCancel. Every target is at least 44px. Motion is one short
+   fade for the confirm and a 2px hover lift, both dropped by reduced motion (global rule) and by #app.gentle. */
+#slotPicker{container:slots/inline-size;margin:0 0 26px;min-width:0}
+#slotPickerTitle{display:block;margin:0 0 10px;font-family:var(--f-ui);font-weight:700;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.slot-list{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:0;padding:0;list-style:none}
+@container slots (min-width:680px){.slot-list{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.slot-card{--sc:var(--line);position:relative;display:grid;grid-template-columns:56px minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr);column-gap:12px;row-gap:3px;align-items:start;min-width:0;
+  padding:14px 14px 12px;border:1px solid var(--sc);border-radius:16px;overflow:hidden;
+  background:linear-gradient(160deg,rgba(255,79,139,.10),transparent 42%),linear-gradient(180deg,rgba(32,26,66,.92),rgba(18,14,40,.92));
+  box-shadow:0 8px 22px rgba(0,0,0,.32);transition:border-color .15s,transform .15s,box-shadow .15s}
+.slot-card>*{min-width:0}
+.slot-card>:not(.slot-art):not(.slot-actions):not(.slot-confirm):not([id^=slotConfirm]){grid-column:2}
+.slot-card:hover{--sc:rgba(255,143,181,.55);transform:translateY(-2px)}
+.slot-art{grid-column:1;grid-row:1 / span 4;align-self:start;width:56px;height:56px;border-radius:50%;overflow:hidden;display:grid;place-items:center;
+  background:radial-gradient(circle at 50% 35%,#3a2f74,#1b1540);border:2px solid rgba(255,255,255,.22);box-shadow:0 0 0 3px rgba(255,79,139,.16);
+  font-family:var(--f-display);font-size:24px;line-height:1;color:var(--gold);text-shadow:2px 2px 0 rgba(0,0,0,.45)}
+.slot-art{position:relative}
+.slot-art svg{position:absolute;left:50%;top:-11px;width:145%;height:auto;translate:-50% 0;max-width:none}
+.slot-num{justify-self:start;max-width:100%;margin:0 0 4px;padding:2px 9px;background:#2b2650;color:var(--muted);transform:skewX(-12deg);
+  font-family:var(--f-display);font-size:11px;letter-spacing:.12em;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slot-series{margin:0;font-family:var(--f-ui);font-weight:900;font-size:16px;line-height:1.25;color:var(--fg);overflow-wrap:anywhere;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
+.slot-meta{margin:2px 0 0;font-family:var(--f-ui);font-size:13px;line-height:1.35;color:#d6cff0;overflow-wrap:anywhere;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
+.slot-when{margin:1px 0 0;font-size:12px;line-height:1.35;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slot-actions{grid-column:1 / -1;align-self:end;display:flex;align-items:center;gap:10px;margin-top:10px;min-width:0}
+.slot-actions button{min-height:44px;margin:0;font-family:var(--f-ui);font-weight:700;line-height:1.15;cursor:pointer}
+.slot-actions :is([id^=slotContinue],[id^=slotNew]){flex:0 1 auto;min-width:0;max-width:100%;padding:0 18px;border:0;border-radius:12px;background:var(--hot);color:#fff;font-size:14.5px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 3px 0 #b3285b,0 6px 16px rgba(255,79,139,.25)}
+.slot-actions :is([id^=slotContinue],[id^=slotNew]):hover{background:#ff6a9d}
+.slot-actions [id^=slotDel]{flex:none;margin-left:auto;min-width:44px;padding:0 10px;border:1px solid transparent;border-radius:10px;background:transparent;color:#a39bc6;
+  font-size:12.5px;font-weight:500;letter-spacing:.04em;text-decoration:underline;text-decoration-color:rgba(163,155,198,.4);text-underline-offset:3px}
+.slot-actions [id^=slotDel]:hover{color:var(--fg);border-color:var(--line);text-decoration-color:transparent}
+.slot-card button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+/* active: the story you are playing */
+.slot-card.is-active{--sc:var(--hot);box-shadow:inset 0 0 0 1px var(--hot),0 0 0 3px rgba(255,79,139,.16),0 10px 26px rgba(0,0,0,.38)}
+.slot-card.is-active::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:4px;border-radius:0 4px 4px 0;background:linear-gradient(180deg,var(--gold),var(--hot));pointer-events:none}
+.slot-card.is-active .slot-num{background:var(--gold);color:#1a1230}
+.slot-card.is-active .slot-art{border-color:var(--gold);box-shadow:0 0 0 3px rgba(255,209,102,.22)}
+/* empty: inviting */
+.slot-card.is-empty{--sc:rgba(255,209,102,.5);border-style:dashed;border-width:2px;padding:13px 13px 11px;background:linear-gradient(160deg,rgba(255,209,102,.08),transparent 55%),rgba(18,14,40,.6);box-shadow:none}
+.slot-card.is-empty:hover{--sc:var(--gold)}
+.slot-card.is-empty .slot-art{border:2px dashed rgba(255,209,102,.6);background:rgba(255,209,102,.06);box-shadow:none;color:var(--gold);font-family:var(--f-ui);font-weight:700;font-size:30px;text-shadow:none}
+.slot-card.is-empty .slot-art:empty::before{content:"+"}
+.slot-card.is-empty .slot-series{color:var(--gold)}
+.slot-card.is-empty .slot-actions [id^=slotNew]{background:transparent;color:var(--gold);border:1.5px solid var(--gold);box-shadow:none}
+.slot-card.is-empty .slot-actions [id^=slotNew]:hover{background:rgba(255,209,102,.12)}
+/* bad: muted, unreadable save */
+.slot-card.is-bad{--sc:rgba(182,174,214,.3);border-style:dotted;background:rgba(22,19,40,.75);box-shadow:none}
+.slot-card.is-bad:hover{transform:none}
+.slot-card.is-bad .slot-art{filter:grayscale(1) brightness(.75);border-color:rgba(182,174,214,.3);box-shadow:none;color:#8d85ad}
+.slot-card.is-bad :is(.slot-series,.slot-meta,.slot-when){color:#8d85ad}
+.slot-card.is-bad .slot-num{background:rgba(255,255,255,.06);color:#8d85ad}
+.slot-card.is-bad .slot-actions [id^=slotContinue]{background:transparent;color:#a39bc6;border:1px dashed rgba(182,174,214,.42);box-shadow:none}
+/* inline delete confirm, reusing the rewind-confirm look */
+.slot-card.confirming>.slot-actions{display:none}
+.slot-card.confirming{--sc:rgba(201,184,255,.55)}
+.slot-card.confirming:hover{transform:none}
+:is(.slot-confirm,[id^=slotConfirm]){grid-column:1 / -1;align-self:end;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;padding:8px;min-width:0;
+  border-radius:14px;border:1px dashed rgba(201,184,255,.45);background:rgba(18,14,40,.85);animation:rwconfirm .16s ease-out}
+:is(.slot-confirm,[id^=slotConfirm])>:not(button){flex:1 1 100%;min-width:0;margin:0;padding:2px 4px 0;color:#e6defd;font-family:var(--f-ui);font-weight:700;font-size:14px;line-height:1.3;overflow-wrap:anywhere}
+.slot-yes,.slot-no{flex:1 1 0;min-width:0;min-height:44px;margin:0;padding:0 12px;border-radius:11px;font-family:var(--f-ui);font-weight:700;font-size:14px;line-height:1.15;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slot-yes{border:0;background:linear-gradient(180deg,#ff6b6b,#d63745);color:#fff;box-shadow:0 2px 10px rgba(214,55,69,.32)}
+.slot-yes:hover{background:linear-gradient(180deg,#ff8080,#e0434f)}
+.slot-no{border:1px solid var(--line);background:transparent;color:var(--fg)}
+.slot-no:hover{background:rgba(255,255,255,.06)}
+.slot-yes:focus-visible,.slot-no:focus-visible{outline:2px solid #fff;outline-offset:2px}
+/* live message under the cards */
+#slotMsg{margin:10px 0 0;font-family:var(--f-ui);font-weight:700;font-size:13px;line-height:1.4;color:var(--gold)}
+#slotMsg:empty{display:none}
+/* replace dialog: which story makes room? */
+#slotReplace{position:fixed;left:50%;top:50%;translate:-50% -50%;z-index:13;width:min(440px,calc(100% - 32px));max-height:calc(100% - 32px);overflow-y:auto;overscroll-behavior:contain;
+  display:flex;flex-direction:column;gap:8px;margin:0;padding:18px 16px 16px;border-radius:18px;border:1px solid rgba(255,143,181,.45);
+  background:linear-gradient(160deg,rgba(255,79,139,.12),transparent 45%),#161233;color:var(--fg);box-shadow:0 0 0 100vmax rgba(8,6,20,.74),0 18px 50px rgba(0,0,0,.55);animation:rwconfirm .16s ease-out}
+#slotReplace{right:auto;bottom:auto}
+#slotReplace:is(dialog):not([open]){display:none}
+#slotReplace::backdrop{background:rgba(8,6,20,.74)}
+#slotReplace>:not(button){margin:0 0 4px;font-family:var(--f-ui);font-weight:700;font-size:15px;line-height:1.4;color:#e6defd;overflow-wrap:anywhere}
+#slotReplace>:is(h2,h3){font-family:var(--f-display);font-weight:400;font-size:20px;line-height:1.2;color:var(--fg)}
+#slotReplace [id^=slotPick]:not(#slotPickCancel){display:block;width:100%;min-height:48px;margin:0;padding:10px 14px;text-align:left;border:1px solid var(--line);border-radius:12px;
+  background:rgba(255,255,255,.05);color:var(--fg);font-family:var(--f-ui);font-weight:700;font-size:14.5px;line-height:1.3;overflow-wrap:anywhere;cursor:pointer}
+#slotReplace [id^=slotPick]:not(#slotPickCancel):hover{border-color:rgba(255,143,181,.6);background:rgba(255,79,139,.08)}
+#slotPickCancel{align-self:stretch;min-height:44px;margin:6px 0 0;padding:0 16px;border:1px solid var(--line);border-radius:12px;background:transparent;color:var(--muted);font-family:var(--f-ui);font-weight:700;font-size:14px;cursor:pointer}
+#slotPickCancel:hover{color:var(--fg);background:rgba(255,255,255,.06)}
+#slotReplace button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+/* Menu: which story is open, and the switch button */
+#slotNow{margin:0 0 8px;font-size:14px;line-height:1.45;color:#ddd6f5;overflow-wrap:anywhere}
+#slotSwitchBtn{min-height:44px}
+/* gentle and reduced motion: no lift and no fade */
+#app.gentle .slot-card,#app.gentle .slot-card:hover{transform:none;transition:border-color .15s}
+#app.gentle :is(.slot-confirm,[id^=slotConfirm]),#app.gentle #slotReplace{animation:none}
+@media (prefers-reduced-motion:reduce){.slot-card,.slot-card:hover{transform:none!important}:is(.slot-confirm,[id^=slotConfirm]),#slotReplace{animation:none!important}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* Lead fix (P-008 round 2): on very short narrow phones the OP keeps only the people; World and Story still roll in the ED. */
