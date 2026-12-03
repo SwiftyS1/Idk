@@ -57,6 +57,7 @@ Template for each entry (newest first):
   - with very long Claude text the long recap may show fewer "what happened" lines than the medium one.
 
 - Polish round 2 (17:45 cycle, team waiting on owner review): rewrote three duo after-lines that read as praise after a missed attack (rival x2, mentor x1) so they fit any outcome. Gate 161/161. Preview: https://claude.ai/artifact/M7aY6do53SihhUK9cN5qaK
+- QA re-test (18:46 cycle): the three new after-lines were played on screen at 390x844 and 320x568, hit and miss, for roles A, R and M (12 runs): no clipping, {H} filled in, no errors. Static check: all 21 after-lines have exactly one {H} and the right role prefix, and none claims a win. Bored-player pass through 3 episodes: no errors. Not covered: the Soulbound double line, landscape and desktop sizes, live mode, Gentle intensity.
 
 ## P-015 · Save slots · PENDING
 - Date: 2026-12-03
