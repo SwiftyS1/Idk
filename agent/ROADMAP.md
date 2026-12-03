@@ -35,6 +35,7 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 - Rewind: in built-in mode a re-pick changes only the first beats; consider a visible cue or varying the next scene by pick (engineer/writer).
 - Pre-existing: at 320x568 and landscape the Narrator nameplate overlaps the location label (artist).
 - Intensity: Gentle-only variants for the romantic/sad/calm moods (each has under 20 cards); reword the 'bleed on the other shoe' choice so 'Truce, sort of' can return in Gentle; check a Gentle battle still feels exciting (writer/QA).
+- Hero names cut at the 24-char cap keep a trailing space, so clash outcome and other engine lines can read 'Skies !'. Trim at display everywhere, or fix clean() with a seed-compat plan (engineer; found in P-014 QA).
 - Clash outcome lines feel generic in the kitchen and idol worlds; add world-flavoured variants (writer).
 
 ## Done (approved by the owner)
