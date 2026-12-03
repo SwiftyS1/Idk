@@ -24,7 +24,7 @@
 | 8 | ✅ Daily letter (P-004) | a gentle reason to come back | S |
 | 9 | ✅ (P-012) Rewind last choice (once per episode) | removes regret, great for kids | S |
 | 10 | ✅ Content settings (P-013) (scary/battle intensity) | safer for younger players | S |
-| 11 | Duo attacks with high-bond characters | rewards bond moments in battle | M |
+| 11 | ✅ (P-014) Duo attacks with high-bond characters | rewards bond moments in battle | M |
 | 12 | Save slots | multiple series without wiping | S |
 | 13 | "Catch me up" summary | helps players returning after a break | S |
 | 14 | Speed-line battle scenes | makes fights look like anime | S |

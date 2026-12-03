@@ -20,6 +20,7 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 - P-011 Promises (master priority #7), pending.
 - P-012 Rewind last choice (master priority #9), pending; builds on P-011.
 - P-013 Story intensity, Gentle / Standard (master priority #10), pending; builds on P-012.
+- P-014 Duo attacks (master priority #11), pending; builds on P-013.
 
 ## Small fixes found along the way
 - Check the bond banner position on landscape phones (artist).

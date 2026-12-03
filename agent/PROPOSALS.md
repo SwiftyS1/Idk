@@ -19,6 +19,58 @@ Template for each entry (newest first):
 
 ---
 
+## P-014 · Duo attacks · PENDING
+- Date: 2026-12-03
+- Branch: `proposal/p-014-duo`
+- Builds on: P-013, P-012 and P-011 (all pending). Approving P-014 also approves them.
+- Preview: https://claude.ai/artifact/3mQcXbx9CUfytxELCDvffW (private; separate save from the live game)
+- What changed:
+  - **A Duo button in battle clashes** appears when a living partner (best friend, rival or mentor) has bond 6 or more. It never appears in your very first clash. The partner with the highest bond joins.
+  - **Once per clash** (tap, click or the D key), the round hits automatically and a call-out shows both portraits and "Hero + Partner: Attack Name!". There's one flash, speed lines, a bright two-note chime, and a gold star pip.
+  - **The trade-off:** that clash can reach at most an A grade (no S, no stat bonus). In return, the partner gets +1 bond, with a toast and a memory line. The button says "Counts as a hit - max grade A".
+  - **After the clash,** the partner says an after-line (7 per role, written to fit any result), plus a special line for Soulbound partners.
+  - **Attack names:** 72 (6 per world) and 4 Soulbound finishers. Claude mode gets one sentence about the duo.
+  - **Gentle mode** shows a warm card with no flash, and reduced motion shows a still card. When no duo is possible there's no empty gap.
+- Why: master priority #11 ("rewards bond moments in battle"). Research covered Persona 5 Baton Pass, Fire Emblem supports, Chrono Trigger dual techs and Xenoblade chain attacks (`agent/RESEARCH.md`).
+- Team:
+  - researcher;
+  - writer: all text;
+  - engineer: rules, saves, bond, prompt, keys, checks;
+  - artist: button, call-out, pip, layout;
+  - QA: playtest plus re-test.
+- Lead fixes:
+  - the missing duo sound;
+  - no empty button gap when no duo is possible.
+- Fix rounds: 1 (writer, engineer and artist in parallel), and the QA re-test passed all 9 items.
+  - Fixed:
+    - the two Soulbound after-lines ran together (B2);
+    - the "Counts as A" wording was wrong;
+    - lines sounded like a win after a B;
+    - keyboard focus was lost after Enter;
+    - a press in the gap between rounds did nothing (now queued);
+    - a stray space appeared with long hero names;
+    - the call-out hid the pips at 320px;
+    - the bar jumped when the button hid.
+- Checks: `node tools/check.js` gives **132/132**. New checks are R29a–j:
+  - rules and offer limits;
+  - all 12 worlds' text is valid with long names;
+  - browser play (offer, auto-hit, A cap, +1 bond, D key, skip, reload);
+  - tampered saves;
+  - Gentle, reduced motion and layout;
+  - a game with no duo stays byte-identical to the game before P-014;
+  - the prompt line;
+  - focus, the gap queue, and the after-line rows.
+- QA: no must-fix bugs. Every fix was re-tested (PASS). Other areas that passed:
+  - tampered saves, spam and reload;
+  - rewind (no bond farming) and the promise-linked partner;
+  - Gentle and reduced motion, at 4 screen sizes.
+- Lessons added: L39 (move focus before hiding), L40 (text spans that can show together need their own rows).
+- Not tested: live Claude mode, audio, real touch devices.
+- Known polish (in ROADMAP):
+  - on a last-round duo, the call-out fades about 0.2s after the grade stamp appears;
+  - a few mentor after-lines read like praise after a B grade;
+  - long hero names can still leave a stray space in older clash lines (not new).
+
 ## P-013 · Story intensity (Gentle / Standard) · PENDING
 - Date: 2026-12-02
 - Branch: `proposal/p-013-content`
