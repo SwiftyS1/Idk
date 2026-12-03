@@ -823,6 +823,7 @@ button{cursor:pointer}
 /* Hidden (not offered, or used) keeps its box so the bar above doesn't jump when it goes (QA fix P-014). This is a deliberate exception
    to the global [hidden] rule (L03): visibility:hidden still means not focusable, not clickable and not read out. */
 .clash-duo[hidden]{display:inline-flex!important;visibility:hidden;pointer-events:none}
+.clash.no-duo .clash-duo{display:none!important}   /* Lead: no duo possible in this clash (tutorial, no bond-6 partner): no blank gap */
 .clash-in:has(>.clash-result:not([hidden]))>.clash-duo{opacity:.22;transition:opacity .2s}
 @media (max-width:389.98px){.clash-duo{gap:8px;padding:5px 14px 5px 6px}.clash-duo b{font-size:15px;max-width:17ch}}
 
@@ -5609,6 +5610,7 @@ function openClash(sc){
   const duoRole = duoOffered(bcD, prefs.clashSeen, marks, sc.clash.duo) ? duoPartner(bcD) : "", duoMem = duoRole ? bcD[duoRole] : null;
   call.hidden = true; call.classList.remove("show");
   duoBtn.hidden = !duoMem;
+  el.classList.toggle("no-duo", !duoMem && !sc.clash.duo && !/d/.test(String(marks || "")));   // no duo possible in this clash: no reserved slot
   if(duoMem){
     const ui = duoUiSafe();
     duoBtn.querySelector("b").textContent = duoFill(ui.button, duoMem.name, 60);
