@@ -3402,6 +3402,79 @@ const Engine = (() => {
     ]
   };
 
+  /* P-014 duo attacks: a partner (ally, rival or mentor at Confidant or higher) joins the hero in a battle clash.
+     names: 6 per world; namesSoul: finishers for Soulbound partners; calls: the partner shouts as the duo starts
+     (slots {H} hero, and the partner's own role slot); after: one partner line after the clash outcome line.
+     Outcome-neutral and place-neutral (L36), no death, blood or weapons aimed at people. */
+  const DUO_LINES = {
+    names: {
+      neon: ["Overclock Twin Pulse", "Double Signal Surge", "Static Heart Burst", "Mirror Grid Cascade", "Firewall Sunrise", "Ghost Wire Duet"],
+      academy: ["Twin Star Incantation", "Prism Duet Spell", "Rune Chorus Rising", "Moonlit Dual Casting", "Harmony of Sigils", "Double Crest Radiance"],
+      wardens: ["Twin Lantern Blaze", "Tide Light Duet", "Moonwick Convergence", "Harbor Glow Crash", "Paired Beacon Surge", "Lamp and Shadow Dance"],
+      sky: ["Twin Gale Crossing", "Cloudbreak Duet", "Double Tailwind Dive", "Skyline Spiral", "Aurora Wing Sync", "Storm Sail Rally"],
+      mecha: ["Twin Core Resonance", "Dual Reactor Rush", "Synchro Gear Burst", "Double Drive Overload", "Linked Frame Charge", "Pilot Pair Finale"],
+      train: ["Double Express Rush", "Twin Rail Thunder", "Whistle Chorus Dash", "Coupled Engine Surge", "Last Stop Sunrise", "Signal Light Duet"],
+      kitchen: ["Double Sizzle Special", "Twin Spice Whirlwind", "Perfect Pairing Plate", "Flambe Duet Finish", "Chef Chorus Combo", "Sweet and Savory Surge"],
+      ninja: ["Twin Shadow Whirl", "Paired Leaf Storm", "Moonlit Mirror Dash", "Double Smoke Vanish", "Echo Step Duet", "Silent Wind Crossing"],
+      idol: ["Double Spotlight Encore", "Harmony Burst Finale", "Twin Sparkle Chorus", "Duet Wave Crescendo", "Stage Light Surge", "Encore of Two Hearts"],
+      bloom: ["Twin Petal Cascade", "Double Bloom Burst", "Vine and Blossom Duet", "Sunrise Garden Swell", "Paired Seed Surge", "Wildflower Crossing"],
+      space: ["Twin Comet Crossing", "Binary Star Burst", "Double Orbit Sync", "Nebula Duet Surge", "Starlane Rally", "Paired Pulsar Dive"],
+      isekai: ["Twin Hero Radiance", "Dual Quest Burst", "Chosen Pair Crescendo", "Double Rune Awakening", "Guild Duo Gleam", "Bond of Two Worlds"]
+    },
+    namesSoul: ["Soulbound Resonance", "Heartlink Finale", "Unbroken Bond Burst", "Two Souls One Light"],
+    calls: {
+      A: [
+        "A|Ready, {H}? Let's do this together, just like we practiced!",
+        "A|I've got your back, {H}! Go on three!",
+        "A|Together, {H}! Nobody beats the two of us!",
+        "A|Now, {H}! Let's show them what friends can do!",
+        "A|Hey, {H}, you and me! Right now! Go!"
+      ],
+      R: [
+        "R|Don't slow me down, {H}. Let's finish this together!",
+        "R|Just this once, {H}, we move as one. Keep up!",
+        "R|Try to match my pace, {H}. Now!",
+        "R|Fine, {H}, I'll share the spotlight. Make it count!",
+        "R|Together, {H}? Heh. Okay. Show me what you've got!"
+      ],
+      M: [
+        "M|Now, {H}. Breathe, trust me, and move together.",
+        "M|Lead the way, {H}, and I'll follow your rhythm.",
+        "M|Show me how far you've come, {H}. I'm right beside you.",
+        "M|Together, {H}. Everything I've taught you, in one motion.",
+        "M|Steady, {H}. We move as one, on my signal."
+      ]
+    },
+    after: {
+      A: [
+        "A|We actually did it together! I'm so glad it was with you, {H}!",
+        "A|That felt amazing! We make a great team, {H}!",
+        "A|Did you feel that, {H}? We were totally in sync!",
+        "A|Teamwork for the win! Let's do that again sometime, {H}!"
+      ],
+      R: [
+        "R|Not bad, {H}. Don't get used to teaming up. But, uh, that was good.",
+        "R|Tch. We worked well together. Don't make it weird, {H}.",
+        "R|Huh. You kept up with me. That's not nothing, {H}.",
+        "R|Fine. You're a decent partner, {H}. Next time I'm still beating you, though."
+      ],
+      M: [
+        "M|That was beautifully done, {H}. I'm proud of you.",
+        "M|You led and I followed, {H}. That's the sign of a true partner.",
+        "M|I couldn't have asked for a better partner, {H}. Well done.",
+        "M|You've grown so much, {H}. It was an honor to stand beside you."
+      ]
+    },
+    afterSoul: {
+      A: "A|We don't even need words anymore, {H}. I just knew where you'd be. That's what trust is.",
+      R: "R|I won't say it twice, {H}. You're the one I trust at my side. Don't tell anyone I said that.",
+      M: "M|Two hearts, one rhythm. I couldn't be prouder of the bond we've built, {H}."
+    },
+    button: "Duo: {P}",
+    buttonNote: "Counts as A",
+    toast: "Duo with {P}! Bond up."
+  };
+
   /* ---------- P-008 credits: song titles and closing taglines (titles only, no lyrics) ---------- */
   const OP_TITLES = [
     "Burn Through the Static", "Run Toward the Horizon", "Spark in My Hands", "Kick the Sky Open",
