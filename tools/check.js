@@ -2110,8 +2110,8 @@ try {
     for(const w of worlds) if(!(D.names && strs(D.names[w]) && D.names[w].length === 6)) bad.push(`DUO_LINES.names.${w}: want 6 names`);
     if(!(strs(D.namesSoul) && D.namesSoul.length === 4)) bad.push("DUO_LINES.namesSoul: want 4");
     for(const k of ["A","R","M"]){
-      if(!(D.calls && strs(D.calls[k]) && D.calls[k].length === 5)) bad.push(`DUO_LINES.calls.${k}: want 5`);
-      if(!(D.after && strs(D.after[k]) && D.after[k].length === 4)) bad.push(`DUO_LINES.after.${k}: want 4`);
+      if(!(D.calls && strs(D.calls[k]) && D.calls[k].length === 7)) bad.push(`DUO_LINES.calls.${k}: want 7`);
+      if(!(D.after && strs(D.after[k]) && D.after[k].length === 7)) bad.push(`DUO_LINES.after.${k}: want 7`);
       const as = D.afterSoul && D.afterSoul[k];
       if(!(typeof as === "string" ? as.trim() : strs(as))) bad.push(`DUO_LINES.afterSoul.${k} missing`);
     }
