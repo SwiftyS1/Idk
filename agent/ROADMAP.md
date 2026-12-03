@@ -36,6 +36,7 @@ The owner asked for everything in the idea bank to be built, carefully and with 
 - Pre-existing: at 320x568 and landscape the Narrator nameplate overlaps the location label (artist).
 - Intensity: Gentle-only variants for the romantic/sad/calm moods (each has under 20 cards); reword the 'bleed on the other shoe' choice so 'Truce, sort of' can return in Gentle; check a Gentle battle still feels exciting (writer/QA).
 - Hero names cut at the 24-char cap keep a trailing space, so clash outcome and other engine lines can read 'Skies !'. Trim at display everywhere, or fix clean() with a seed-compat plan (engineer; found in P-014 QA).
+- Duo (P-014 QA polish): on a last-round duo the call-out fades out ~200ms after the result stamp appears; hide #duoCall at finish() (engineer). A few mentor after-lines read as praise after a B/C grade (writer).
 - Clash outcome lines feel generic in the kitchen and idol worlds; add world-flavoured variants (writer).
 
 ## Done (approved by the owner)
