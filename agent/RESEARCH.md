@@ -418,3 +418,29 @@ g. Resume does not mutate or save state (`JSON.stringify(state)` equal before an
 h. No `speechSynthesis`/audio added (L08/L12); no `animation` over 3 Hz; `reduceMotion` honoured.
 i. Slot switch shows recap from that slot's data only.
 j. Skip works by one tap; the story is playable with the card ignored (fake-player: kid persona).
+
+
+## Speed-line battle scenes (researched ahead for P-017, not built yet)
+
+# Research: P-017 Speed-line battle scenes (master #14) - 2026-12-03
+Sources are web SEARCH SUMMARIES only (WebFetch hosts blocked: w3.org, gameaccessibilityguidelines.com need allowing for full reads). Not an RESEARCH.md entry yet (Lead said scratch only).
+
+## Findings
+- Speed lines = shorthand for velocity; they appear/vanish in 1-3 frames; impact frames are sparse, key moments only, not every hit (tutorial sources: alibaba product-insights "dynamic action scenes", Wikipedia "Limited animation"; low authority, synthesis).
+- Impact is built from timing and sound more than detail (same sources).
+- Hit-stop ~60-120 ms; squared "trauma" shake so small hits barely move (Godot dev.to tutorial; eastondev game-feel post). Restraint warning: gamedeveloper.com "6 mistakes that drain the juice".
+- WCAG 2.3.1 (w3.org Understanding): <=3 flashes/s OR below general/red flash thresholds; area limit 341x256 CSS px (G176: one area under ~21,824 px2 passes). Xbox guideline 118 (learn.microsoft.com): test every game, remove risk rather than warn; never call anything "epilepsy safe". Harding/PEAT are video tools; PEAT is NOT for games.
+- Not found: prefers-reduced-motion specifics (WCAG 2.3.3 page unread).
+
+## Recommendation
+A CSS-only speed-line/focus-line overlay for battle scenes. No new impact frame or inversion flash; reuse the existing impact() shake/flash.
+**Trigger:** (1) scene.mood==="battle" on a fresh scene, lines fade in for ~900 ms then hold at low opacity (focus-line vignette) while battle beats show; (2) clash round start; (3) hit beats only (react beat after a clash win). Never on every line. Max one burst per beat.
+**Draw:** CSS. Reuse the proven `repeating-linear-gradient` pattern of `.duo-call::after` and `.op::before` (translateX loop, GPU-composited). Radial focus lines = `repeating-conic-gradient` masked with a radial mask (clear centre so face/text stay readable). No canvas: the `#bg` canvas already redraws via rAF; a second rAF layer costs battery. Animate only transform/opacity; `will-change:transform` only while shown.
+**Gentle / reduced motion:** Gentle and RM: no movement, no burst; a single static faint focus-vignette (opacity<=.25) or nothing. No inversion/white flash at all anywhere new. Standard: max 1 luminance change per burst; keep luminance delta small (lines at alpha<=.2 over dark); avoid red-saturated pulses. Existing impact() flash (0.6 white, 240 ms) already fires once per scene; don't stack a second flash within 1 s. Reject colour-inversion flashes entirely (fails general-flash risk, kids).
+**Low-end phones:** one element, no filter/backdrop-filter/blur, no per-frame JS, pause (animation-play-state) when `document.hidden` or when a card/clash is open; remove node after use.
+**Collisions (z-order):** z-index 5 (above #bg and portraits, below the dialogue box 6 and #flash 7) so text stays crisp. Hidden while #clash, duo call-out, endcard, title card, rewind are showing (L20, L32); never covers HUD(10), Menu(11), toasts(12). Duo call-out keeps its own lines; do not run both. Gate on `#app.choosing` (L35-style rule).
+**Contract:** `<div id="speedLines" aria-hidden="true" hidden></div>` inside #app after #flash. `#app[data-fx="battle"]` set by showScene when mood is battle and not interlude; `#speedLines.burst` for 900 ms; classes `.sl-radial`/`.sl-side`. Data: none new in saves (derived from scene.mood). Test hook: `__arcTest.speedLines()` returns {shown, hits, gentle}.
+**Writer:** none. Optional: 1-2 onomatopoeia words (DON, ZAN) as `fx` tags for later, not required.
+**Artist/Engineer:** artist CSS + gentle/RM variants; engineer toggles in showScene/clear on overlay open, test hook.
+**R32 ideas:** (a) gentle and RM: computed animation-name none and no transform change; (b) element has pointer-events none, hidden while #clash/#duoCall/endcard visible; (c) z-index below HUD/menu/toast; (d) no CSS keyframe toggles opacity >3 times/s (parse keyframes + duration); (e) not present for non-battle moods; (f) no listener or rAF leak after 20 scene changes; (g) elementFromPoint at choice buttons still hits choices.
+**Risks:** photosensitivity (keep flashes at existing level), clutter hiding the portrait/text, battery on old phones, double effects with clash/duo. No playbook red-line conflict (cosmetic, no monetization, no narration).
