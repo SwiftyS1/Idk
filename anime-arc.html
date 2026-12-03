@@ -1125,6 +1125,8 @@ button{cursor:pointer}
     <p class="usage" id="metCount"></p>
     <p class="usage" id="toneStyle"></p>
     <p class="usage" id="rewindStatus" hidden></p>
+    <div class="row"><button class="btn ghost" id="catchUpBtn" type="button">Catch me up</button></div>
+    <p class="usage" id="catchUpHint"></p>
     <h3>Story so far</h3>
     <ol class="log" id="logList"></ol>
     <h3>Story engine</h3>
@@ -1978,6 +1980,7 @@ function updateLetterUI(){
   $("keepWrap").hidden = !keeps.length;
   $("letterWrap").hidden = btn.hidden && !keeps.length;
   syncRewindUI();   // P-012
+  syncCatchUpBtn();   // P-016: overlays opening and closing change whether "Catch me up" can open
 }
 /* Reading or replying changes no stat, episode or scene field, and commitScene only pushes to memory, so a letter is allowed
    while a scene loads (busy): the reply's memory line and save() survive the commit, and the projected state (L05) is a
@@ -5626,17 +5629,26 @@ function titleCard(num, title){
   });
 }
 
-/* Generic full-screen card for the episode-complete screen and the "Previously on" recap. */
-function overlayCard(build){
+/* Generic full-screen card for the episode-complete screen and the catch-up card (P-016). `after` (optional) runs instead
+   of the default focus step when it closes. */
+function overlayCard(build, after){
   return new Promise(res=>{
     const el = document.createElement("div"); el.className="endcard"; el.setAttribute("role","dialog"); el.setAttribute("aria-modal","true");
     const inner = document.createElement("div"); inner.className="in";
     el.append(inner); $("app").append(el); clearEmote(); updateLetterUI();
     let done = false;
-    const close = () => { if(done) return; done = true; el.remove(); updateLetterUI(); $("dlg").focus({preventScroll:true}); res(); };
+    const close = () => { if(done) return; done = true; el.remove(); updateLetterUI(); if(after) after(); else focusStory(); res(); };
     build(inner, close);
     const go = inner.querySelector("button"); if(go) go.focus();
   });
+}
+/* L10/L39: where focus goes when a card or the Menu closes. Never a hidden element: a card or title card still on screen
+   wins over #dlg (QA saw focus land on #dlg hidden behind an end card), then the dialogue box, then a choice. A Menu,
+   letter or picker that is still open keeps its own focus. */
+function focusStory(){
+  if(!$("panel").hidden || !$("letterCard").hidden || !$("slotPicker").hidden) return;
+  const t = [document.querySelector(".endcard button"), document.querySelector(".titlecard"), $("dlg"), document.querySelector(".choice:not(.locked)")].find(x => x && x.getClientRects().length);
+  if(t) t.focus({preventScroll:true});
 }
 
 function episodeComplete(){
@@ -5695,21 +5707,187 @@ function episodeComplete(){
   });
 }
 
-function previouslyOn(){
-  const lines = state.memory.filter(m=>!m.startsWith("—") && !m.startsWith("✉") && !m.startsWith("⚔")).slice(-3).map(m=>m.replace(/^E\d+: /,""));
-  if(!lines.length) return Promise.resolve();
-  return overlayCard((inner, close) => {
-    const sub = document.createElement("div"); sub.className="sub"; sub.textContent = `${state.series} · Episode ${state.ep}`;
-    const big = document.createElement("div"); big.className="big"; big.textContent = "Previously on…";
-    const ul = document.createElement("ul");
-    lines.forEach(l=>{ const li = document.createElement("li"); li.textContent = l; ul.append(li); });
-    inner.append(sub, big, ul);
-    if(state.scene.episodeEnd && state.scene.nextEpisodeTitle){ const n = document.createElement("div"); n.className="next"; n.textContent = `Up next: ${state.scene.nextEpisodeTitle}`; inner.append(n); }
-    const row = document.createElement("div"); row.className="row"; row.style.justifyContent="center";
-    const b = document.createElement("button"); b.className="btn"; b.type="button"; b.textContent="Continue the story";
-    b.onclick = close; row.append(b); inner.append(row);
-  });
+/* ---------- catch me up (P-016) ----------
+   One recap card, two ways in: on resume after time away (tiered), and from the Menu's "Catch me up" (always the long
+   layout). catchUpData is pure: it reads only memory, cast, promises, bible, scene.location/episodeEnd/nextEpisodeTitle,
+   lastPlayed, ep and series, and never writes state or a save. No Claude call, nothing added to any prompt. */
+/* catchup:begin (pure; tools/check.js R31a runs this block in node with clean()) */
+const CU_MIN = 10 * 60 * 1000, CU_MED = 2 * 864e5, CU_LONG = 14 * 864e5;   // none < 10 min <= short < 2 days <= medium < 14 days <= long
+const CU_TIERS = ["none", "short", "medium", "long"];
+const CU_SIZES = {none:[0, 0], short:[1, 0], medium:[3, 1], long:[4, 3]};   // [recap lines, allies]
+const CU_GONE = ["dead", "missing", "enemy"];   // never listed as allies (gentle mode calls the dead "missing": both are out)
+const CU_TAG = {power:"strength", bond:"your friends", resolve:"to stand firm"};   // a promise's tag as a kid-readable phrase
+/* Cut at a word with "…" (L29: never mid-word). */
+function cuCut(s, n){
+  const t = clean(s, 2000);
+  if(t.length <= n) return t;
+  const c = t.slice(0, n - 1), sp = c.lastIndexOf(" ");
+  return (sp > n * 0.6 ? c.slice(0, sp) : c).replace(/[\s,;:.!?-]+$/, "") + "…";
 }
+function catchUpTier(lastPlayed, nowMs){
+  const now = Number(nowMs), lp = Number(lastPlayed);
+  if(!Number.isFinite(now)) return "none";
+  const away = now - (Number.isFinite(lp) && lp > 0 ? lp : 0);
+  return !(away >= CU_MIN) ? "none" : away < CU_MED ? "short" : away < CU_LONG ? "medium" : "long";
+}
+/* -> {tier, series, ep, where, lines[], allies[<=3], promise|null, threads[<=2], summary, next}. `force` picks a tier (the
+   Menu asks for "long"). Every string is cleaned and capped; nothing here is HTML. */
+function catchUpData(s, nowMs, force){
+  s = s && typeof s === "object" ? s : {};
+  const tier = CU_TIERS.includes(force) && force !== "none" ? force : catchUpTier(s.lastPlayed, nowMs);
+  const [nLines, nAllies] = CU_SIZES[tier];
+  const sc = s.scene && typeof s.scene === "object" ? s.scene : {};
+  const cast = Array.isArray(s.cast) ? s.cast.filter(c => c && typeof c === "object") : [];
+  // Recap lines keep the episode they came from. Episode heads, letters and clashes are markers, never recap lines.
+  const rows = []; let ep = 0;
+  for(const m of Array.isArray(s.memory) ? s.memory : []){
+    if(typeof m !== "string") continue;
+    const e = /^E(\d+): /.exec(m) || /^— Episode (\d+)\b/.exec(m);
+    if(e) ep = Number(e[1]);
+    if(/^[—✉⚔]/.test(m)) continue;
+    const t = cuCut(m.replace(/^E\d+: /, "").replace(/^(?:↺|🤝)\s*/u, ""), 140);
+    if(t) rows.push({ep, t});
+  }
+  const lines = nLines ? rows.slice(-nLines).map(r => r.t) : [];
+  const allies = !nAllies ? [] : cast.map((c, i) => ({c, i}))
+    .filter(({c}) => clean(c.name, 30) && Number(c.bond) > 0 && !CU_GONE.includes(c.status))
+    .sort((a, b) => Number(b.c.bond) - Number(a.c.bond) || a.i - b.i).slice(0, nAllies)
+    .map(({c}) => ({name: clean(c.name, 30), role: cuCut(c.role, 60), color: typeof c.color === "string" && /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : "", bond: Math.min(10, Math.round(Number(c.bond)))}));
+  let promise = null;
+  if(tier === "medium" || tier === "long"){
+    const gone = n => cast.some(c => c.name === n && (c.status === "dead" || c.status === "missing"));
+    const open = (Array.isArray(s.promises) ? s.promises : []).filter(p => p && p.st === "open" && typeof p.name === "string" && clean(p.name, 30) && Object.prototype.hasOwnProperty.call(CU_TAG, p.tag) && !gone(p.name));
+    const p = open[open.length - 1];
+    if(p) promise = {name: clean(p.name, 30), tag: p.tag};
+  }
+  let summary = "", threads = [];
+  if(tier === "long"){
+    const b = s.bible && typeof s.bible === "object" ? s.bible : {};
+    if(clean(b.summary, 900)) summary = cuCut(b.summary, 240);   // Claude mode: its running summary
+    else {   // built-in: the first line of each of the last 2 episodes before the current one
+      const cur = rows.length ? rows[rows.length - 1].ep : 0, firsts = [];
+      for(const r of rows) if(r.ep && r.ep < cur && !firsts.some(f => f.ep === r.ep)) firsts.push(r);
+      summary = cuCut(firsts.slice(-2).map(r => r.t).filter(t => !lines.includes(t)).join(" "), 240);
+    }
+    threads = (Array.isArray(b.threads) ? b.threads : []).filter(t => typeof t === "string").map(t => cuCut(t, 140)).filter(Boolean).slice(-2);
+  }
+  return {
+    tier, series: cuCut(s.series, 60) || "Your Own Arc", ep: Math.max(1, Math.min(999, Math.floor(Number(s.ep)) || 1)),
+    where: cuCut(sc.location, 50), lines, allies, promise, threads, summary,
+    next: sc.episodeEnd && typeof sc.nextEpisodeTitle === "string" ? cuCut(sc.nextEpisodeTitle, 80) : "",
+  };
+}
+/* catchup:end */
+/* Text comes from the writer's CATCHUP_LINES (Engine.catchUpLines); every key has a fallback here. A line is used only if it
+   is a short plain string whose placeholders are all known (an array: its usable entries, one picked by `pick`). */
+const CU_FB = {
+  titleResume: "Previously on…", titleMenu: "Your story so far", where: "You left off at {WHERE}.", whereNone: "You left off in {SERIES}.",
+  linesHead: "What just happened", allies: "Who's with you", promise: "You told {NAME} you'd choose {TAG}.", threads: "Still open",
+  summaryHead: "The story so far", next: "Up next: {TITLE}", empty: "Your story is just starting.", go: "Continue the story", skip: "Close",
+  menu: "Catch me up", menuHint: "A quick look at what happened.",
+  busy: "You can catch up once this screen closes.",   // engine-side only (the button is disabled with this reason, L26)
+};
+const CU_VARS = ["WHERE", "SERIES", "NAME", "TAG", "TITLE"];
+function cuLineOk(v){
+  if(typeof v !== "string") return null;
+  const t = clean(v, 200);
+  if(!t || t.length > 160 || /[<>]/.test(t)) return null;
+  for(const m of t.matchAll(/\{([^{}]*)\}/g)) if(!CU_VARS.includes(m[1])) return null;
+  if(/[{}]/.test(t.replace(/\{[A-Z]+\}/g, ""))) return null;
+  return t;
+}
+function catchUpText(key, vars, pick){
+  let L = null;
+  try{ L = typeof Engine !== "undefined" && Engine.catchUpLines ? Engine.catchUpLines() : null; }catch(e){ L = null; }
+  let v = L && typeof L === "object" && Object.prototype.hasOwnProperty.call(L, key) ? L[key] : undefined;
+  if(Array.isArray(v)){ const ok = v.map(cuLineOk).filter(Boolean); v = ok.length ? ok[clampN(pick, 0, 1e6, 0) % ok.length] : null; }
+  else v = cuLineOk(v);
+  const t = v || (Object.prototype.hasOwnProperty.call(CU_FB, key) ? CU_FB[key] : "");
+  vars = vars || {};
+  return String(t).replace(/\{(WHERE|SERIES|NAME|TAG|TITLE)\}/g, (_, k) => vars[k] === undefined ? "" : clean(vars[k], 90)).replace(/\s+/g, " ").trim();
+}
+var cuCloseFn = null;   // (var: updateLetterUI may run before this line) set while a catch-up card is open: closes it as "skip"
+/* Why the Menu's "Catch me up" can't open right now ("" = it can). It never opens over the picker, a clash, the credits, a
+   letter, a title/end card, the look editor or a loading scene, and never twice. */
+function catchUpBlocked(){
+  if(!state || swapping || cuCloseFn || busy) return true;
+  if(!$("slotPicker").hidden || !$("clash").hidden || !$("credits").hidden || !$("letterCard").hidden) return true;
+  return !!document.querySelector(".titlecard,.endcard,.lookmodal,.eyecatch");
+}
+/* L26: while blocked the button stays visible, disabled, with the reason as its hint. Refreshed while the Menu is open. */
+var cuSyncT = 0;
+function syncCatchUpBtn(){
+  const b = $("catchUpBtn"), h = $("catchUpHint"); if(!b || !state) return;   // no story yet: the Menu cannot open
+  const blocked = catchUpBlocked(), label = catchUpText("menu"), hint = catchUpText(blocked ? "busy" : "menuHint");
+  if(b.textContent !== label) b.textContent = label;
+  if(h.textContent !== hint) h.textContent = hint;
+  if(blocked && document.activeElement === b) $("closePanel").focus({preventScroll:true});   // L39: move focus before disabling
+  b.disabled = blocked;
+  if(!$("panel").hidden && !cuSyncT) cuSyncT = setInterval(() => { if($("panel").hidden){ clearInterval(cuSyncT); cuSyncT = 0; return; } syncCatchUpBtn(); }, 400);
+}
+/* Renders d (from catchUpData) with overlayCard, text only (the portraits are animeSVG from cleaned, hex-checked values).
+   from "resume" or "menu". #cuGo is focused; #cuSkip, Escape and a tap on the backdrop close it as a skip. Changes no
+   state and writes no save. opts.panel: the Menu was open (from "menu"): Skip goes back to it, focus on #catchUpBtn. */
+function catchUpShow(d, from, opts){
+  if(cuCloseFn || !d) return Promise.resolve();
+  opts = opts || {};
+  const menu = from === "menu", world = state ? state.world : "";
+  let how = "go";
+  const after = () => {
+    cuCloseFn = null;
+    const p = $("panel");
+    if(menu && how === "skip" && opts.panel && state && !swapping && p.hidden && $("slotPicker").hidden){
+      p.hidden = false; p.scrollTop = opts.scroll || 0; updateLetterUI();
+      $("catchUpBtn").focus({preventScroll:true});
+      return;
+    }
+    focusStory();
+  };
+  return overlayCard((inner, close) => {
+    const el = inner.parentElement;
+    el.classList.add("catchup"); el.dataset.tier = d.tier; el.dataset.from = menu ? "menu" : "resume"; el.setAttribute("aria-labelledby", "cuTitle");
+    const add = (parent, tag, cls, text) => { const x = document.createElement(tag); if(cls) x.className = cls; if(text !== undefined) x.textContent = text; parent.append(x); return x; };
+    const head = text => add(inner, "h3", "cu-head", text);
+    add(inner, "div", "sub", `${d.series} · Episode ${d.ep}`);
+    const big = add(inner, "div", "big", menu ? catchUpText("titleMenu") : catchUpText("titleResume", null, d.ep)); big.id = "cuTitle";
+    add(inner, "p", "cu-where", d.where ? catchUpText("where", {WHERE: d.where}) : catchUpText("whereNone", {SERIES: d.series}));
+    if(d.lines.length && d.tier !== "short") head(catchUpText("linesHead"));
+    const ul = add(inner, "ul", "cu-lines");
+    (d.lines.length ? d.lines : [catchUpText("empty")]).forEach(l => add(ul, "li", "", l));
+    if(d.allies.length){
+      head(catchUpText("allies"));
+      const cast = add(inner, "div", "cu-cast");
+      d.allies.forEach((a, i) => {
+        const row = add(cast, "div", "cu-ally");
+        const art = add(row, "div", "cu-art"); art.setAttribute("aria-hidden", "true");
+        art.innerHTML = animeSVG(castLook(a.name, a.color, world), {id: "cu" + i, expression: "smile", noGlow: true});
+        add(row, "span", "cu-name", a.name);
+        add(row, "span", "cu-role", a.role);
+        add(row, "span", "cu-hearts", `♥ ${a.bond}`);
+      });
+    }
+    if(d.promise) add(inner, "p", "cu-promise", catchUpText("promise", {NAME: d.promise.name, TAG: CU_TAG[d.promise.tag]}));
+    if(d.summary){ head(catchUpText("summaryHead")); add(inner, "p", "cu-summary", d.summary); }
+    if(d.threads.length){ head(catchUpText("threads")); const tl = add(inner, "ul", "cu-threads"); d.threads.forEach(t => add(tl, "li", "", t)); }
+    if(d.next) add(inner, "div", "next cu-next", catchUpText("next", {TITLE: d.next}));
+    const row = add(inner, "div", "row"); row.style.justifyContent = "center";
+    const done = v => { how = v; close(); };
+    const go = add(row, "button", "btn", catchUpText("go")); go.type = "button"; go.id = "cuGo"; go.onclick = e => { e.stopPropagation(); done("go"); };
+    const sk = add(row, "button", "btn ghost", catchUpText("skip")); sk.type = "button"; sk.id = "cuSkip"; sk.onclick = e => { e.stopPropagation(); done("skip"); };
+    el.addEventListener("click", e => { if(e.target === el) done("skip"); });
+    cuCloseFn = () => done("skip");
+  }, after);
+}
+/* The Menu's "Catch me up": the long card over the story. The Menu hides behind it (focus is already on #cuGo, L39). */
+function openCatchUp(){
+  if(catchUpBlocked()){ syncCatchUpBtn(); return Promise.resolve(); }
+  const p = $("panel"), opts = {panel: !p.hidden, scroll: p.scrollTop};
+  const shown = catchUpShow(catchUpData(state, Date.now(), "long"), "menu", opts);
+  if(opts.panel){ p.hidden = true; updateLetterUI(); }
+  return shown;
+}
+/* Test hook (R31): only when a test page set window.__arcTest before load. */
+try{ if(window.__arcTest && typeof window.__arcTest === "object") window.__arcTest.catchUp = {data: (now, force) => catchUpData(state, now, force), text: (k, v, i) => catchUpText(k, v, i), state: () => JSON.stringify(state), open: () => openCatchUp()}; }catch(e){}
 
 /* Bond-moment banner (styled by the artist). Purely visual: it never takes focus or taps. */
 function clearBondBanner(){ document.querySelectorAll(".bondbanner").forEach(b=>b.remove()); }
@@ -6465,12 +6643,13 @@ $("continueBtn").onclick = () => resumeSaved();
 async function resumeSaved(){
   if(starting) return;
   const s = loadSave();
+  const cu = s ? catchUpData(s, Date.now()) : null;   // P-016: this slot's own lastPlayed, read before anything can save
   if(!s){ $("continueBtn").hidden = true; const e=$("setupErr"); e.hidden=false; e.textContent="That save couldn't be read, so start a new story."; return; }
   starting = true; state = s;
   $("setup").hidden = true; updateQuick(); renderHud(); updateLetterUI();
   scene.set(state.scene);
   try{
-    if(Date.now() - state.lastPlayed > 10*60*1000) await previouslyOn();
+    if(cu.tier !== "none" && cu.lines.length) await catchUpShow(cu, "resume");   // P-016: tiered by time away
     if(creditsOpDue(state)) await playCredits("op");   // P-008: a reload during an unfinished OP plays it again
     if(state.beatIdx >= state.scene.beats.length) state.scene.recapShown = true;
     renderScene(false);
@@ -7068,6 +7247,7 @@ function openPanel(showLog){
   codeMenu.reset();
   updateLetterUI();
   $("panel").hidden = false;
+  syncCatchUpBtn();   // P-016
   syncRewindUI();   // P-012: the Menu line, and the row hides behind the open Menu
   $("panel").scrollTop = 0;
   if(showLog===true && !$("backlogWrap").hidden) $("backlogWrap").scrollIntoView({block:"start"});
@@ -7086,13 +7266,14 @@ function renderPromises(){
     li.append(t, " ", w); ul.append(li);
   });
 }
-function closePanel(){ if(!$("letterCard").hidden) closeLetter(); $("panel").hidden = true; updateLetterUI(); $("dlg").focus({preventScroll:true}); }
+function closePanel(){ if(!$("letterCard").hidden) closeLetter(); $("panel").hidden = true; updateLetterUI(); focusStory(); }   // L39: never a hidden #dlg
 $("letterBtn").onclick = e => { e.stopPropagation(); openLetter(); };
 $("letterClose").onclick = e => { e.stopPropagation(); closeLetter(); };
 $("letterCard").addEventListener("click", e => e.stopPropagation());
 document.addEventListener("visibilitychange", () => { if(!document.hidden && state) updateLetterUI(); });
 $("menuBtn").onclick = () => openPanel(false);
 $("closePanel").onclick = closePanel;
+$("catchUpBtn").onclick = e => { e.stopPropagation(); openCatchUp(); };   // P-016
 $("engFast").onclick = () => { state.engine="fast"; save(); openPanel(false); };
 $("engRich").onclick = () => { state.engine="rich"; save(); openPanel(false); };
 $("engBuilt").onclick = () => { state.engine="builtin"; clearPrefetch(); save(); openPanel(false); };
@@ -7164,6 +7345,19 @@ document.addEventListener("keydown", e=>{
     return;
   }
   if(e.key==="Escape" && !$("panel").hidden){ e.preventDefault(); closePanel(); return; }
+  // P-016: the catch-up card is modal. Escape closes it (as Skip), Tab stays on its buttons, which keep Enter/Space; no key
+  // reaches the story behind it.
+  if(cuCloseFn && $("panel").hidden && $("setup").hidden){
+    if(e.key==="Escape"){ e.preventDefault(); if(!e.repeat) cuCloseFn(); return; }
+    const f = [...document.querySelectorAll(".endcard.catchup button")];
+    if(e.key==="Tab"){
+      if(f.length){ const i = f.indexOf(document.activeElement); const n = e.shiftKey ? (i <= 0 ? f.length-1 : i-1) : (i < 0 || i === f.length-1 ? 0 : i+1); e.preventDefault(); f[n].focus(); }
+      return;
+    }
+    if(f.includes(e.target)) return;
+    if(!/^(Shift|Control|Alt|Meta)$/.test(e.key)) e.preventDefault();
+    return;
+  }
   if(!$("setup").hidden || !$("panel").hidden || !state) return;
   // P-008: the credits block the story. Space/Enter/Escape skip them (once), Tab stays on Skip, nothing reaches the story.
   if(!$("credits").hidden){

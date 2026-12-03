@@ -2807,6 +2807,68 @@ try {
   ok("R30a slot index, keys and line rules: 1..3 only, Story 1 = legacy keys, keys built only by slotKey, writer lines validated", !bad.length, bad.slice(0, 6).join("; ") || `${want.length} indexes, ${kw.length} keys, ${lineCases.length} lines`);
 } catch(e){ ok("R30a slot index, keys and line rules: 1..3 only, Story 1 = legacy keys, keys built only by slotKey, writer lines validated", false, e.message); }
 
+/* R31a-c (P-016, node): catchUpData is a pure, tiered function. The game's own block (catchup:begin..end) runs here with the
+   game's clean() (L02: never retyped). a: tier boundaries at a fixed nowMs and the size of each tier; deep-frozen input is
+   never written and two calls agree. b: a built-in save with no bible gives real lines (never "" or "undefined"); dead,
+   missing and enemy cast are never allies; only an OPEN promise whose person is not dead/missing is shown. c: a Claude save's
+   bible summary shows only in the long tier, at most 240 chars, cut on a word with "…"; threads at most 2, long tier only. */
+try {
+  const grab = name => { const i = js.indexOf("function " + name + "("); if(i < 0) throw new Error(name + " not found"); return js.slice(i, js.indexOf("\n", i)); };
+  const i0 = js.indexOf("/* catchup:begin"), i1 = js.indexOf("/* catchup:end */");
+  if(i0 < 0 || i1 < i0) throw new Error("catchup:begin/end markers not found");
+  const F = eval("(()=>{" + grab("clean") + "\n" + js.slice(i0, i1) + "\nreturn {catchUpData, catchUpTier};})()");
+  const MIN = 60000, DAY = 864e5, LP = 1.7e12;
+  const deepFreeze = o => { if(o && typeof o === "object"){ Object.freeze(o); Object.values(o).forEach(deepFreeze); } return o; };
+  const mem = ["— Episode 1: Start —", "E1: Mio found a map.", "E1: The gate opened.", "— Episode 2: Storm —", "E2: Ren lost the key.", "✉ Tess wrote back to Mio: “hi”", "E2: A storm hit the school.", "⚔ Clash: A", "— Episode 3: Rain —", "E3: Tess climbed the tower.", "🤝 Tess made a promise to Mio.", "E3: The bell rang twice."];
+  const cast = [{name:"Mio", role:"classmate", color:"#ff8fb5", bond:6, status:"alive"}, {name:"Ren", role:"rival", color:"#88aaff", bond:9, status:"dead"}, {name:"Kai", role:"mentor", color:"#aaffcc", bond:4, status:"missing"}, {name:"Sora", role:"enemy", color:"#ffffff", bond:7, status:"enemy"}, {name:"Yui", role:"friend", color:"bad", bond:2, status:"alive"}, {name:"Hiro", role:"cook", color:"#123456", bond:0, status:"alive"}, {name:"Aki", role:"guard", color:"#654321", bond:2, status:"ally"}];
+  const base = {series:"Arc Test", ep:3, memory:mem, cast, scene:{location:"Old Tower", episodeEnd:true, nextEpisodeTitle:"The Bell"},
+    promises:[{role:"A", tier:2, tag:"bond", v:0, name:"Mio", ep:2, st:"kept"}, {role:"A", tier:2, tag:"resolve", v:1, name:"Ren", ep:3, st:"open"}]};
+  const bad = [];
+  // a: boundaries
+  const tiers = [[9 * MIN, "none"], [10 * MIN, "short"], [11 * MIN, "short"], [2 * DAY - 1, "short"], [2 * DAY, "medium"], [3 * DAY, "medium"], [14 * DAY - 1, "medium"], [14 * DAY, "long"], [15 * DAY, "long"], [-5 * MIN, "none"]];
+  for(const [away, want] of tiers){ const d = F.catchUpData(Object.assign({}, base, {lastPlayed: LP}), LP + away); if(d.tier !== want) bad.push(`away ${away / MIN} min: ${d.tier}, want ${want}`); }
+  if(F.catchUpData(Object.assign({}, base, {lastPlayed: 0}), LP).tier !== "long") bad.push("never played (lastPlayed 0) is not long");
+  if(F.catchUpData(Object.assign({}, base, {lastPlayed: LP}), NaN).tier !== "none") bad.push("NaN now is not none");
+  if(F.catchUpData(Object.assign({}, base, {lastPlayed: LP}), LP, "long").tier !== "long") bad.push("force long ignored");
+  const fz = deepFreeze(JSON.parse(JSON.stringify(Object.assign({}, base, {lastPlayed: LP, bible:{summary:"x", threads:["t"]}})))), before = JSON.stringify(fz);
+  const sizes = {};
+  for(const away of [11 * MIN, 3 * DAY, 15 * DAY]){
+    const d = F.catchUpData(fz, LP + away), d2 = F.catchUpData(fz, LP + away);
+    if(JSON.stringify(d) !== JSON.stringify(d2)) bad.push(d.tier + " not deterministic");
+    sizes[d.tier] = [d.lines.length, d.allies.length, !!d.promise, !!d.summary, d.threads.length];
+  }
+  if(JSON.stringify(fz) !== before) bad.push("input changed");
+  if(JSON.stringify(sizes) !== JSON.stringify({short:[1,0,false,false,0], medium:[3,1,false,false,0], long:[4,3,false,true,1]})) bad.push("tier sizes " + JSON.stringify(sizes));
+  ok("R31a catchUpData tiers: none < 10 min <= short < 2 days <= medium < 14 days <= long; pure, deterministic, sized per tier", !bad.length, bad.slice(0, 6).join("; ") || `${tiers.length + 3} boundaries, frozen input untouched, sizes ${JSON.stringify(sizes)}`);
+  // b: built-in save, no bible at all
+  const badB = [];
+  const L = F.catchUpData(Object.assign({}, base, {lastPlayed: LP}), LP + 20 * DAY);
+  const strs = []; (function walk(o){ if(typeof o === "string") strs.push(o); else if(o && typeof o === "object") Object.entries(o).forEach(([k, v]) => { if(k !== "color") walk(v); }); })(L);   // color "" = use the palette
+  if(!L.lines.length || strs.some(s => !s && s !== L.summary && s !== L.where && s !== L.next) || strs.some(s => /undefined|null|\[object/.test(s))) badB.push("strings " + JSON.stringify(strs));
+  if(JSON.stringify(L.lines) !== JSON.stringify(["A storm hit the school.", "Tess climbed the tower.", "Tess made a promise to Mio.", "The bell rang twice."])) badB.push("lines " + JSON.stringify(L.lines));
+  if(L.allies.map(a => a.name).join() !== "Mio,Yui,Aki") badB.push("allies " + L.allies.map(a => a.name).join());
+  if(L.allies[1].color !== "") badB.push("bad colour kept: " + L.allies[1].color);
+  if(L.promise !== null) badB.push("promise to a dead person or a kept one shown: " + JSON.stringify(L.promise));
+  if(L.summary !== "Mio found a map. Ren lost the key.") badB.push("built-in summary " + JSON.stringify(L.summary));
+  if(L.threads.length) badB.push("threads without a bible");
+  if(L.where !== "Old Tower" || L.next !== "The Bell" || L.series !== "Arc Test" || L.ep !== 3) badB.push("where/next/series/ep " + JSON.stringify([L.where, L.next, L.series, L.ep]));
+  const P = F.catchUpData(Object.assign({}, base, {lastPlayed: LP, promises:[{role:"A", tier:2, tag:"power", v:0, name:"Mio", ep:3, st:"open"}]}), LP + 3 * DAY);
+  if(JSON.stringify(P.promise) !== JSON.stringify({name:"Mio", tag:"power"})) badB.push("open promise " + JSON.stringify(P.promise));
+  const E = F.catchUpData({lastPlayed: LP, memory:[], cast:[], series:"", ep:"x", scene:null}, LP + 20 * DAY);
+  if(E.lines.length || E.allies.length || E.summary || E.series !== "Your Own Arc" || E.ep !== 1) badB.push("empty save " + JSON.stringify(E));
+  for(const junk of [null, 5, "x", {memory:"E1: x", cast:{}, promises:7, bible:[], scene:"s"}]) try{ F.catchUpData(junk, LP + 20 * DAY); }catch(e){ badB.push("threw on " + JSON.stringify(junk)); }
+  ok("R31b built-in save without a bible: real lines, no empty or 'undefined' text; dead/missing/enemy never allies; only open promises", !badB.length, badB.slice(0, 6).join("; ") || `lines ${L.lines.length}, allies ${L.allies.map(a => a.name).join("/")}, summary "${L.summary}"`);
+  // c: Claude save with a bible
+  const badC = [], long = "word ".repeat(120).trim(), bible = {summary: long, threads:["Who stole the key?", "Why did the bell ring?", "Where is Kai?"]};
+  const C = t => F.catchUpData(Object.assign({}, base, {lastPlayed: LP, bible}), LP + t);
+  const cl = C(20 * DAY), cm = C(3 * DAY), cs = C(11 * MIN);
+  if(!cl.summary || cl.summary.length > 240 || !cl.summary.endsWith("…") || /wor…$/.test(cl.summary)) badC.push("long summary " + JSON.stringify(cl.summary.slice(-20)) + " len " + cl.summary.length);
+  if(cm.summary || cs.summary || cm.threads.length || cs.threads.length) badC.push("summary/threads outside the long tier");
+  if(JSON.stringify(cl.threads) !== JSON.stringify(["Why did the bell ring?", "Where is Kai?"])) badC.push("threads " + JSON.stringify(cl.threads));
+  if(C(20 * DAY).summary !== cl.summary) badC.push("not deterministic");
+  ok("R31c Claude save: bible summary only in the long tier, <= 240 chars cut on a word with …; at most 2 'Still open' threads", !badC.length, badC.slice(0, 5).join("; ") || `summary ${cl.summary.length} chars, ${cl.threads.length} threads`);
+} catch(e){ ok("R31a catchUpData tiers: none < 10 min <= short < 2 days <= medium < 14 days <= long; pure, deterministic, sized per tier", false, e.message); }
+
 /* R30 runtime (P-015): save slots in the real game. */
 async function r30Runtime(page, ready0){
   const ready = async p => { for(let i = 0; i < 80; i++){ if(await p.locator(".endcard button").count()) await p.locator(".endcard button").first().click({timeout:1000}).catch(()=>{}); else if(await p.locator(".titlecard").count()) await p.click(".titlecard", {timeout:1000}).catch(()=>{}); if(await p.isVisible("#dlg").catch(() => false) && (await p.textContent("#line").catch(() => "")).length) return true; await p.waitForTimeout(100); } return false; };
@@ -3189,6 +3251,194 @@ async function r30Runtime(page, ready0){
   }
 }
 
+/* R31 runtime (P-016): the catch-up card in the real game. Seeds set lastPlayed on purpose (L41: lastPlayed drives this card;
+   ep/sceneInEp are mid-episode so no credits or finale card can show). */
+async function r31Runtime(page0){
+  const dbg = process.env.R31_DEBUG ? (...a) => console.error("[R31]", ...a) : () => {};
+  const page = async (...a) => { const p = await page0(...a); p.setDefaultTimeout(8000); dbg("page", a[1] || 390, a[2] || 844); return p; };   // a stuck click fails in 8 s, not 30
+  const SK = "your-own-arc-v1", MIN = 60000, DAY = 864e5;
+  const errs = p => p.errs.length ? " errors " + p.errs.join(" | ") : "";
+  const J = o => JSON.stringify(o);
+  const vis = (p, sel) => p.isVisible(sel).catch(() => false);
+  const focusId = p => p.evaluate(() => { const a = document.activeElement; return a ? (a.id || a.className || a.tagName) : ""; });
+  const st = (series, away, extra) => Object.assign({series, hero:{name:"Tess", power:"wind"}, world:"academy", stats:{power:4,bond:4,resolve:4}, ep:3, sceneInEp:2, beatIdx:0, sceneNo:12, sinceBond:5, engine:"builtin", prefetch:false,
+    memory:["— Episode 1: Start —", "E1: Mio found an old map under the library stairs and kept it secret from everyone.", "— Episode 2: Storm —", "E2: Ren lost the key to the bell tower during the storm.", "E3: Tess climbed the tower to ring the bell for help.", "E3: " + series + " line three."],
+    scene:{location:"Old Tower", mood:"calm", beats:[{speaker:"Narrator",text:"One."},{speaker:"Tess",text:"Two."}], choices:[{text:"Push",tag:"power"},{text:"Help",tag:"bond"},{text:"Look",tag:"resolve"}]},
+    cast:[{name:"Mio", role:"classmate", color:"#ff8fb5", bond:6, tier:2}, {name:"Ren", role:"rival", color:"#88aaff", bond:9, status:"dead"}, {name:"Yui", role:"friend", color:"#aaffcc", bond:3}],
+    promises:[{role:"A", tier:2, tag:"bond", v:0, name:"Mio", ep:3, st:"open"}], lastPlayed: Date.now() - away}, extra || {});
+  const seed = (obj, more) => `window.__arcTest = window.__arcTest || {}; if(!localStorage.getItem("__seeded")){ localStorage.setItem("__seeded","1"); const o = ${J(obj)}; ${more || ""} localStorage.setItem(${J(SK)}, JSON.stringify(o)); }`;
+  const card = p => p.evaluate(() => { const c = document.querySelector(".endcard.catchup"); return c ? {tier: c.dataset.tier, from: c.dataset.from, text: c.innerText, n: document.querySelectorAll(".endcard.catchup").length} : null; });
+  const waitCard = async p => { for(let i = 0; i < 40; i++){ const c = await card(p); if(c) return c; await p.waitForTimeout(50); } return null; };
+  const ready = async p => { for(let i = 0; i < 60; i++){ if(await p.locator(".titlecard").count()) await p.click(".titlecard", {timeout:1000}).catch(()=>{}); if(await vis(p, "#dlg") && (await p.textContent("#line").catch(() => "")).length && !(await p.locator(".endcard").count())) return true; await p.waitForTimeout(100); } return false; };
+  const RICH = {bible:{summary: "The academy hides a door that opens only in storms, and every class has a story about who walked through it last. ".repeat(4), threads:["Who stole the bell tower key and why did they hide it in the library?", "What waits behind the storm door on the roof of the old academy tower?", "Third thread."]},
+    memory:Array.from({length: 8}, (_, i) => `E${1 + (i >> 2)}: ` + `Line ${i} is long on purpose so the card has to hold four full lines of text with words that wrap across the phone screen`.slice(0, 140)),
+    scene:{location:"The Old Clock Tower Above The Rainy Academy", mood:"calm", episodeEnd:true, nextEpisodeTitle:"The Door That Opens Only In Storms", beats:[{speaker:"Narrator",text:"One."},{speaker:"Tess",text:"Two."}], choices:[{text:"Push",tag:"power"},{text:"Help",tag:"bond"},{text:"Look",tag:"resolve"}]},
+    cast:[{name:"Mio Hanazawa", role:"a classmate who draws maps of places nobody has ever seen", color:"#ff8fb5", bond:9}, {name:"Yui Kirigaya", role:"the friend who always arrives late but never leaves early", color:"#aaffcc", bond:8}, {name:"Aki Tsukishiro", role:"the gate guard who knows every secret passage", color:"#654321", bond:7}]};
+
+  // R31d: hostile strings in memory, cast, promise and location stay text: no new elements, nothing runs, U+2028 is a space.
+  { const bad = [];
+    const p = await page(seed(st("Hostile Story", 20 * DAY, {cast:[{name:"<b>Evil</b>", role:'<img src=x onerror="window.__pwned=1">', color:'red"/><img src=x onerror="window.__pwned=1">', bond:5}], promises:[{role:"A", tier:2, tag:"power", v:0, name:"<i>Ivy</i>", ep:3, st:"open"}], bible:{summary:'<svg onload="window.__pwned=2">', threads:['<img src=x onerror="window.__pwned=3">']}}),
+      `o.memory.push("E3: <img src=x onerror=\\"window.__pwned=4\\">" + String.fromCharCode(0x2028) + "after"); o.scene.location = "<svg onload=window.__pwned=5>";`));
+    try {
+      await p.click("#continueBtn"); const c = await waitCard(p);
+      if(!c) bad.push("no card for a 20-day-old story");
+      else {
+        const m = await p.evaluate(() => { const el = document.querySelector(".endcard.catchup"); return {imgs: el.querySelectorAll("img,b,i,script").length, svgOk: [...el.querySelectorAll("svg")].every(s => s.closest(".cu-art")), pw: window.__pwned, ls: [0x2028, 0x2029].some(c => el.textContent.includes(String.fromCharCode(c))), t: el.textContent}; });
+        if(m.imgs) bad.push(m.imgs + " injected elements");
+        if(!m.svgOk) bad.push("an <svg> outside the portraits");
+        if(m.pw) bad.push("code ran " + m.pw);
+        if(m.ls) bad.push("raw line separator in the card");
+        for(const want of ["<img src=x", "<b>Evil</b>", "<i>Ivy</i>", "<svg onload"]) if(!m.t.includes(want)) bad.push("missing as text: " + want);
+      }
+      await p.waitForTimeout(200);
+      if(await p.evaluate(() => window.__pwned)) bad.push("code ran later");
+    } catch(e){ bad.push("harness: " + e.message.split("\n")[0]); }
+    ok("R31d hostile strings in memory, cast, promise, location and bible render as text in the card (L02, L06)", !bad.length && !p.errs.length, bad.slice(0, 5).join("; ") + errs(p) || "no new elements, nothing ran");
+    await p.close(); }
+
+  // R31e: the Menu's Catch me up. Opens the long card once (triple click, L22) with focus on #cuGo; Escape and #cuSkip go
+  // back to the Menu with focus on #catchUpBtn; #cuGo goes back to the story with focus on #dlg. Blocked (disabled, with a
+  // reason, L26) while an end card is up. R31g: opening and closing it changes no state and writes no save.
+  { const bad = [], badG = [];
+    const p = await page(seed(st("Menu Story", 1 * MIN)));
+    try {
+      await p.click("#continueBtn"); await ready(p);
+      if(await card(p)) bad.push("a card for a story played a minute ago");
+      await p.click("#menuBtn"); await p.waitForTimeout(150);
+      const b0 = await p.evaluate(() => ({t: document.getElementById("catchUpBtn").textContent, h: document.getElementById("catchUpHint").textContent, d: document.getElementById("catchUpBtn").disabled}));
+      if(!b0.t || !b0.h || b0.d) bad.push("button " + J(b0));
+      const raw0 = await p.evaluate(k => localStorage.getItem(k), SK), st0 = await p.evaluate(() => window.__arcTest.catchUp.state());
+      await p.evaluate(() => { const b = document.getElementById("catchUpBtn"); b.click(); b.click(); b.click(); });
+      await p.waitForTimeout(150);
+      let c = await card(p);
+      if(!c || c.n !== 1 || c.tier !== "long" || c.from !== "menu") bad.push("triple click: " + J(c && [c.n, c.tier, c.from]));
+      if(await focusId(p) !== "cuGo") bad.push("open: focus " + await focusId(p));
+      if(await vis(p, "#panel")) bad.push("Menu still showing over/under the card");
+      if(c && !/Mio/.test(c.text)) bad.push("no ally in the long card");
+      if(c && /Ren/.test(c.text)) bad.push("a dead character listed");
+      await p.keyboard.press("Tab"); if(await focusId(p) !== "cuSkip") bad.push("Tab: " + await focusId(p));
+      await p.keyboard.press("Tab"); if(await focusId(p) !== "cuGo") bad.push("Tab did not wrap: " + await focusId(p));
+      await p.keyboard.press("Escape"); await p.waitForTimeout(120);
+      if(await card(p) || !(await vis(p, "#panel")) || await focusId(p) !== "catchUpBtn") bad.push("Escape: card " + !!(await card(p)) + ", focus " + await focusId(p));
+      await p.click("#catchUpBtn"); await p.waitForTimeout(120); await p.click("#cuSkip"); await p.waitForTimeout(120);
+      if(await card(p) || !(await vis(p, "#panel")) || await focusId(p) !== "catchUpBtn") bad.push("Skip: focus " + await focusId(p));
+      await p.click("#catchUpBtn"); await p.waitForTimeout(120); await p.keyboard.press("Enter"); await p.waitForTimeout(150);
+      if(await card(p) || await vis(p, "#panel") || await focusId(p) !== "dlg") bad.push("Enter on Go: panel " + await vis(p, "#panel") + ", focus " + await focusId(p));
+      if(await p.evaluate(k => localStorage.getItem(k), SK) !== raw0) badG.push("save written by the card");
+      if(await p.evaluate(() => window.__arcTest.catchUp.state()) !== st0) badG.push("state changed by the card");
+      // Blocked while an end card shows: visible, disabled, with a reason; a click does nothing.
+      await p.evaluate(() => window.__arcTest.emote.endCard()); await p.waitForTimeout(100);
+      await p.click("#menuBtn"); await p.waitForTimeout(150);
+      const b1 = await p.evaluate(() => ({d: document.getElementById("catchUpBtn").disabled, h: document.getElementById("catchUpHint").textContent, busy: window.__arcTest.catchUp.text("busy")}));
+      if(!b1.d || b1.h !== b1.busy) bad.push("blocked state " + J(b1));
+      await p.evaluate(() => window.__arcTest.catchUp.open()); await p.waitForTimeout(100);
+      if(await card(p)) bad.push("opened over an end card");
+      await p.click("#closePanel"); await p.waitForTimeout(100);
+      if(await focusId(p) !== "BUTTON") bad.push("closing the Menu over an end card: focus " + await focusId(p) + " (want the card's button, never a hidden #dlg)");
+    } catch(e){ bad.push("harness: " + e.message.split("\n")[0]); }
+    ok("R31e Menu 'Catch me up': opens once, Tab stays inside, Escape/Skip return to the Menu button, Go to #dlg, disabled with a reason over a card (L10, L22, L26, L39)", !bad.length && !p.errs.length, bad.slice(0, 5).join("; ") + errs(p) || "open x3 = 1 card, 3 ways to close, blocked over an end card");
+    ok("R31g showing the card changes no state and writes no save", !badG.length && !p.errs.length, badG.join("; ") + errs(p) || "state and save byte-identical");
+    await p.close(); }
+
+  // R31f: the card fits 390x700 with no scroll and no sideways overflow in every tier (L04), with the longest content.
+  // Layout is the artist's: until a .catchup style exists this is a SKIP, never a pass.
+  if(!/\.catchup\b/.test(html.slice(0, html.indexOf("</style>")))) skip("R31f catch-up card fits 390x700 with no scroll in every tier", "no .catchup styles yet (artist's area)");
+  else { const bad = [];
+    for(const [name, away] of [["short", 30 * MIN], ["medium", 3 * DAY], ["long", 20 * DAY], ["menu", 1 * MIN]]){
+      const p = await page(seed(st("A Very Long Series Title For Testing", away, RICH)), 390, 700);
+      try {
+        await p.click("#continueBtn");
+        if(name === "menu"){ await ready(p); await p.click("#menuBtn"); await p.waitForTimeout(150); await p.click("#catchUpBtn"); }
+        const c = await waitCard(p); if(!c){ bad.push(name + ": no card"); await p.close(); continue; }
+        await p.waitForTimeout(700);
+        const m = await p.evaluate(() => { const el = document.querySelector(".endcard.catchup"), r = x => x.getBoundingClientRect(); const out = {sh: el.scrollHeight, ch: el.clientHeight, sw: el.scrollWidth, cw: el.clientWidth, dw: document.documentElement.scrollWidth, clipped: []};
+          for(const x of el.querySelectorAll("button,.cu-name,.cu-role,.cu-hearts,.cu-where,.cu-next")) if(x.scrollWidth > x.clientWidth + 1) out.clipped.push(x.id || x.className);
+          for(const x of el.querySelectorAll("button")){ const b = r(x); if(b.bottom > innerHeight + 0.5 || b.top < 0) out.clipped.push(x.id + " off screen"); }
+          return out; });
+        if(c.tier !== (name === "menu" ? "long" : name)) bad.push(`${name}: tier ${c.tier}`);
+        if(m.sh > m.ch + 1) bad.push(`${name}: scrolls ${m.sh} > ${m.ch}`);
+        if(m.sw > m.cw + 1 || m.dw > 390) bad.push(`${name}: sideways ${m.sw}/${m.cw}, page ${m.dw}`);
+        if(m.clipped.length) bad.push(`${name}: clipped ${m.clipped.join(",")}`);
+      } catch(e){ bad.push(name + " harness: " + e.message.split("\n")[0]); }
+      if(p.errs.length) bad.push(name + errs(p));
+      await p.close();
+    }
+    ok("R31f catch-up card fits 390x700 with no scroll in every tier", !bad.length, bad.slice(0, 5).join("; ") || "short, medium, long and Menu with the longest content");
+  }
+
+  // R31h: reduced motion: nothing in the card animates; in normal motion nothing loops faster than 3 Hz. No audio/tts added.
+  { const bad = [];
+    for(const reduce of [true, false]){
+      const p = await page(seed(st("Motion Story", 3 * DAY)));
+      try {
+        if(reduce) await p.emulateMedia({reducedMotion: "reduce"});
+        await p.click("#continueBtn"); if(!(await waitCard(p))){ bad.push("no card"); await p.close(); continue; }
+        const a = await p.evaluate(() => [...document.querySelectorAll(".endcard.catchup, .endcard.catchup *")].map(x => { const s = getComputedStyle(x); return {n: s.animationName, d: s.animationDuration, it: s.animationIterationCount, c: x.className && x.className.baseVal === undefined ? x.className : ""}; }).filter(s => s.n !== "none"));
+        if(reduce && a.length) bad.push("reduced motion still animates: " + a.slice(0, 3).map(x => x.c + ":" + x.n).join(","));
+        if(!reduce) for(const x of a) if(x.it === "infinite" && parseFloat(x.d) * (x.d.endsWith("ms") ? 0.001 : 1) < 1 / 3) bad.push("loop faster than 3 Hz: " + x.c);
+      } catch(e){ bad.push("harness: " + e.message.split("\n")[0]); }
+      if(p.errs.length) bad.push(errs(p));
+      await p.close();
+    }
+    if(/speechSynthesis|use\("tts"\)/.test(js)) bad.push("speech code");
+    ok("R31h reduced motion: the card does not animate; no loop faster than 3 Hz; no narration (L12)", !bad.length, bad.slice(0, 4).join("; ") || "both motion settings");
+  }
+
+  // R31i: slot switch (P-015). Story 1 played a minute ago, Story 2 twenty days ago. Continue Story 2 from the picker: the
+  // card is Story 2's own (long tier, its lines, never Story 1's). Switching back to Story 1 shows no card (its own lastPlayed).
+  { const bad = [];
+    const s1 = st("Alpha Story", 1 * MIN), s2 = st("Beta Story", 20 * DAY, {world:"ninja"});
+    const p = await page(`window.__arcTest = window.__arcTest || {}; if(!localStorage.getItem("__seeded")){ localStorage.setItem("__seeded","1"); localStorage.setItem("your-own-arc-v1", ${J(J(s1))}); localStorage.setItem("your-own-arc-v1-s2", ${J(J(s2))}); }`);
+    try {
+      await p.waitForTimeout(300);
+      if(!(await vis(p, "#slotPicker"))) bad.push("picker did not open");
+      await p.evaluate(() => { window.__beforeReload = true; document.getElementById("slotContinue2").click(); }).catch(() => {});
+      for(let i = 0; i < 100; i++){ if(await p.evaluate(() => !window.__beforeReload && document.readyState === "complete").catch(() => false)) break; await p.waitForTimeout(100); }
+      const c = await waitCard(p);
+      if(!c) bad.push("no card after switching to a 20-day-old story");
+      else {
+        if(c.tier !== "long" || c.from !== "resume") bad.push("tier " + c.tier + " from " + c.from);
+        if(!/Beta Story/.test(c.text) || /Alpha Story/.test(c.text)) bad.push("wrong story's data: " + J(c.text.slice(0, 120)));
+      }
+      await p.click("#cuGo"); await ready(p);
+      await p.click("#menuBtn"); await p.waitForTimeout(150); await p.click("#slotSwitchBtn"); await p.waitForTimeout(150);
+      await p.evaluate(() => { window.__beforeReload = true; document.getElementById("slotContinue1").click(); }).catch(() => {});
+      for(let i = 0; i < 100; i++){ if(await p.evaluate(() => !window.__beforeReload && document.readyState === "complete").catch(() => false)) break; await p.waitForTimeout(100); }
+      await p.waitForTimeout(600);
+      if(await card(p)) bad.push("a card for Story 1, played a minute ago");
+      if(!(await p.evaluate(() => document.body.textContent.includes("Alpha Story")))) bad.push("Story 1 not resumed");
+    } catch(e){ bad.push("harness: " + e.message.split("\n")[0]); }
+    ok("R31i slot switch: the card uses the loaded slot's own data and lastPlayed (P-015)", !bad.length && !p.errs.length, bad.slice(0, 5).join("; ") + errs(p) || "Story 2 long card with its lines; Story 1 none");
+    await p.close(); }
+
+  // R31j: one tap skips. A medium card: one click on #cuSkip closes it, focus is on #dlg and the story plays on. Escape also
+  // closes a resume card, and a tap on the backdrop closes a short one.
+  { const bad = [];
+    for(const how of ["skip", "escape", "backdrop"]){
+      const p = await page(seed(st("Skip Story", how === "backdrop" ? 30 * MIN : 3 * DAY)));
+      try {
+        await p.click("#continueBtn"); const c = await waitCard(p);
+        if(!c){ bad.push(how + ": no card"); await p.close(); continue; }
+        if(c.tier !== (how === "backdrop" ? "short" : "medium")) bad.push(how + ": tier " + c.tier);
+        if(how === "skip") await p.click("#cuSkip");
+        else if(how === "escape") await p.keyboard.press("Escape");
+        else { await p.waitForTimeout(500); await p.mouse.click(8, 690); }
+        await p.waitForTimeout(150);
+        if(await card(p)) bad.push(how + ": card still open");
+        if(await focusId(p) !== "dlg") bad.push(how + ": focus " + await focusId(p));
+        const b0 = await p.evaluate(() => JSON.parse(localStorage["your-own-arc-v1"]).beatIdx);
+        const box = await p.locator("#dlg").boundingBox();
+        for(let i = 0; i < 3; i++){ await p.mouse.click(box.x + box.width / 2, box.y + box.height / 2); await p.waitForTimeout(120); }
+        const b1 = await p.evaluate(() => JSON.parse(localStorage["your-own-arc-v1"]).beatIdx);
+        if(!(b1 > b0) && !(await p.locator(".choice:not(.locked)").count())) bad.push(how + ": story did not advance");
+      } catch(e){ bad.push(how + " harness: " + e.message.split("\n")[0]); }
+      if(p.errs.length) bad.push(how + errs(p));
+      await p.close();
+    }
+    ok("R31j one tap skips the card (Skip, Escape, backdrop) and the story plays on with focus on #dlg", !bad.length, bad.slice(0, 5).join("; ") || "3 ways");
+  }
+}
+
 async function runtime(){
   let chromium;
   try { ({chromium} = require("playwright")); } catch(e){ ok("R00 playwright available", false, "install or use the preinstalled Playwright"); return; }
@@ -3221,6 +3471,7 @@ async function runtime(){
     return true;
   };
   /* CHECK_ONLY=R26 runs only the R26 runtime block (quick iteration); the full gate always runs everything. */
+  if(process.env.CHECK_ONLY === "R31"){ try { await r31Runtime(page); } catch(e){ ok("R99 runtime harness (R31)", false, e.message); } await b.close(); srv.close(); return; }
   if(process.env.CHECK_ONLY === "R30"){ try { await r30Runtime(page, ready); } catch(e){ ok("R99 runtime harness (R30)", false, e.message); } await b.close(); srv.close(); return; }
   if(process.env.CHECK_ONLY === "R29"){ try { await r29Runtime(page, ready, PRE014_URL); } catch(e){ ok("R99 runtime harness (R29)", false, e.message); } await b.close(); srv.close(); return; }
   if(process.env.CHECK_ONLY === "R28"){ try { await r28Runtime(page, ready); } catch(e){ ok("R99 runtime harness (R28)", false, e.message); } await b.close(); srv.close(); return; }
@@ -5164,6 +5415,8 @@ async function runtime(){
     await r29Runtime(page, ready, PRE014_URL);
     // R30 (P-015): save slots
     await r30Runtime(page, ready);
+    // R31 (P-016): catch me up
+    await r31Runtime(page);
   } catch(e){ ok("R99 runtime harness", false, e.message); }
   await b.close(); srv.close();
 }
