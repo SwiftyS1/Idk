@@ -2182,6 +2182,38 @@ try {
   ok("R29f engine without a duo is byte-identical to the pre-P-014 engine", !bad.length, bad.slice(0, 6).join("; ") || `${n} scenes and event cards identical`);
 } catch(e){ ok("R29f engine without a duo is byte-identical to the pre-P-014 engine", false, e.message); }
 
+/* R29k (polish, node part): a hero name cut at its 24-char cap ends in a space ("Hero Of The Seven Skies "). The stored
+   name keeps it (only clean() at setup made it), but no engine line may show it: no space before punctuation after the
+   name, and hero speaker labels are the trimmed name. Covers every scene type x 12 worlds x 3 seeds, clash lines, letters
+   and event cards. The browser part (in r29Runtime) checks the real setup form, nameplate and duo call-out. */
+try {
+  const NM = "Hero Of The Seven Skies ", bad = [];
+  if(NM.length !== 24) bad.push("fixture is not 24 chars");
+  const NB = /Skies\s+[!?.,;:'’”"\-—)]|Skies\s{2}/;
+  const look = (where, t) => { if(typeof t === "string" && NB.test(t)) bad.push(`${where}: "${t.slice(0, 90)}"`); };
+  let n = 0;
+  for(const world of R24_WORLDS) for(let seed = 0; seed < 3; seed++){
+    for(const [label, s0, act, tag] of r24Cases(ENG24, world, seed).out){
+      const s = Object.assign({}, s0, {hero:{name:NM, power:"wind magic"}});
+      const sc = ENG24.scene(s, act, tag); n++;
+      for(const b of sc.beats || []){
+        look(`${world} ${seed} ${label} text`, b.text); look(`${world} ${seed} ${label} speaker`, b.speaker);
+        if(/^Hero Of The Seven Skies/.test(b.speaker || "") && /\s$/.test(b.speaker)) bad.push(`${world} ${label}: speaker "${b.speaker}" ends in a space`);
+      }
+      for(const c of sc.choices || []) look(`${world} ${label} choice`, c.text);
+      look(`${world} ${label} card`, ENG24.eventCard(s));
+      for(const g of ["S","A","B","C"]){ const l = ENG24.clashLine(s, g, s.sceneNo); if(l){ look(`${world} clash ${g}`, l.text); if(/\s$/.test(l.speaker)) bad.push(`${world} clash ${g}: speaker ends in a space`); } }
+      if(seed === 0 && label === "ep3s3") for(const role of ["A","R","M"]) for(const t of [0, 2]){
+        const L = ENG24.letter(Object.assign({}, s, {memory:[]}), role, t, "2026-03-0" + (t + 1));
+        if(L) for(const v of Object.values(L)) for(const x of Array.isArray(v) ? v : [v]) look(`${world} letter ${role}`, typeof x === "string" ? x : "");
+      }
+      if(bad.length > 5) break;
+    }
+    if(bad.length > 5) break;
+  }
+  ok("R29k a hero name cut at 24 chars with a trailing space never shows \"Skies !\" in engine lines, clash lines or letters", !bad.length, bad.slice(0, 6).join("; ") || `${n} scenes, their clash lines, event cards and letters clean`);
+} catch(e){ ok("R29k a hero name cut at 24 chars with a trailing space never shows \"Skies !\" in engine lines, clash lines or letters", false, e.message); }
+
 /* R29 runtime (P-014): duo attacks in the real game. Pages set window.__clashManual (see CLASH_AUTO) and window.__arcTest,
    whose clash() hook reads the open round (and the duo offer). The Duo button is clicked like a player would. */
 async function r29Runtime(page, ready, BASE_URL){
@@ -2304,13 +2336,20 @@ async function r29Runtime(page, ready, BASE_URL){
     { const p = await open(MAN + SEEN + seed(story()));
       if(await toClash(p)){
         const r1 = await round(p, "hit"), r2 = await round(p, "hit");
-        await live(p); await p.keyboard.press("d"); await p.waitForTimeout(60);
+        await live(p);
+        // Polish: every frame from here, note whether the call-out showed and whether it was ever up with the grade stamp.
+        await p.evaluate(() => { window.__ov = 0; window.__callSeen = 0; const d = document.getElementById("duoCall"), r = document.querySelector(".clash-result"), c = document.getElementById("clash");
+          const f = () => { if(!d.hidden) window.__callSeen++; if(!r.hidden && !d.hidden) window.__ov++; if(!c.hidden) requestAnimationFrame(f); }; requestAnimationFrame(f); });
+        await p.keyboard.press("d"); await p.waitForTimeout(60);
         const c1 = await info(p);
         if(r1.err || r2.err || !c1 || c1.duoUsed !== "A" || c1.hits !== 3) bad.push("D key on round 3: " + JSON.stringify(c1));
         await p.waitForTimeout(1500);
         const g = await p.evaluate(() => document.querySelector(".clash-result .grade").textContent);
         if(g !== "A") bad.push(`hit, hit, duo = ${g}, want A`);
         await waitClosed(p);
+        const ov = await p.evaluate(() => ({ov: window.__ov, seen: window.__callSeen}));
+        if(!ov.seen) bad.push("last-round duo: the call-out never showed");
+        if(ov.ov) bad.push(`last-round duo: the call-out was up with the grade stamp for ${ov.ov} frames`);
         const st = await read(p);
         if(JSON.stringify(st.scene.clash) !== JSON.stringify({grade:"A", duo:"A"})) bad.push("D key saved " + JSON.stringify(st.scene.clash));
       } else bad.push("D key: clash never opened");
@@ -2340,7 +2379,7 @@ async function r29Runtime(page, ready, BASE_URL){
       } else bad.push("reload: clash never opened");
       if(p.errs.length) bad.push("reload" + errs(p));
       await p.close(); }
-    ok("R29c duo in the real clash: offer rules, one use, auto-hit, capped at A, after-line, +1 bond on commit, D key, skip, reload", !bad.length, bad.slice(0, 6).join("; ") || notes.join("; "));
+    ok("R29c duo in the real clash: offer rules, one use, auto-hit, capped at A, after-line, +1 bond on commit, D key, skip, reload, no call-out under the grade", !bad.length, bad.slice(0, 6).join("; ") || notes.join("; "));
   }
 
   // R29h (QA fix round 1, L39): Tab to the Duo button and press Enter: it is used, and focus stays in the clash (not <body>).
@@ -2526,6 +2565,48 @@ async function r29Runtime(page, ready, BASE_URL){
       if(ja !== jb){ let i = 0; while(i < ja.length && ja[i] === jb[i]) i++; bad.push(`saves differ at ${i}: now …${ja.slice(Math.max(0, i - 60), i + 60)}… before …${jb.slice(Math.max(0, i - 60), i + 60)}…`); }
     }
     ok("R29f playthrough without a duo matches the pre-P-014 game", !bad.length, bad.slice(0, 3).join("; ") || `same save after a played clash and 6 scenes (sceneNo ${a && a.sceneNo}, ep ${a && a.ep})`);
+  }
+
+  // R29k (polish, browser part): a saved (or imported) hero name longer than 24 chars is cut by clean() in sanitizeSave to
+  // 24 chars ending in a space ("Hero Of The Seven Skies "). The setup form can't make one (maxlength 24, clean trims
+  // first). On screen no line shows "Skies !", the hero's own lines keep the hero nameplate (speakerInfo matches the
+  // trimmed name), and the duo call-out reads "Hero Of The Seven Skies + ...".
+  { const bad = [], notes = [];
+    const LONG = "Hero Of The Seven Skies And Beyond";
+    const p = await open(MAN + SEEN + seed(story({hero:{name:LONG, power:"wind"}, scene:{location:"Arena", mood:"battle", beats:[{speaker:"Narrator",text:"Steel rings."},{speaker:"Hero Of The Seven Skies",text:"Here I come!"}], choices:CH, clash:{grade:""}}})), 390, 844);
+    const st0 = await p.evaluate(() => JSON.parse(window.__arcTest.catchUp.state()));
+    if(!st0 || st0.hero.name !== "Hero Of The Seven Skies ") bad.push("precondition: loaded name is " + JSON.stringify(st0 && st0.hero.name));
+    if(await toClash(p)){
+      await live(p); await p.click("#clashDuo"); await p.waitForTimeout(80);
+      const nm = await p.evaluate(() => document.querySelector("#duoCall .duo-name").textContent);
+      if(!nm.startsWith("Hero Of The Seven Skies + ") || /\s[!?.,:]/.test(nm)) bad.push(`duo call-out "${nm}"`);
+      notes.push(`call-out "${nm}"`);
+      await p.click("#clashSkip").catch(()=>{});
+    } else bad.push("clash never opened");
+    const seen = [];
+    let heroLines = 0, scenes = 0;
+    for(let i = 0; i < 400 && scenes < 5 && !(heroLines >= 2 && scenes >= 2); i++){
+      if(await isOpen(p)){ await p.click("#clashSkip").catch(()=>{}); await p.waitForTimeout(80); continue; }
+      if(await p.locator(".endcard").count()){ await p.locator(".endcard button").first().click({timeout:1000}).catch(()=>{}); await p.waitForTimeout(80); continue; }
+      if(await p.locator(".titlecard").count()){ await p.click(".titlecard", {timeout:1000}).catch(()=>{}); await p.waitForTimeout(80); continue; }
+      const m = await p.evaluate(() => ({sp: document.getElementById("speaker").textContent, line: document.getElementById("line").dataset.full || "", bg: document.getElementById("nameplate").style.background, ch: document.querySelectorAll(".choice:not(.locked)").length}));
+      const key = m.sp + "|" + m.line;
+      if(m.line && seen[seen.length - 1] !== key){
+        seen.push(key);
+        if(/Skies\s+[!?.,;:'’”"\-—)]|Skies\s{2}/.test(m.line) || /\s$/.test(m.sp)) bad.push(`line "${m.sp}: ${m.line.slice(0, 80)}"`);
+        if(m.sp === "Hero Of The Seven Skies"){ heroLines++; if(!/255,\s*79,\s*139|#ff4f8b/i.test(m.bg)) bad.push(`hero line without the hero nameplate (${m.bg})`); }
+        if(m.sp === "Hero Of The Seven Skies · thinking") heroLines++;
+      }
+      if(m.ch){ const n0 = (await read(p)).sceneNo; await pick(p, n0, 0); scenes++; continue; }
+      await p.evaluate(() => document.getElementById("dlg").click()); await p.waitForTimeout(40);
+    }
+    if(!heroLines) bad.push(`no hero line in ${scenes} scenes (${seen.length} lines read)`);
+    const cast0 = await p.evaluate(() => { const b = document.querySelector("#castList b, #castList .name"); return b ? b.textContent : null; });
+    if(cast0 !== null && /\s$/.test(cast0)) bad.push(`Menu cast name "${cast0}" ends in a space`);
+    notes.push(`${seen.length} lines over ${scenes} scenes, ${heroLines} hero lines`);
+    if(p.errs.length) bad.push(errs(p));
+    await p.close();
+    ok("R29k-b a saved name cut to 24 chars with a trailing space: no \"Skies !\" on screen or in the duo call-out, hero lines keep the hero nameplate", !bad.length, bad.slice(0, 6).join("; ") || notes.join("; "));
   }
 }
 
@@ -2993,7 +3074,11 @@ async function r30Runtime(page, ready0){
       const c = await p.evaluate(() => ({conf: !document.getElementById("slotConfirm3").hidden, cls: document.getElementById("slotCard3").classList.contains("confirming"), ask: document.getElementById("slotConfirm3").textContent, f: document.activeElement.className}));
       if(!c.conf || !c.cls || !/Three Story/.test(c.ask) || !/slot-no/.test(c.f)) bad.push("confirm " + J(c));
       const bakLine = await p.evaluate(() => window.__arcTest.slots.text("delBackup"));
-      if(!/backup/i.test(c.ask) && !c.ask.includes(bakLine)) bad.push("delete confirm doesn't say the backup goes too: " + J(c.ask));
+      // Polish: delBackup comes from slotText (the writer's SLOT_LINES.delBackup once merged, else the fallback). Either
+      // delBody already names the backup, or that exact line is in the confirm.
+      const delBody = await p.evaluate(() => window.__arcTest.slots.text("delBody"));
+      if(!bakLine) bad.push("slotText(\"delBackup\") is empty");
+      if(!/backup/i.test(delBody) && !c.ask.includes(bakLine)) bad.push("delete confirm doesn't say the backup goes too: " + J(c.ask));
       await p.click("#slotConfirm3 .slot-no"); await p.waitForTimeout(100);
       if(await vis(p, "#slotConfirm3") || await focusId(p) !== "slotDel3") bad.push("Keep: confirm still open or focus " + await focusId(p));
       if(await raw(p, SAVE(3)) !== seeded[SAVE(3)] || await raw(p, BAK(3)) !== seeded[BAK(3)]) bad.push("Keep changed storage");
@@ -3128,6 +3213,25 @@ async function r30Runtime(page, ready0){
     try {
       await p.waitForTimeout(300);
       for(let i = 0; i < 14; i++){ await p.keyboard.press("Tab"); if(!(await p.evaluate(() => !!document.activeElement.closest("#slotPicker")))){ bad.push("Tab left the picker at press " + (i + 1)); break; } }
+      // Polish: a mouse click on blank picker space (card text and art, the title, the hint, the padding) keeps focus in
+      // the picker, on the same control; with focus already on <body>, it lands on the picker's title. Tab still works after.
+      { const inPk = () => p.evaluate(() => !!document.activeElement.closest("#slotPicker"));
+        const f0 = await focusId(p);
+        for(const sel of ["#slotCard1 .slot-series", "#slotCard2 .slot-art", "#slotPickerTitle", "#slotPickerHint", "#slotCard3"]){
+          const box = await p.locator(sel).boundingBox().catch(() => null);
+          if(!box){ bad.push("blank click: no " + sel); continue; }
+          const pt = sel === "#slotCard3" ? [box.x + 3, box.y + 3] : [box.x + box.width / 2, box.y + box.height / 2];
+          const hit = await p.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e && e.closest("button, input, a[href]") ? "control" : e ? e.tagName : "none"; }, pt);
+          if(hit === "control") continue;   // L15: only blank space counts
+          await p.mouse.click(pt[0], pt[1]); await p.waitForTimeout(60);
+          if(!(await inPk()) || await focusId(p) !== f0) bad.push(`blank click on ${sel} moved focus to ${await focusId(p)}`);
+        }
+        await p.evaluate(() => document.activeElement && document.activeElement.blur());
+        const tb = await p.locator("#slotPickerHint").boundingBox();
+        await p.mouse.click(tb.x + tb.width / 2, tb.y + tb.height / 2); await p.waitForTimeout(60);
+        if(await focusId(p) !== "slotPickerTitle") bad.push("blank click with focus on body: focus " + await focusId(p));
+        await p.keyboard.press("Tab");
+        if(!(await inPk())) bad.push("Tab after a blank click left the picker"); }
       await p.keyboard.press("Escape"); await p.waitForTimeout(100);
       if(await vis(p, "#slotPicker") || await focusId(p) !== "continueBtn") bad.push("boot Escape: focus " + await focusId(p));
       if(!(await vis(p, "#slotShelfBtn"))) bad.push("no way back to the shelf on the setup screen");
