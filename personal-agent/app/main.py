@@ -100,6 +100,8 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     def status():
         return {"mode": agent.mode, "model": settings.model if agent.mode == "claude" else None,
                 "email_provider": services.email.provider.name, "currency": settings.currency,
+                "calendar_provider": services.calendar.provider.name,
+                "timezone": str(services.tz),
                 "token_required": bool(settings.access_token),
                 "today": services.today().isoformat()}
 
@@ -152,6 +154,28 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     @app.post("/api/drafts/{draft_id}/send")
     def request_send(draft_id: int):
         return services.actions.propose("send_email", {"draft_id": draft_id})
+
+    # ----- calendar
+    @app.get("/api/agenda")
+    def agenda(days: int = 7):
+        try:
+            return {"provider": services.calendar.provider.name,
+                    "events": services.calendar.agenda(max(1, min(days, 31)))}
+        except ValidationError:
+            raise
+        except Exception as e:  # Google unreachable, not authorised, token revoked
+            log.warning("agenda fetch failed: %s", type(e).__name__)
+            detail = str(e) if isinstance(e, RuntimeError) else "Could not read the calendar."
+            raise HTTPException(502, detail)
+
+    @app.get("/api/free")
+    def free(date: str | None = None, minutes: int = 30):
+        return services.calendar.free_slots(date, minutes)
+
+    @app.post("/api/events/{event_id}/delete")
+    def delete_event(event_id: str):
+        ev = services.calendar.get(event_id)
+        return services.actions.propose("delete_event", {"event_id": ev["id"]})
 
     # ----- money
     @app.get("/api/spending")

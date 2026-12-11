@@ -1,6 +1,7 @@
 """Run the app:  python -m app            (serves http://127.0.0.1:8000)
                python -m app --demo     (adds sample tasks, expenses and budgets first)
                python -m app --new-token (prints a random APP_ACCESS_TOKEN value)
+               python -m app --google-login (one-time Google Calendar authorisation)
 """
 from __future__ import annotations
 
@@ -38,9 +39,21 @@ def main(argv=None) -> None:
     p = argparse.ArgumentParser(prog="python -m app")
     p.add_argument("--demo", action="store_true", help="add sample tasks/expenses/budgets")
     p.add_argument("--new-token", action="store_true", help="print a random access token and exit")
+    p.add_argument("--google-login", action="store_true",
+                   help="authorise Google Calendar in your browser (one time), then exit")
     args = p.parse_args(argv)
     if args.new_token:
         print(generate_token())
+        return
+    if args.google_login:
+        from .calendar_service import google_login
+        s = Settings.from_env()
+        try:
+            google_login(s.google_client_secrets_file, s.google_token_file)
+        except RuntimeError as e:
+            sys.exit(str(e))
+        print(f"Google Calendar authorised. Token saved to {s.google_token_file} (owner-only).\n"
+              "Set CALENDAR_PROVIDER=google in .env and start the app.")
         return
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     settings = Settings.from_env()

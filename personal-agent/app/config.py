@@ -26,6 +26,12 @@ def load_dotenv(path: Path) -> None:
             os.environ[key] = value
 
 
+def _path(value: str) -> str:
+    """Relative paths are relative to the project folder, not the current directory."""
+    p = Path(value)
+    return str(p if p.is_absolute() else BASE_DIR / p)
+
+
 @dataclass
 class Settings:
     db_path: str = "data/assistant.db"
@@ -42,6 +48,11 @@ class Settings:
     smtp_port: int = 465
     email_address: str = ""
     email_app_password: str = field(default="", repr=False)  # never shown in repr/logs
+    timezone: str = ""                      # IANA name; empty = this machine's zone
+    calendar_provider: str = "mock"         # mock | google
+    google_client_secrets_file: str = str(BASE_DIR / "data" / "google_client_secret.json")
+    google_token_file: str = str(BASE_DIR / "data" / "google_token.json")
+    google_calendar_id: str = "primary"
     # Host names the server answers to (guards against DNS-rebinding attacks).
     allowed_hosts: tuple[str, ...] = ("127.0.0.1", "localhost")
 
@@ -49,11 +60,8 @@ class Settings:
     def from_env(cls) -> "Settings":
         load_dotenv(BASE_DIR / ".env")
         env = os.environ.get
-        db_path = Path(env("APP_DB_PATH", "data/assistant.db"))
-        if not db_path.is_absolute():  # relative paths are relative to the project folder
-            db_path = BASE_DIR / db_path
         return cls(
-            db_path=str(db_path),
+            db_path=_path(env("APP_DB_PATH", "data/assistant.db")),
             currency=env("APP_CURRENCY", "USD"),
             host=env("APP_HOST", "127.0.0.1"),
             port=int(env("APP_PORT", "8000")),
@@ -67,4 +75,9 @@ class Settings:
             smtp_port=int(env("SMTP_PORT", "465")),
             email_address=env("EMAIL_ADDRESS", ""),
             email_app_password=env("EMAIL_APP_PASSWORD", ""),
+            timezone=env("APP_TIMEZONE", ""),
+            calendar_provider=env("CALENDAR_PROVIDER", "mock").lower(),
+            google_client_secrets_file=_path(env("GOOGLE_CLIENT_SECRETS_FILE", "data/google_client_secret.json")),
+            google_token_file=_path(env("GOOGLE_TOKEN_FILE", "data/google_token.json")),
+            google_calendar_id=env("GOOGLE_CALENDAR_ID", "primary"),
         )

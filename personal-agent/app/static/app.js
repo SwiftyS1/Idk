@@ -77,6 +77,7 @@ async function loadApprovals() {
   $("approvals-card").hidden = list.length === 0;
   for (const a of list) {
     const li = el("li", { class: "approval" }, el("div", { class: "summary", text: a.summary }));
+    if (a.details) li.append(el("pre", { text: a.details }));
     if (a.preview) {
       li.append(el("pre", { text: `To: ${a.preview.to_addr}\nSubject: ${a.preview.subject}\n\n${a.preview.body}` }));
     }
@@ -132,6 +133,42 @@ async function addTask(ev) {
     $("task-title").value = "";
   } catch (e) { alert(e.message); }
   refreshAll();
+}
+
+// ---------------------------------------------------------------- calendar
+const fmtTime = (iso) => iso.slice(11, 16);
+function dayLabel(isoDate, today) {
+  const d = new Date(isoDate + "T12:00:00");
+  const diff = Math.round((d - new Date(today + "T12:00:00")) / 86400000);
+  const name = d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+  return diff === 0 ? `Today · ${name}` : diff === 1 ? `Tomorrow · ${name}` : name;
+}
+
+async function loadAgenda() {
+  const box = $("agenda");
+  try {
+    const r = await api("/api/agenda?days=7");
+    $("agenda-provider").textContent = r.provider === "mock" ? "sample calendar" : "Google Calendar";
+    box.replaceChildren();
+    if (!r.events.length) { box.append(el("div", { class: "empty", text: "Nothing in the next 7 days." })); return; }
+    let current = null, ul = null;
+    for (const e of r.events) {
+      const day = e.start.slice(0, 10) < state.today ? state.today : e.start.slice(0, 10);
+      if (day !== current) {
+        current = day;
+        box.append(el("h3", { text: dayLabel(day, state.today) }));
+        ul = el("ul", { class: "list" });
+        box.append(ul);
+      }
+      const when = e.all_day ? "All day" : `${fmtTime(e.start)}–${fmtTime(e.end)}`;
+      const info = el("div", { class: "ev-info" }, el("div", { class: "ev-title", text: e.title }));
+      const sub = [e.location, e.attendees.length ? `${e.attendees.length} guest(s)` : ""].filter(Boolean).join(" · ");
+      if (sub) info.append(el("div", { class: "mail-gist", text: sub }));
+      ul.append(el("li", { class: "event", title: `Event id ${e.id}` }, el("span", { class: "ev-time", text: when }), info));
+    }
+  } catch (e) {
+    box.replaceChildren(el("div", { class: "empty", text: e.message }));
+  }
 }
 
 // ---------------------------------------------------------------- inbox
@@ -215,7 +252,7 @@ async function importCsv(ev) {
 
 // ---------------------------------------------------------------- boot
 async function refreshAll() {
-  await Promise.allSettled([loadApprovals(), loadTasks(), loadInbox(), loadSpending()]);
+  await Promise.allSettled([loadApprovals(), loadTasks(), loadAgenda(), loadInbox(), loadSpending()]);
 }
 
 async function boot() {
@@ -235,9 +272,11 @@ async function boot() {
   try {
     const st = await api("/api/status");
     $("today-date").textContent = st.today;
+    state.today = st.today;
     const status = $("status");
     status.replaceChildren(el("span", { text: st.mode === "claude" ? `Claude (${st.model})` : "Offline mode" }),
-      el("span", { class: "badge", text: `email: ${st.email_provider}` }));
+      el("span", { class: "badge", text: `email: ${st.email_provider}` }),
+      el("span", { class: "badge", text: `calendar: ${st.calendar_provider}` }));
     state.mode = st.mode;
   } catch (e) { $("status").textContent = "Server unreachable: " + e.message; }
   greet();
@@ -246,7 +285,7 @@ async function boot() {
 
 function greet() {
   addMessage("bot", state.mode === "claude"
-    ? "Hi! I can manage your tasks, summarize and draft email, and track spending. Emails are only sent, and things only deleted, after you confirm."
+    ? "Hi! I can manage your tasks and calendar, summarize and draft email, and track spending. Emails, invitations and deletions only happen after you confirm."
     : "Hi! I'm in offline mode (no Claude credentials). Type \"help\" to see the commands I understand.");
 }
 

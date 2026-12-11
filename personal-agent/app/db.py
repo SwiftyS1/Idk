@@ -58,6 +58,17 @@ CREATE TABLE IF NOT EXISTS sent_mail (
     provider TEXT NOT NULL,
     sent_at TEXT NOT NULL
 );
+-- Sample calendar used by the mock calendar provider.
+CREATE TABLE IF NOT EXISTS calendar_events (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    start TEXT NOT NULL,                   -- ISO datetime with offset, or YYYY-MM-DD if all_day
+    end TEXT NOT NULL,                     -- exclusive end (all-day: the following date)
+    all_day INTEGER NOT NULL DEFAULT 0,
+    location TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    attendees TEXT NOT NULL DEFAULT '[]'   -- JSON list of email addresses
+);
 -- Sensitive actions wait here until the user presses Confirm in the UI.
 CREATE TABLE IF NOT EXISTS pending_actions (
     id INTEGER PRIMARY KEY,

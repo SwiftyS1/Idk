@@ -1,4 +1,5 @@
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 from types import SimpleNamespace
 
 import pytest
@@ -10,17 +11,19 @@ from app.main import create_app
 from app.services import Services
 
 TODAY = date(2026, 12, 11)  # a Friday
+TZ = ZoneInfo("America/New_York")
+NOW = datetime(2026, 12, 11, 8, 0, tzinfo=TZ)
 
 
 @pytest.fixture
 def settings(tmp_path):
-    return Settings(db_path=str(tmp_path / "test.db"),
+    return Settings(db_path=str(tmp_path / "test.db"), timezone="America/New_York",
                     allowed_hosts=("127.0.0.1", "localhost", "testserver"))
 
 
 @pytest.fixture
 def services(settings):
-    return Services(settings, today=lambda: TODAY)
+    return Services(settings, today=lambda: TODAY, now=lambda: NOW)
 
 
 def make_client(app):

@@ -72,6 +72,12 @@ button.link { background: none; color: var(--accent); padding: 4px 0; font-size:
 .flag.urgent { background: var(--over-bg); color: var(--over-ink); }
 .unread .mail-subj { font-weight: 700; }
 
+/* agenda */
+.event { display: flex; gap: 10px; }
+.ev-time { flex: 0 0 92px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ev-title { font-size: 14px; }
+#agenda h3:first-child { margin-top: 0; }
+
 /* approvals */
 .approvals { border: 2px solid var(--accent); }
 .approval .summary { font-weight: 600; }

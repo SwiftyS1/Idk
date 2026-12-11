@@ -23,7 +23,7 @@
       <form id="chat-form" class="chat-form">
         <label for="chat-input" class="sr-only">Message</label>
         <textarea id="chat-input" rows="2" maxlength="4000"
-          placeholder="e.g. Add a task to call the bank tomorrow · Summarize my inbox · I spent $18 on lunch"></textarea>
+          placeholder="e.g. Add a task to call the bank tomorrow · Find 30 minutes for a call tomorrow · I spent $18 on lunch"></textarea>
         <button type="submit" id="send-btn">Send</button>
       </form>
     </section>
@@ -47,6 +47,11 @@
           <button type="submit">Add</button>
         </form>
         <button type="button" class="link" id="show-all-tasks">Show all open tasks</button>
+      </section>
+
+      <section class="card" aria-label="Calendar">
+        <div class="card-head"><h2>Agenda</h2><span class="muted" id="agenda-provider"></span></div>
+        <div id="agenda"></div>
       </section>
 
       <section class="card" aria-label="Inbox">

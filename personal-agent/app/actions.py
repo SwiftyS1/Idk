@@ -9,18 +9,22 @@ Sensitive = sends something outside this machine, or cannot be undone:
 - send_email     (leaves the machine)
 - delete_task    (irreversible)
 - delete_expense (irreversible, money record)
+- create_event / update_event when the event has guests (Google emails them)
+- delete_event   (irreversible)
 """
 from __future__ import annotations
 
 import json
 import logging
 
+from .calendar_service import describe_event
 from .db import now_iso
 from .validation import ValidationError
 
 log = logging.getLogger("assistant.actions")
 
-SENSITIVE_KINDS = ("send_email", "delete_task", "delete_expense")
+SENSITIVE_KINDS = ("send_email", "delete_task", "delete_expense",
+                   "create_event", "update_event", "delete_event")
 
 
 class ActionService:
@@ -47,6 +51,18 @@ class ActionService:
         if kind == "delete_task":
             t = self.services.tasks.get(int(p["task_id"]))
             return f"Delete task #{t['id']}: \"{t['title']}\""
+        cal = self.services.calendar
+        if kind == "create_event":
+            ev = p["event"]
+            return f"Create {describe_event(ev)} and email invitations to {', '.join(ev['attendees'])}"
+        if kind == "update_event":
+            ev = cal.get(p["event_id"])
+            note = f" and notify {len(ev['attendees'])} guest(s)" if ev["attendees"] else ""
+            return f"Change {describe_event(ev)} to {describe_event({**ev, **p['changes']})}{note}"
+        if kind == "delete_event":
+            ev = cal.get(p["event_id"])
+            note = f" and notify {len(ev['attendees'])} guest(s)" if ev["attendees"] else ""
+            return f"Delete calendar event {describe_event(ev)}{note}"
         e = self.services.money.get(int(p["expense_id"]))
         return f"Delete expense #{e['id']}: {e['amount']} {e['merchant'] or e['category']} on {e['spent_on']}"
 
@@ -61,6 +77,11 @@ class ActionService:
                 a["preview"] = self.services.email.get_draft(int(a["payload"]["draft_id"]))
             except ValidationError:
                 a["preview"] = None
+        if a["kind"] == "create_event" and a["status"] == "pending":
+            ev = a["payload"]["event"]
+            a["details"] = "\n".join(x for x in (
+                f"Guests: {', '.join(ev['attendees'])}", ev["location"] and f"Where: {ev['location']}",
+                ev["description"] and f"\n{ev['description']}") if x)
         return a
 
     def pending(self) -> list[dict]:
@@ -103,4 +124,11 @@ class ActionService:
             return {"deleted_task": self.services.tasks.delete(int(p["task_id"]))}
         if kind == "delete_expense":
             return {"deleted_expense": self.services.money.delete(int(p["expense_id"]))}
+        cal = self.services.calendar
+        if kind == "create_event":
+            return {"created_event": cal.create(p["event"])}
+        if kind == "update_event":
+            return {"updated_event": cal.update(p["event_id"], p["changes"])}
+        if kind == "delete_event":
+            return {"deleted_event": cal.delete(p["event_id"])}
         raise ValidationError(f"unknown action kind {kind}")

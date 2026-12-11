@@ -4,6 +4,8 @@ from __future__ import annotations
 from datetime import date
 
 from .actions import ActionService
+from .calendar_service import (CalendarService, GoogleCalendarProvider, MockCalendarProvider,
+                               resolve_timezone)
 from .config import Settings
 from .db import Store
 from .email_service import EmailService, ImapSmtpProvider, MockEmailProvider
@@ -12,7 +14,8 @@ from .tasks import TaskService
 
 
 class Services:
-    def __init__(self, settings: Settings, today=date.today, email_provider=None):
+    def __init__(self, settings: Settings, today=date.today, email_provider=None,
+                 calendar_provider=None, now=None):
         self.settings = settings
         self.today = today
         self.store = Store(settings.db_path)
@@ -22,4 +25,9 @@ class Services:
             email_provider = (ImapSmtpProvider(settings) if settings.email_provider == "imap"
                               else MockEmailProvider(self.store))
         self.email = EmailService(self.store, email_provider)
+        self.tz = resolve_timezone(settings.timezone)
+        if calendar_provider is None:
+            calendar_provider = (GoogleCalendarProvider(settings) if settings.calendar_provider == "google"
+                                 else MockCalendarProvider(self.store, self.tz, today))
+        self.calendar = CalendarService(calendar_provider, self.tz, today=today, now=now)
         self.actions = ActionService(self)
