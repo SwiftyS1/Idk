@@ -1,0 +1,480 @@
+[
+ {
+  "in": "help",
+  "reply": "I'm in offline mode (no Claude API credentials), so I understand simple commands:\n- add task Pay rent tomorrow !high       - tasks / today / plan my day\n- agenda (next 7 days)                   - free time tomorrow for 60 min\n- add event Lunch with Sam tomorrow 12:30 for 45 min\n- done 3 (complete task 3)               - delete task 3 (asks for confirmation)\n- inbox / summarize my email             - read m1\n- spent 12.50 on lunch at Chipotle       - spending / budget alerts\n- budget Dining 300                      - delete expense 4 (asks for confirmation)\nSet ANTHROPIC_API_KEY (or run `ant auth login`) and restart for full natural-language chat.",
+  "tools_used": [],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "",
+  "reply": "I'm in offline mode (no Claude API credentials), so I understand simple commands:\n- add task Pay rent tomorrow !high       - tasks / today / plan my day\n- agenda (next 7 days)                   - free time tomorrow for 60 min\n- add event Lunch with Sam tomorrow 12:30 for 45 min\n- done 3 (complete task 3)               - delete task 3 (asks for confirmation)\n- inbox / summarize my email             - read m1\n- spent 12.50 on lunch at Chipotle       - spending / budget alerts\n- budget Dining 300                      - delete expense 4 (asks for confirmation)\nSet ANTHROPIC_API_KEY (or run `ant auth login`) and restart for full natural-language chat.",
+  "tools_used": [],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "   ",
+  "reply": "I'm in offline mode (no Claude API credentials), so I understand simple commands:\n- add task Pay rent tomorrow !high       - tasks / today / plan my day\n- agenda (next 7 days)                   - free time tomorrow for 60 min\n- add event Lunch with Sam tomorrow 12:30 for 45 min\n- done 3 (complete task 3)               - delete task 3 (asks for confirmation)\n- inbox / summarize my email             - read m1\n- spent 12.50 on lunch at Chipotle       - spending / budget alerts\n- budget Dining 300                      - delete expense 4 (asks for confirmation)\nSet ANTHROPIC_API_KEY (or run `ant auth login`) and restart for full natural-language chat.",
+  "tools_used": [],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "tasks",
+  "reply": "No open tasks.",
+  "tools_used": [
+   "list_tasks"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "plan my day",
+  "reply": "You have no open tasks.",
+  "tools_used": [
+   "prioritize_tasks"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "add task Pay rent tomorrow !high",
+  "reply": "Added task #1: Pay rent (due 2026-12-12), high priority.",
+  "tools_used": [
+   "add_task"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "add task call mom urgent",
+  "reply": "Added task #2: call mom, high priority.",
+  "tools_used": [
+   "add_task"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "add Water plants !low",
+  "reply": "Added task #3: Water plants, low priority.",
+  "tools_used": [
+   "add_task"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "todo: renew passport by 2026-12-20",
+  "reply": "Added task #4: renew passport (due 2026-12-20), medium priority.",
+  "tools_used": [
+   "add_task"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "remind me to stretch today",
+  "reply": "Added task #5: stretch (due 2026-12-11), medium priority.",
+  "tools_used": [
+   "add_task"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "task list",
+  "reply": "Added task #6: list, medium priority.",
+  "tools_used": [
+   "add_task"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "add task",
+  "reply": "Added task #7: task, medium priority.",
+  "tools_used": [
+   "add_task"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "add task !high",
+  "reply": "Sorry: missing required field 'title'",
+  "tools_used": [
+   "add_task"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "What's on today?",
+  "reply": "Open tasks:\n- #1 Pay rent [high] due 2026-12-12\n- #2 call mom [high]\n- #5 stretch [medium] due 2026-12-11\n- #4 renew passport [medium] due 2026-12-20\n- #6 list [medium]\n- #7 task [medium]\n- #3 Water plants [low]",
+  "tools_used": [
+   "list_tasks"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "my todos",
+  "reply": "Open tasks:\n- #1 Pay rent [high] due 2026-12-12\n- #2 call mom [high]\n- #5 stretch [medium] due 2026-12-11\n- #4 renew passport [medium] due 2026-12-20\n- #6 list [medium]\n- #7 task [medium]\n- #3 Water plants [low]",
+  "tools_used": [
+   "list_tasks"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "what should I do",
+  "reply": "Suggested order:\n1. #1 Pay rent (high priority, due in 1 day(s))\n2. #5 stretch (medium priority, due today)\n3. #2 call mom (high priority, no due date)\n4. #4 renew passport (medium priority)\n5. #6 list (medium priority, no due date)\n6. #7 task (medium priority, no due date)\n7. #3 Water plants (low priority, no due date)",
+  "tools_used": [
+   "prioritize_tasks"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "done 1",
+  "reply": "Marked task #1 as done.",
+  "tools_used": [
+   "complete_task"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "complete task #2",
+  "reply": "Marked task #2 as done.",
+  "tools_used": [
+   "complete_task"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "finished 3",
+  "reply": "Marked task #3 as done.",
+  "tools_used": [
+   "complete_task"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "done 999",
+  "reply": "Sorry: task 999 not found",
+  "tools_used": [
+   "complete_task"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "delete task 4",
+  "reply": "Delete task #4: \"renew passport\". This needs your confirmation: press Confirm in the Approvals panel.",
+  "tools_used": [
+   "delete_task"
+  ],
+  "pending": [
+   "Delete task #4: \"renew passport\""
+  ],
+  "mode": "offline"
+ },
+ {
+  "in": "delete expense 9",
+  "reply": "Sorry: expense 9 not found",
+  "tools_used": [
+   "delete_expense"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "inbox",
+  "reply": "6 message(s), 6 unread.\n\nUrgent:\n- [m4] IT Desk <it@work.example>: URGENT: password expires today - Action required: your work password expires today.\n\nProbably needs a reply:\n- [m1] Priya Shah <priya@example.com>: Quarterly report draft - Hi! Could you review the quarterly report draft before Friday?\n- [m3] Sam Lee <sam@example.org>: Dinner Saturday? - Hey, are you free for dinner on Saturday around 7?\n\nEverything else:\n- [m2] City Power <billing@citypower.example>: Your bill is ready\n- [m5] Deals Weekly <news@deals.example>: 50% off everything!!!\n- [m6] Dr. Gomez's Office <front@clinic.example>: Appointment reminder",
+  "tools_used": [
+   "list_emails"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "Summarize my e-mails",
+  "reply": "6 message(s), 6 unread.\n\nUrgent:\n- [m4] IT Desk <it@work.example>: URGENT: password expires today - Action required: your work password expires today.\n\nProbably needs a reply:\n- [m1] Priya Shah <priya@example.com>: Quarterly report draft - Hi! Could you review the quarterly report draft before Friday?\n- [m3] Sam Lee <sam@example.org>: Dinner Saturday? - Hey, are you free for dinner on Saturday around 7?\n\nEverything else:\n- [m2] City Power <billing@citypower.example>: Your bill is ready\n- [m5] Deals Weekly <news@deals.example>: 50% off everything!!!\n- [m6] Dr. Gomez's Office <front@clinic.example>: Appointment reminder",
+  "tools_used": [
+   "list_emails"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "read m4",
+  "reply": "From: IT Desk <it@work.example>\nSubject: URGENT: password expires today\n\nAction required: your work password expires today. Please reset it through the usual staff portal before end of day.",
+  "tools_used": [
+   "read_email"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "read email m1",
+  "reply": "From: Priya Shah <priya@example.com>\nSubject: Quarterly report draft\n\nHi! Could you review the quarterly report draft before Friday? The numbers in section 3 need a second pair of eyes. Let me know if Thursday afternoon works for a quick call.",
+  "tools_used": [
+   "read_email"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "read zz",
+  "reply": "Sorry: email zz not found",
+  "tools_used": [
+   "read_email"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "spent $12.50 on lunch at Chipotle",
+  "reply": "Logged $12.50 (Dining) as expense #1.",
+  "tools_used": [
+   "log_expense"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "paid 1,200 for rent",
+  "reply": "Logged $1,200.00 (Housing) as expense #2.",
+  "tools_used": [
+   "log_expense"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "log 5",
+  "reply": "Logged $5.00 (Other) as expense #3.",
+  "tools_used": [
+   "log_expense"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "expense 3.333 coffee",
+  "reply": "Logged $3.33 (Dining) as expense #4.",
+  "tools_used": [
+   "log_expense"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "spent 20 at Shell on the way home",
+  "reply": "Logged $20.00 (Transport) as expense #5.",
+  "tools_used": [
+   "log_expense"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "budget dining 10",
+  "reply": "Monthly budget for Dining set to 10.",
+  "tools_used": [
+   "set_budget"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "set budget groceries $1,000",
+  "reply": "Monthly budget for Groceries set to 1,000.",
+  "tools_used": [
+   "set_budget"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "budget food 400",
+  "reply": "Sorry: field 'category' must be one of ['Groceries', 'Dining', 'Transport', 'Housing', 'Utilities', 'Health', 'Shopping', 'Entertainment', 'Subscriptions', 'Travel', 'Education', 'Gifts', 'Other']",
+  "tools_used": [
+   "set_budget"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "spent 1 at cafe",
+  "reply": "Logged $1.00 (Dining) as expense #6.\nBudget alert: Dining: $16.83 spent, over the $10.00 budget by $6.83",
+  "tools_used": [
+   "log_expense"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "spending",
+  "reply": "2026-12: $1,241.83 across 6 expense(s).\n- Housing: $1,200.00\n- Transport: $20.00\n- Dining: $16.83 of $10.00\n- Other: $5.00\n- Groceries: $0.00 of $1,000.00\nAlert: Dining: $16.83 spent, over the $10.00 budget by $6.83\n(Informational tracking only, not financial advice.)",
+  "tools_used": [
+   "spending_summary"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "how much money?",
+  "reply": "2026-12: $1,241.83 across 6 expense(s).\n- Housing: $1,200.00\n- Transport: $20.00\n- Dining: $16.83 of $10.00\n- Other: $5.00\n- Groceries: $0.00 of $1,000.00\nAlert: Dining: $16.83 spent, over the $10.00 budget by $6.83\n(Informational tracking only, not financial advice.)",
+  "tools_used": [
+   "spending_summary"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "budget alerts",
+  "reply": "2026-12: $1,241.83 across 6 expense(s).\n- Housing: $1,200.00\n- Transport: $20.00\n- Dining: $16.83 of $10.00\n- Other: $5.00\n- Groceries: $0.00 of $1,000.00\nAlert: Dining: $16.83 spent, over the $10.00 budget by $6.83\n(Informational tracking only, not financial advice.)",
+  "tools_used": [
+   "spending_summary"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "agenda",
+  "reply": "Next 7 days:\n- [ev#1] \"Team stand-up\" Fri 2026-12-11 09:30–09:45 @ Video call\n- [ev#2] \"Lunch with Sam\" Fri 2026-12-11 12:30–13:30 @ Ramen place downtown\n- [ev#3] \"Focus time: quarterly report\" Sat 2026-12-12 10:00–12:00\n- [ev#4] \"Dentist cleaning\" Tue 2026-12-15 09:30–10:30 @ Dr. Gomez's Office\n- [ev#5] \"Mom's birthday\" 2026-12-17 (all day)",
+  "tools_used": [
+   "list_events"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "my calendar",
+  "reply": "Next 7 days:\n- [ev#1] \"Team stand-up\" Fri 2026-12-11 09:30–09:45 @ Video call\n- [ev#2] \"Lunch with Sam\" Fri 2026-12-11 12:30–13:30 @ Ramen place downtown\n- [ev#3] \"Focus time: quarterly report\" Sat 2026-12-12 10:00–12:00\n- [ev#4] \"Dentist cleaning\" Tue 2026-12-15 09:30–10:30 @ Dr. Gomez's Office\n- [ev#5] \"Mom's birthday\" 2026-12-17 (all day)",
+  "tools_used": [
+   "list_events"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "What's on my calendar?",
+  "reply": "Next 7 days:\n- [ev#1] \"Team stand-up\" Fri 2026-12-11 09:30–09:45 @ Video call\n- [ev#2] \"Lunch with Sam\" Fri 2026-12-11 12:30–13:30 @ Ramen place downtown\n- [ev#3] \"Focus time: quarterly report\" Sat 2026-12-12 10:00–12:00\n- [ev#4] \"Dentist cleaning\" Tue 2026-12-15 09:30–10:30 @ Dr. Gomez's Office\n- [ev#5] \"Mom's birthday\" 2026-12-17 (all day)",
+  "tools_used": [
+   "list_events"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "free",
+  "reply": "Free on 2026-12-11:\n- 09:00–09:30 (30 min)\n- 09:45–12:30 (165 min)\n- 13:30–18:00 (270 min)",
+  "tools_used": [
+   "find_free_time"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "free time today for 60 min",
+  "reply": "Free on 2026-12-11:\n- 09:45–12:30 (165 min)\n- 13:30–18:00 (270 min)",
+  "tools_used": [
+   "find_free_time"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "free on 2026-12-12 for 90 minutes",
+  "reply": "Free on 2026-12-12:\n- 12:00–18:00 (360 min)",
+  "tools_used": [
+   "find_free_time"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "free tomorrow?",
+  "reply": "Free on 2026-12-12:\n- 09:00–10:00 (60 min)\n- 12:00–18:00 (360 min)",
+  "tools_used": [
+   "find_free_time"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "free 2026-13-01",
+  "reply": "Sorry: date '2026-13-01' must be YYYY-MM-DD, today, tomorrow or yesterday",
+  "tools_used": [],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "add event Call with bank tomorrow 15:00 for 30 min",
+  "reply": "Added \"Call with bank\" Sat 2026-12-12 15:00–15:30 to your calendar.",
+  "tools_used": [
+   "create_event"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "schedule event Review today at 9:05",
+  "reply": "Added \"Review\" Fri 2026-12-11 09:05–10:05 to your calendar.",
+  "tools_used": [
+   "create_event"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "new event Party 2026-12-24",
+  "reply": "Added \"Party\" 2026-12-24 (all day) to your calendar.",
+  "tools_used": [
+   "create_event"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "add event Bad tomorrow 25:00",
+  "reply": "Sorry: 'tomorrowT25:00' must look like 2026-12-12T15:30 (or 2026-12-12 for all day)",
+  "tools_used": [
+   "create_event"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "add event No date here",
+  "reply": "Added task #8: event No date here, medium priority.",
+  "tools_used": [
+   "add_task"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "DONE 5",
+  "reply": "Marked task #5 as done.",
+  "tools_used": [
+   "complete_task"
+  ],
+  "pending": [],
+  "mode": "offline"
+ },
+ {
+  "in": "what's the weather?",
+  "reply": "I'm in offline mode (no Claude API credentials), so I understand simple commands:\n- add task Pay rent tomorrow !high       - tasks / today / plan my day\n- agenda (next 7 days)                   - free time tomorrow for 60 min\n- add event Lunch with Sam tomorrow 12:30 for 45 min\n- done 3 (complete task 3)               - delete task 3 (asks for confirmation)\n- inbox / summarize my email             - read m1\n- spent 12.50 on lunch at Chipotle       - spending / budget alerts\n- budget Dining 300                      - delete expense 4 (asks for confirmation)\nSet ANTHROPIC_API_KEY (or run `ant auth login`) and restart for full natural-language chat.",
+  "tools_used": [],
+  "pending": [],
+  "mode": "offline"
+ }
+]
