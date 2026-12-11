@@ -1,0 +1,5 @@
+# Runtime dependencies (tested with these versions on Python 3.13)
+anthropic>=2.20.0
+fastapi>=0.115
+uvicorn>=0.30
+python-multipart>=0.0.9

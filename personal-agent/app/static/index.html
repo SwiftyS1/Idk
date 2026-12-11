@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Personal Assistant</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1>Personal Assistant</h1>
+    <div class="status" id="status" aria-live="polite">Connecting…</div>
+  </header>
+
+  <main class="layout">
+    <section class="chat card" aria-label="Chat">
+      <div class="card-head">
+        <h2>Chat</h2>
+        <button type="button" class="link" id="reset-chat">New conversation</button>
+      </div>
+      <div id="messages" class="messages" role="log" aria-live="polite"></div>
+      <form id="chat-form" class="chat-form">
+        <label for="chat-input" class="sr-only">Message</label>
+        <textarea id="chat-input" rows="2" maxlength="4000"
+          placeholder="e.g. Add a task to call the bank tomorrow · Summarize my inbox · I spent $18 on lunch"></textarea>
+        <button type="submit" id="send-btn">Send</button>
+      </form>
+    </section>
+
+    <aside class="side">
+      <section class="card approvals" id="approvals-card" hidden aria-label="Waiting for your approval">
+        <div class="card-head"><h2>Waiting for your approval</h2></div>
+        <p class="hint">Nothing below happens until you press Confirm.</p>
+        <ul id="approvals" class="list"></ul>
+      </section>
+
+      <section class="card" aria-label="Today's tasks">
+        <div class="card-head"><h2>Today</h2><span class="muted" id="today-date"></span></div>
+        <ul id="tasks" class="list"></ul>
+        <form id="task-form" class="inline-form">
+          <label for="task-title" class="sr-only">New task</label>
+          <input id="task-title" maxlength="200" placeholder="Quick add task…">
+          <select id="task-priority" aria-label="Priority">
+            <option value="medium">Medium</option><option value="high">High</option><option value="low">Low</option>
+          </select>
+          <button type="submit">Add</button>
+        </form>
+        <button type="button" class="link" id="show-all-tasks">Show all open tasks</button>
+      </section>
+
+      <section class="card" aria-label="Inbox">
+        <div class="card-head"><h2>Inbox</h2><span class="muted" id="inbox-provider"></span></div>
+        <ul id="inbox" class="list"></ul>
+        <div id="drafts-wrap" hidden>
+          <h3>Drafts</h3>
+          <ul id="drafts" class="list"></ul>
+        </div>
+      </section>
+
+      <section class="card" aria-label="Spending">
+        <div class="card-head"><h2>Spending</h2><span class="muted" id="spend-month"></span></div>
+        <p class="total"><span id="spend-total">–</span> <span class="muted" id="spend-count"></span></p>
+        <ul id="alerts" class="alerts"></ul>
+        <div id="spend-chart" class="bars" role="table" aria-label="Spending by category"></div>
+        <form id="csv-form" class="inline-form">
+          <label for="csv-file" class="muted small">Import CSV (date, amount, merchant):</label>
+          <input id="csv-file" type="file" accept=".csv,text/csv">
+          <button type="submit">Import</button>
+        </form>
+        <p class="muted small">Informational tracking only, not financial advice.</p>
+      </section>
+    </aside>
+  </main>
+</body>
+</html>
