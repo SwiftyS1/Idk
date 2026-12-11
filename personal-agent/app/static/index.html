@@ -3,27 +3,40 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
   <title>Personal Assistant</title>
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/app.js" defer></script>
 </head>
 <body>
   <header class="topbar">
-    <h1>Personal Assistant</h1>
-    <div class="status" id="status" aria-live="polite">Connecting…</div>
+    <div class="brand">
+      <span class="core" aria-hidden="true"></span>
+      <h1>Assistant</h1>
+      <div class="status" id="status" aria-live="polite">Connecting…</div>
+    </div>
+    <div class="meter" id="meter" title="Tokens sent to Claude in this conversation, and the estimated cost at list prices" hidden>
+      <span class="meter-label">Tokens</span>
+      <span class="meter-value" id="meter-tokens">0</span>
+      <span class="meter-sub" id="meter-detail"></span>
+    </div>
   </header>
 
   <main class="layout">
     <section class="chat card" aria-label="Chat">
       <div class="card-head">
         <h2>Chat</h2>
-        <button type="button" class="link" id="reset-chat">New conversation</button>
+        <div class="head-actions">
+          <button type="button" class="ghost" id="briefing-btn" hidden>Briefing</button>
+          <button type="button" class="link" id="reset-chat">New conversation</button>
+        </div>
       </div>
       <div id="messages" class="messages" role="log" aria-live="polite"></div>
       <form id="chat-form" class="chat-form">
         <label for="chat-input" class="sr-only">Message</label>
         <textarea id="chat-input" rows="2" maxlength="4000"
-          placeholder="e.g. Add a task to call the bank tomorrow · Find 30 minutes for a call tomorrow · I spent $18 on lunch"></textarea>
+          placeholder="e.g. Remind me to call Sam at 5pm · Draft a reply to Sam · spent $18 at Chipotle"></textarea>
+        <button type="button" class="ghost mic" id="mic-btn" hidden aria-pressed="false" aria-label="Speak a message">Mic</button>
         <button type="submit" id="send-btn">Send</button>
       </form>
     </section>
@@ -47,6 +60,18 @@
           <button type="submit">Add</button>
         </form>
         <button type="button" class="link" id="show-all-tasks">Show all open tasks</button>
+      </section>
+
+      <section class="card" id="reminders-card" aria-label="Reminders" hidden>
+        <div class="card-head"><h2>Reminders</h2><button type="button" class="link" id="notify-btn" hidden>Allow desktop alerts</button></div>
+        <ul id="reminders" class="list"></ul>
+        <form id="reminder-form" class="inline-form">
+          <label for="reminder-text" class="sr-only">Reminder</label>
+          <input id="reminder-text" maxlength="300" placeholder="Call Sam">
+          <label for="reminder-when" class="sr-only">When</label>
+          <input id="reminder-when" class="when" maxlength="40" placeholder="in 20 min · 5pm · tomorrow 9am">
+          <button type="submit">Set</button>
+        </form>
       </section>
 
       <section class="card" aria-label="Calendar">
@@ -75,7 +100,27 @@
         </form>
         <p class="muted small">Informational tracking only, not financial advice.</p>
       </section>
+
+      <section class="card" id="notes-card" aria-label="Notes" hidden>
+        <div class="card-head"><h2>Notes</h2></div>
+        <form id="note-search" class="inline-form tight">
+          <label for="note-q" class="sr-only">Search notes</label>
+          <input id="note-q" type="search" maxlength="200" placeholder="Search notes…">
+        </form>
+        <ul id="notes" class="list"></ul>
+        <form id="note-form" class="inline-form">
+          <label for="note-text" class="sr-only">New note</label>
+          <input id="note-text" maxlength="1000" placeholder="Remember that…">
+          <button type="submit">Save</button>
+        </form>
+      </section>
+
+      <section class="card" aria-label="Skills">
+        <div class="card-head"><h2>Skills</h2><span class="muted small">switch features on or off</span></div>
+        <ul id="skills" class="list skills"></ul>
+      </section>
     </aside>
   </main>
+  <div id="toasts" class="toasts" role="status" aria-live="assertive"></div>
 </body>
 </html>

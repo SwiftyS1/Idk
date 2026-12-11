@@ -69,6 +69,26 @@ CREATE TABLE IF NOT EXISTS calendar_events (
     description TEXT NOT NULL DEFAULT '',
     attendees TEXT NOT NULL DEFAULT '[]'   -- JSON list of email addresses
 );
+-- Reminders skill: fire once at due_at (ISO datetime with offset).
+CREATE TABLE IF NOT EXISTS reminders (
+    id INTEGER PRIMARY KEY,
+    text TEXT NOT NULL,
+    due_at TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending', -- pending | fired | cancelled
+    created_at TEXT NOT NULL,
+    fired_at TEXT
+);
+-- Notes / memory skill: things the user asked the assistant to remember.
+CREATE TABLE IF NOT EXISTS notes (
+    id INTEGER PRIMARY KEY,
+    text TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+-- Small key/value settings (for example which skills are switched on).
+CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 -- Sensitive actions wait here until the user presses Confirm in the UI.
 CREATE TABLE IF NOT EXISTS pending_actions (
     id INTEGER PRIMARY KEY,
@@ -94,6 +114,9 @@ class Store:
         self.path = str(path)  # a file path (":memory:" is not supported: one connection per call)
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()  # serialises writes from the threadpool
+        # Bumped on every execute() (every write). The response cache keys on it, so a
+        # cached answer is never served after the underlying data changed.
+        self.version = 0
         with self.connect() as conn:
             conn.executescript(SCHEMA)
 
@@ -119,4 +142,6 @@ class Store:
 
     def execute(self, sql: str, params: tuple = ()) -> sqlite3.Cursor:
         with self.connect() as conn:
-            return conn.execute(sql, params)
+            cur = conn.execute(sql, params)
+            self.version += 1  # inside the lock: no lost increments
+            return cur

@@ -15,6 +15,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .agent import build_agent
 from .config import Settings
 from .services import Services
+from .skills import briefing
 from .validation import ValidationError
 
 STATIC = Path(__file__).parent / "static"
@@ -47,6 +48,19 @@ class ExpenseIn(BaseModel):
 class BudgetIn(BaseModel):
     category: str = Field(max_length=40)
     monthly_limit: float = Field(gt=0)
+
+
+class SkillToggleIn(BaseModel):
+    enabled: bool
+
+
+class ReminderIn(BaseModel):
+    text: str = Field(min_length=1, max_length=300)
+    when: str = Field(min_length=1, max_length=60)
+
+
+class NoteIn(BaseModel):
+    text: str = Field(min_length=1, max_length=1000)
 
 
 def create_app(settings: Settings | None = None, services: Services | None = None,
@@ -96,9 +110,16 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
         return FileResponse(STATIC / "index.html")
 
     # ----- status + chat
+    def require_skill(name: str) -> None:
+        if not services.skills.enabled(name):
+            raise HTTPException(409, f"The {name} skill is switched off.")
+
     @app.get("/api/status")
     def status():
+        saver = getattr(agent, "saver", None)
         return {"mode": agent.mode, "model": settings.model if agent.mode == "claude" else None,
+                "small_model": (saver.small_model or None) if saver else None,
+                "token_saver": bool(saver and saver.enabled),
                 "email_provider": services.email.provider.name, "currency": settings.currency,
                 "calendar_provider": services.calendar.provider.name,
                 "timezone": str(services.tz),
@@ -108,6 +129,65 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     @app.post("/api/chat")
     def chat(body: ChatIn):
         return agent.chat(body.conversation_id, body.message)
+
+    @app.get("/api/usage")
+    def usage(conversation_id: str | None = None):
+        meter = getattr(agent, "meter", None)
+        if meter is None:  # offline mode: nothing is sent to Claude
+            return {"mode": agent.mode, "total": None}
+        return {"mode": agent.mode, **meter.snapshot(conversation_id)}
+
+    # ----- skills
+    @app.get("/api/skills")
+    def skills():
+        return services.skills.list()
+
+    @app.post("/api/skills/{name}")
+    def toggle_skill(name: str, body: SkillToggleIn):
+        return services.skills.set(name, body.enabled)
+
+    @app.get("/api/briefing")
+    def get_briefing():
+        require_skill("briefing")
+        b = briefing.build(services)
+        return {**b, "text": briefing.render(b)}
+
+    @app.get("/api/reminders")
+    def reminders(status: str = "pending"):
+        require_skill("reminders")
+        return services.reminders.list(status)
+
+    @app.post("/api/reminders")
+    def add_reminder(body: ReminderIn):
+        require_skill("reminders")
+        return services.reminders.add(body.text, body.when)
+
+    @app.post("/api/reminders/due")
+    def due_reminders():
+        # POST, not GET: it marks the returned reminders as fired.
+        if not services.skills.enabled("reminders"):
+            return []
+        return services.reminders.due()
+
+    @app.post("/api/reminders/{reminder_id}/cancel")
+    def cancel_reminder(reminder_id: int):
+        require_skill("reminders")
+        return services.reminders.cancel(reminder_id)
+
+    @app.get("/api/notes")
+    def notes(q: str | None = None):
+        require_skill("memory")
+        return services.notes.search(q) if q else services.notes.list(50)
+
+    @app.post("/api/notes")
+    def add_note(body: NoteIn):
+        require_skill("memory")
+        return services.notes.add(body.text)
+
+    @app.post("/api/notes/{note_id}/delete")
+    def delete_note(note_id: int):
+        require_skill("memory")
+        return services.actions.propose("delete_note", {"note_id": note_id})
 
     @app.post("/api/chat/reset")
     def reset(body: dict | None = None):

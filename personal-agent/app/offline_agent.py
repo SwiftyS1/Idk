@@ -13,6 +13,7 @@ from datetime import datetime
 
 from .calendar_service import describe_event
 from .email_service import inbox_digest
+from .skills import SKILL_COMMANDS
 from .tools import execute_tool
 from .validation import ValidationError, parse_date
 
@@ -170,34 +171,70 @@ def _spending(m, turn):
     return "\n".join(lines)
 
 
-def _cmd(kind: str, pattern: str, handler, original_text: bool = False):
+def _cmd(kind: str, pattern: str, handler, original_text: bool = False, fast: bool = False):
     """kind: match | fullmatch | search. original_text=True matches the message as typed
     (case-insensitively, keeping the user's capitalisation in the groups); otherwise the
-    lower-cased message is matched."""
+    lower-cased message is matched. fast=True: exact enough to answer without Claude even
+    when Claude is available (the token saver's local shortcut)."""
     regex = re.compile(pattern, re.I if original_text else 0)
-    return getattr(regex, kind), original_text, handler
+    return getattr(regex, kind), original_text, handler, fast
 
 
 # Checked in order; the first match wins. The order matters: "add event" must come
 # before "add <task>", and specific commands before the broad keyword searches.
 COMMANDS = [
     _cmd("match", rf"^(?:add|new|schedule) event\s+(.+?)\s+{_DATE_WORDS}(?:\s+(?:at\s+)?"
-                  r"(\d{1,2}:\d{2}))?(?:\s+for\s+(\d+)\s*min(?:utes)?)?$", _add_event, original_text=True),
-    _cmd("fullmatch", r"(my )?(calendar|agenda|schedule|events|what'?s on my calendar\??)", _agenda),
+                  r"(\d{1,2}:\d{2}))?(?:\s+for\s+(\d+)\s*min(?:utes)?)?$", _add_event, original_text=True,
+         fast=True),
+    _cmd("fullmatch", r"(my )?(calendar|agenda|schedule|events|what'?s on my calendar\??)", _agenda, fast=True),
     _cmd("match", rf"^free(?: time)?(?:\s+(?:on\s+)?{_DATE_WORDS})?(?:\s+for\s+(\d+)\s*min(?:utes)?)?\??$",
-         _free_time),
+         _free_time, fast=True),
+    # Strict form first (safe to answer without Claude), then the looser offline form.
+    _cmd("match", r"^(?:add task|todo)[:\s]+(.+)$", _add_task, original_text=True, fast=True),
     _cmd("match", r"^(?:add task|add|todo|task|remind me to)[:\s]+(.+)$", _add_task, original_text=True),
-    _cmd("match", r"^(?:done|complete|finish(?:ed)?)(?: task)?\s+#?(\d+)$", _complete_task),
-    _cmd("match", r"^delete (task|expense)\s+#?(\d+)$", _delete),
+    _cmd("match", r"^(?:done|complete|finish(?:ed)?)(?: task)?\s+#?(\d+)$", _complete_task, fast=True),
+    _cmd("match", r"^delete (task|expense)\s+#?(\d+)$", _delete, fast=True),
     _cmd("search", r"\b(plan my day|prioriti[sz]e|what should i do)\b", _plan_day),
-    _cmd("fullmatch", r"(my )?(tasks|todos?|to-?do list|today|what'?s on (my list|today)\??)", _list_tasks),
+    _cmd("fullmatch", r"(my )?(tasks|todos?|to-?do list|today|what'?s on (my list|today)\??)", _list_tasks,
+         fast=True),
     _cmd("match", r"^read(?: email)?\s+(\S+)$", _read_email),
     _cmd("search", r"\b(inbox|e-?mails?|mail)\b", _inbox),
+    _cmd("match", r"^(?:spent|paid)\s+\$([\d,]+(?:\.\d{1,2})?)\s*(.*)$", _log_expense, original_text=True,
+         fast=True),
     _cmd("match", r"^(?:spent|paid|log|expense)\s+\$?([\d,]+(?:\.\d{1,2})?)\s*(.*)$", _log_expense,
          original_text=True),
-    _cmd("match", r"^(?:set )?budget\s+([a-z]+)\s+\$?([\d,]+(?:\.\d{1,2})?)$", _set_budget),
+    _cmd("match", r"^(?:set )?budget\s+([a-z]+)\s+\$?([\d,]+(?:\.\d{1,2})?)$", _set_budget, fast=True),
     _cmd("search", r"\b(spending|spent|budget|money|expenses?)\b", _spending),
 ]
+
+
+def _all_commands(services):
+    """Skill commands first (they are more specific, e.g. "remind me to X in 20 minutes"
+    must win over "remind me to X"), then the core commands. Skills that are switched
+    off are skipped. Yields (matcher, original_text, handler, fast)."""
+    for skill, matcher, original_text, handler in SKILL_COMMANDS:
+        if services.skills.enabled(skill):
+            yield matcher, original_text, handler, True
+    yield from COMMANDS
+
+
+def run_command(services, text: str, fast_only: bool = False) -> dict | None:
+    """Answer `text` with a local command. Returns None when no command matches
+    (with fast_only=True, only commands exact enough to skip Claude are tried)."""
+    turn = _Turn(services)
+    text = text.strip()
+    low = text.lower()
+    for matcher, original_text, handler, fast in _all_commands(services):
+        if fast_only and not fast:
+            continue
+        m = matcher(text if original_text else low)
+        if m:
+            try:
+                reply = handler(m, turn)
+            except ValidationError as e:
+                reply = f"Sorry: {e}"
+            return {"reply": reply, "tools_used": turn.tools, "pending_actions": turn.pending}
+    return None
 
 
 class LocalAgent:
@@ -210,19 +247,6 @@ class LocalAgent:
         pass
 
     def chat(self, conversation_id: str, text: str) -> dict:
-        turn = _Turn(self.s)
-        text = text.strip()
-        try:
-            reply = self._handle(text, turn)
-        except ValidationError as e:
-            reply = f"Sorry: {e}"
-        return {"reply": reply, "tools_used": turn.tools, "pending_actions": turn.pending,
-                "mode": self.mode}
-
-    def _handle(self, text: str, turn: _Turn) -> str:
-        low = text.lower()
-        for matcher, original_text, handler in COMMANDS:
-            m = matcher(text if original_text else low)
-            if m:
-                return handler(m, turn)
-        return OFFLINE_HELP
+        result = run_command(self.s, text) or {"reply": OFFLINE_HELP, "tools_used": [],
+                                               "pending_actions": []}
+        return {**result, "mode": self.mode}

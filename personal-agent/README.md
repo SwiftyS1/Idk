@@ -1,10 +1,10 @@
 # Personal Assistant
 
-A local, single-user AI assistant with a chat box and a dashboard for **tasks**, **calendar**,
-**email** and **personal spending**. Claude does the chatting and calls tools. Sending email and anything
+A local, single-user AI assistant with a chat box and a neon red-on-black dashboard for **tasks**,
+**calendar**, **email**, **personal spending**, **reminders** and **notes**. Claude does the chatting and calls tools. Sending email and anything
 that can't be undone wait for you to press **Confirm**. So do calendar invitations to other people.
 
-![Screenshot: chat on the left, approvals, today, inbox and spending panels on the right](docs/screenshot.png)
+![Screenshot: chat on the left with a token meter in the top bar; spending, notes and skill switches on the right](docs/screenshot.png)
 
 ## What it does
 
@@ -15,7 +15,63 @@ that can't be undone wait for you to press **Confirm**. So do calendar invitatio
 | Email | "summarize my inbox", "draft a reply to Priya saying Thursday works", "send it" | Inbox with gist + flags (urgent / needs reply / money), drafts, request send |
 | Money | "I spent $18 on lunch at Chipotle", "how's my spending this month?", "set a $300 dining budget" | Monthly total, bars by category with budget markers, budget alerts, CSV import |
 
-**Confirmation gate.** `send_email`, `delete_task`, `delete_expense` and `delete_event` only create
+### Skills (each can be switched on or off)
+
+Switch them in the **Skills** panel (saved in the database), or set the default with
+`DISABLED_SKILLS=web_lookup,voice` in `.env`. A switched-off skill's tools are not sent to Claude,
+its commands stop matching, its panel hides, and its API endpoints answer 409.
+
+| Skill | What it does | Try |
+|---|---|---|
+| Reminders | Timed reminders; the page checks every 30 s and shows an alert (plus a desktop notification if you allow it) | "remind me to stretch in 20 minutes", "remind me at 5pm to call Sam", "reminders", "cancel reminder 2" |
+| Notes & memory | Facts you want kept; Claude can save and search them. Deleting a note waits for Confirm | "remember that the gate code is 4412", "recall gate", "notes" |
+| Daily briefing | Focus tasks, today's events, unread/urgent mail, budget alerts and today's reminders in one summary, built locally | "good morning", "briefing", or the Briefing button |
+| Quick commands | Instant local answers | "time", "date", "calc 18% of 240", "what is 12*7", "what can you do" |
+| Web lookup | Claude may search the web (at most 3 searches a turn) for current facts. Needs Claude | "what time does the post office close today?" |
+| Voice input | A Mic button that types what you say into the chat box (the browser's speech recognition; Chrome sends audio to Google). Nothing is ever spoken back | the Mic button |
+
+### Token saver
+
+Claude calls are the only thing that cost money, so the app avoids or shrinks them
+(`app/token_saver.py`). All of it is on by default; `TOKEN_SAVER=off` restores the original behaviour.
+
+1. **Local commands.** Exact commands ("add task: …", "spent $18.40 at Chipotle", "done 3",
+   "remind me …", "time", "briefing") are answered on your machine: no Claude call.
+2. **Response cache.** The same question, with the same conversation so far and unchanged data,
+   within `RESPONSE_CACHE_TTL` seconds (default 300) reuses the answer. Only turns that just read
+   data are cached; a turn that changed anything never is.
+3. **Model routing.** Short, simple questions go to `ASSISTANT_SMALL_MODEL` (claude-haiku-5-5)
+   with effort `low` and `ASSISTANT_SMALL_MAX_TOKENS` (2048). Anything that drafts, plans,
+   explains, summarizes or searches goes to the main model.
+4. **Compact history.** Finished turns are kept as your message, the reply and a one-line log of
+   each tool call. Tool results, thinking and email text are not re-sent (email text is also never
+   carried into later turns, which helps against prompt injection). After `HISTORY_TURNS` (6) + 4
+   turns, the oldest 4 are folded into a short summary by the small model.
+5. **Prompt caching.** The system prompt has its own cache breakpoint and the conversation tail
+   uses automatic caching, so repeated prefixes are billed at the cache-read rate. The date goes in
+   the user message, not the system prompt, so the prefix stays the same all day.
+6. **Shorter prompt and tool descriptions, and output limits** (`ASSISTANT_MAX_TOKENS`, 8000).
+
+The **token meter** in the top bar shows this conversation's tokens, estimated cost at list prices,
+Claude calls and turns answered for free. Every reply is tagged with who answered it
+(`local · 0 tokens`, `cached · 0 tokens`, `haiku-5-5` or `opus-5-5`). `GET /api/usage` gives the totals.
+Logs record counts only, never content.
+
+**Measured savings** on a 14-turn sample conversation (`python scripts/token_report.py`; offline
+estimates with a scripted stand-in for Claude, about 4 characters per token, prompt caching simulated):
+
+| | Before (previous version) | Saver off | Saver on |
+|---|---:|---:|---:|
+| Claude requests | 30 | 30 | 21 |
+| Prompt tokens sent | 124,100 | 134,636 | 70,938 (−43% vs before) |
+| Output tokens | 796 | 796 | 583 |
+| Estimated cost | $0.0684 | $0.0735 | $0.0281 (−59% vs before) |
+| Turns answered without Claude | 0 | 0 | 5 (4 local, 1 cache) |
+
+"Saver off" is higher than "before" because it also sends the new skill tools. Thinking tokens are
+not modelled, so real costs are higher. The ratio is the useful part.
+
+**Confirmation gate.** `send_email`, `delete_task`, `delete_expense`, `delete_event` and `delete_note` only create
 a *pending action*. So does creating or moving a calendar event **that has guests**, because
 Google emails them. Events with no guests are created or moved directly, since you can undo that.
 A pending action appears in **Waiting for your approval** with a full preview (for email: recipient,
@@ -88,7 +144,8 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-The tests need no network and no credentials. The Claude loop runs against a scripted fake
+The tests need no network and no credentials. `tests/test_token_saver.py` includes the
+before/after measurement; run `python -m pytest tests/test_token_saver.py -s -k measured` to print it. The Claude loop runs against a scripted fake
 client, IMAP/SMTP run against fake servers, and the Google Calendar code runs against a fake API client.
 
 ## Architecture
@@ -99,8 +156,10 @@ browser (app/static: HTML + CSS + plain JS)
 FastAPI (app/main.py) ── security middleware: host allow-list, CSRF header, optional token, CSP
    │
    ├── agent.py    ClaudeAgent: manual tool-use loop on the Messages API (claude-opus-5-5)
+   ├── token_saver.py  local fast path, response cache, routing, compact history, usage meter
+   ├── skills/     optional skills (reminders, notes, briefing, quick, web, voice) with on/off switches
    ├── offline_agent.py  LocalAgent: offline fallback, an ordered table of command handlers
-   ├── tools.py    23 tools, each schema declared beside its handler (@tool); input validation;
+   ├── tools.py    31 tools, each schema declared beside its handler (@tool); input validation;
    │               sensitive tools only *queue*
    ├── actions.py  pending-action queue: propose / confirm (atomic, once) / cancel
    ├── tasks.py    TaskService     ─┐
@@ -155,7 +214,12 @@ Why these choices:
 - Calendar: only one calendar (`GOOGLE_CALENDAR_ID`) is read. Recurring events appear as
   individual occurrences, and moving one moves only that occurrence. There's no reminder setting,
   and free-time search ignores all-day events.
-- Chat history is kept in memory (lost on restart, last 20 conversations). Very long
-  conversations are not compacted.
+- Chat history is kept in memory (lost on restart, last 20 conversations).
+- Token numbers in the report are estimates from a scripted run. Real savings depend on your
+  conversations; watch the token meter. Prompt caching, the small model and web search have not
+  been checked against the live API from here.
+- Reminders alert only while the page is open (there's no background service or phone push).
+- The simple/complex router is a keyword rule, so some simple questions still go to the main model.
+- Voice input needs a browser with speech recognition (Chrome, Edge, Safari); Firefox hides the Mic button.
 - No bank connection: money data comes from chat, the API or CSV import. CSV dates must be YYYY-MM-DD.
 - Single user. There are no accounts. The optional token is a shared secret.

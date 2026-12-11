@@ -1,7 +1,7 @@
 """Wires the storage and the domain services together."""
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 from .actions import ActionService
 from .calendar_service import (CalendarService, GoogleCalendarProvider, MockCalendarProvider,
@@ -10,6 +10,9 @@ from .config import Settings
 from .db import Store
 from .email_service import EmailService, ImapSmtpProvider, MockEmailProvider
 from .money import MoneyService
+from .skills import SkillManager
+from .skills.notes import NoteService
+from .skills.reminders import ReminderService
 from .tasks import TaskService
 
 
@@ -30,4 +33,8 @@ class Services:
             calendar_provider = (GoogleCalendarProvider(settings) if settings.calendar_provider == "google"
                                  else MockCalendarProvider(self.store, self.tz, today))
         self.calendar = CalendarService(calendar_provider, self.tz, today=today, now=now)
+        self.now = now or (lambda: datetime.now(self.tz))  # aware, in the user's zone
+        self.skills = SkillManager(self.store, settings.disabled_skills)
+        self.reminders = ReminderService(self.store, self.now)
+        self.notes = NoteService(self.store)
         self.actions = ActionService(self)

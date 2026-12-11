@@ -53,6 +53,14 @@ class Settings:
     google_client_secrets_file: str = str(BASE_DIR / "data" / "google_client_secret.json")
     google_token_file: str = str(BASE_DIR / "data" / "google_token.json")
     google_calendar_id: str = "primary"
+    disabled_skills: str = ""               # comma-separated skill names to start switched off
+    # Token saver (see app/token_saver.py). TOKEN_SAVER=off restores the original behaviour.
+    token_saver: bool = True
+    small_model: str = "claude-haiku-5-5"   # for simple turns; empty = no routing
+    max_tokens: int = 8000                  # per response, main model (thinking included)
+    small_max_tokens: int = 2048            # per response, small model
+    history_turns: int = 6                  # recent turns kept word for word; older ones summarised
+    response_cache_ttl: int = 300           # seconds; 0 = no response cache
     # Host names the server answers to (guards against DNS-rebinding attacks).
     allowed_hosts: tuple[str, ...] = ("127.0.0.1", "localhost")
 
@@ -80,4 +88,11 @@ class Settings:
             google_client_secrets_file=_path(env("GOOGLE_CLIENT_SECRETS_FILE", "data/google_client_secret.json")),
             google_token_file=_path(env("GOOGLE_TOKEN_FILE", "data/google_token.json")),
             google_calendar_id=env("GOOGLE_CALENDAR_ID", "primary"),
+            disabled_skills=env("DISABLED_SKILLS", ""),
+            token_saver=env("TOKEN_SAVER", "on").lower() not in ("off", "0", "false", "no"),
+            small_model=env("ASSISTANT_SMALL_MODEL", "claude-haiku-5-5"),
+            max_tokens=int(env("ASSISTANT_MAX_TOKENS", "8000")),
+            small_max_tokens=int(env("ASSISTANT_SMALL_MAX_TOKENS", "2048")),
+            history_turns=int(env("HISTORY_TURNS", "6")),
+            response_cache_ttl=int(env("RESPONSE_CACHE_TTL", "300")),
         )

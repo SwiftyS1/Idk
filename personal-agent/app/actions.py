@@ -11,6 +11,7 @@ Sensitive = sends something outside this machine, or cannot be undone:
 - delete_expense (irreversible, money record)
 - create_event / update_event when the event has guests (Google emails them)
 - delete_event   (irreversible)
+- delete_note    (irreversible; notes/memory skill)
 """
 from __future__ import annotations
 
@@ -24,7 +25,7 @@ from .validation import ValidationError
 log = logging.getLogger("assistant.actions")
 
 SENSITIVE_KINDS = ("send_email", "delete_task", "delete_expense",
-                   "create_event", "update_event", "delete_event")
+                   "create_event", "update_event", "delete_event", "delete_note")
 
 
 class ActionService:
@@ -51,6 +52,9 @@ class ActionService:
         if kind == "delete_task":
             t = self.services.tasks.get(int(p["task_id"]))
             return f"Delete task #{t['id']}: \"{t['title']}\""
+        if kind == "delete_note":
+            n = self.services.notes.get(int(p["note_id"]))
+            return f"Delete note #{n['id']}: \"{n['text'][:80]}\""
         cal = self.services.calendar
         if kind == "create_event":
             ev = p["event"]
@@ -124,6 +128,8 @@ class ActionService:
             return {"deleted_task": self.services.tasks.delete(int(p["task_id"]))}
         if kind == "delete_expense":
             return {"deleted_expense": self.services.money.delete(int(p["expense_id"]))}
+        if kind == "delete_note":
+            return {"deleted_note": self.services.notes.delete(int(p["note_id"]))}
         cal = self.services.calendar
         if kind == "create_event":
             return {"created_event": cal.create(p["event"])}
