@@ -454,11 +454,16 @@ function renderLib(){
     a.querySelector(".tag").textContent=b.use;a.querySelector("h3").textContent=b.name;a.querySelector("p").textContent=b.summary;a.querySelector("pre").textContent=b.prompt;
     el.appendChild(a)});
 }
+// Match the composer settings to a library prompt's use case, and turn Beast on.
+const USE_SET={"Coding":{mode:"agent",target:"code"},"Writing":{mode:"writing"},"Research":{mode:"general"},"Planning & analysis":{mode:"general"}};
+function applyUse(use){const u=USE_SET[use]||{};st.mode=u.mode||st.mode;
+  st.target=u.target||(["code","image"].includes(st.target)?"claude":st.target);st.beast=true;
+  $("mode").value=st.mode;$("target").value=st.target;$("beast").checked=true;persist();paintModes()}
 renderLib();
 $("usef").onclick=e=>{const b=e.target.closest("button");if(!b)return;useF=b.dataset.u;renderLib()};
 $("lib").onclick=async e=>{const btn=e.target.closest("button[data-act]");if(!btn)return;
   const b=BEAST.find(x=>x.id===btn.closest("article").dataset.id);if(!b)return;
-  if(btn.dataset.act==="use"){$("raw").value=b.prompt;try{localStorage.setItem("ps-draft",b.prompt)}catch(e){}setOut(b.prompt);last=b.prompt;drawScore(b.prompt,null);showChanges(["Loaded the "+b.name+" beast mode prompt. Fill in the {{placeholders}}, or press the arrow to tailor it further."]);$("try").scrollIntoView();$("raw").focus({preventScroll:true});return}
+  if(btn.dataset.act==="use"){applyUse(b.use);$("raw").value=b.prompt;try{localStorage.setItem("ps-draft",b.prompt)}catch(e){}setOut(b.prompt);last=b.prompt;drawScore(b.prompt,null);showChanges(["Loaded the "+b.name+" beast mode prompt and set Mode, Target AI and Beast to match. Fill in the {{placeholders}}, or press the arrow to tailor it further."]);$("try").scrollIntoView();$("raw").focus({preventScroll:true});return}
   try{await navigator.clipboard.writeText(b.prompt);btn.textContent="Copied"}catch(err){btn.textContent="Copy failed: use Preview"}
   setTimeout(()=>btn.textContent="Copy",1800)};
 
