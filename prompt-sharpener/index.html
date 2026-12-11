@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prompt Sharpener</title>
+<meta name="claude:search" content="A prompt-improving bot: paste a rough request for an AI and it rewrites it into a clear, structured prompt with role, context, constraints and output format. Choose the target AI, optionally answer a few clarifying questions, and compare before-and-after quality scores. Similar to prompt optimizers and prompt engineering assistants.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1412);--ink:light-dark(#10201c,#e9f2ee);--mut:light-dark(#4d615b,#9fb3ac);--line:light-dark(#d9e3df,#22332e);--card:light-dark(#f4f8f6,#111d1a);--hero:#00463c;--lime:#e6f5c8;--coral:#ff6f59}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.05;margin:0}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+button,select,textarea,input{font:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header.hero{background:var(--hero);color:#fff;padding:28px 0 40px}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+.top h1{font-size:clamp(32px,5vw,48px);color:var(--lime)}
+.top p{margin:6px 0 0;color:#cfe3dc;max-width:60ch}
+.status{font-size:13px;color:#cfe3dc}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:stretch}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.pane{background:#0a3a32;border:1px solid #1d5a4e;border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:14px}
+.pane.out{background:#f7fbef;color:#10201c;border-color:#f7fbef}
+label.l{font-size:13px;font-weight:600;color:#cfe3dc}
+.out label.l{color:#4d615b}
+textarea{width:100%;min-height:190px;resize:vertical;border-radius:10px;border:1px solid #1d5a4e;background:#06302a;color:#fff;padding:14px;font-size:16px;line-height:1.5}
+textarea::placeholder{color:#8fb3a8}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:40px;padding:8px 14px;border-radius:999px;border:1px solid #2b6d5f;background:transparent;color:#e9f2ee;font-size:14px}
+.chip[aria-pressed=true]{background:var(--lime);color:#00463c;border-color:var(--lime);font-weight:600}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.go{min-height:48px;padding:0 22px;border-radius:10px;border:0;background:var(--coral);color:#1b0b07;font-weight:700;font-size:16px}
+.go:disabled{opacity:.6;cursor:progress}
+.ghost{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid currentColor;background:transparent;color:inherit;font-size:14px;font-weight:600}
+.toggle{display:flex;align-items:center;gap:8px;font-size:14px;color:#cfe3dc;min-height:44px}
+.toggle input{width:20px;height:20px;accent-color:var(--coral)}
+#result{flex:1;min-height:260px;white-space:pre-wrap;font-size:15px;line-height:1.6;background:#fff;border:1px solid #dbe6d2;border-radius:10px;padding:16px;margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;overflow:auto;max-height:520px}
+#result.empty{color:#6c7f78;font-family:Inter,sans-serif}
+.qs{display:none;flex-direction:column;gap:12px}
+.qs.on{display:flex}
+.q label{display:block;font-size:14px;font-weight:600;margin-bottom:4px;color:#e9f2ee}
+.q input{width:100%;min-height:44px;border-radius:8px;border:1px solid #1d5a4e;background:#06302a;color:#fff;padding:8px 12px;font-size:16px}
+.note{font-size:13px;color:#8fb3a8}
+.err{color:#ffb3a6;font-size:14px}
+section{padding:40px 0}
+section h2{font-size:clamp(26px,3.4vw,34px);margin-bottom:8px}
+section>.wrap>p{color:var(--mut);margin:0 0 22px;max-width:70ch}
+.score{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+@media(max-width:760px){.score{grid-template-columns:minmax(0,1fr)}}
+.big{display:flex;gap:24px;flex-wrap:wrap;margin-bottom:18px}
+.big div{font-size:14px;color:var(--mut)}
+.big b{display:block;font:700 44px/1 "Inter Tight",sans-serif;color:var(--ink)}
+.big .after b{color:var(--hero)}
+:root[data-theme=dark] .big .after b{color:var(--lime)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .big .after b{color:var(--lime)}}
+.bars{display:flex;flex-direction:column;gap:10px}
+.bar{display:grid;grid-template-columns:9em minmax(0,1fr);gap:10px;align-items:center;font-size:14px}
+.track{position:relative;height:22px;background:var(--card);border-radius:6px;overflow:hidden}
+.track i{position:absolute;inset:0 auto 0 0;border-radius:6px;transition:width .4s}
+.track .b{background:#b9c8c3;height:9px;top:0}
+.track .a{background:var(--hero);height:9px;top:auto;bottom:0}
+:root[data-theme=dark] .track .a{background:var(--lime)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .track .a{background:var(--lime)}}
+.key{font-size:13px;color:var(--mut);margin-top:8px}
+.key span{display:inline-block;width:12px;height:8px;border-radius:2px;margin:0 6px 0 12px;vertical-align:middle}
+ul.changes{margin:0;padding-left:20px}
+ul.changes li{margin-bottom:6px}
+.hist{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.hist button{text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;color:var(--ink);font-size:14px;min-height:44px}
+.hist button small{display:block;color:var(--mut);margin-top:6px}
+.tips{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px}
+.tips div{border-top:3px solid var(--hero);padding-top:10px}
+.tips h3{font-size:18px;margin-bottom:6px}
+.tips p{margin:0;color:var(--mut);font-size:15px}
+footer{padding:24px 0 40px;color:var(--mut);font-size:13px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>Prompt Sharpener</h1>
+        <p>Paste what you'd normally type into an AI. Get back a prompt with a clear goal, context, constraints and output format.</p>
+      </div>
+      <span class="status" id="status">Connecting to Claude…</span>
+    </div>
+    <div class="grid">
+      <form class="pane" id="form">
+        <label class="l" for="raw">Your rough prompt</label>
+        <textarea id="raw" placeholder="e.g. write me a landing page for my dog walking business"></textarea>
+        <div>
+          <label class="l">Target AI</label>
+          <div class="chips" id="target"></div>
+        </div>
+        <div>
+          <label class="l">Detail</label>
+          <div class="chips" id="detail"></div>
+        </div>
+        <div class="qs" id="qs"></div>
+        <div class="row">
+          <button class="go" id="go" type="submit">Sharpen prompt</button>
+          <label class="toggle"><input type="checkbox" id="ask"> Ask me questions first</label>
+        </div>
+        <div class="err" id="err" role="alert"></div>
+      </form>
+      <div class="pane out">
+        <div class="row" style="justify-content:space-between">
+          <label class="l" for="result">Sharpened prompt</label>
+          <div class="row">
+            <button class="ghost" id="again" type="button">Try again</button>
+            <button class="ghost" id="copy" type="button">Copy</button>
+          </div>
+        </div>
+        <pre id="result" class="empty" tabindex="0">Your improved prompt appears here.</pre>
+      </div>
+    </div>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <h2 id="verdict">How much clearer it got</h2>
+    <p>A quick check for the parts a strong prompt usually has. Grey is your original, green is the sharpened version.</p>
+    <div class="score">
+      <div>
+        <div class="big"><div>Before<b id="sb">–</b></div><div class="after">After<b id="sa">–</b></div></div>
+        <div class="bars" id="bars"></div>
+        <div class="key"><span style="background:#b9c8c3;margin-left:0"></span>Before<span style="background:var(--hero)"></span>After</div>
+      </div>
+      <div>
+        <h3 style="font-size:20px;margin-bottom:10px">What changed</h3>
+        <ul class="changes" id="changes"><li>Sharpen a prompt to see the edits explained.</li></ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section style="background:var(--card)">
+  <div class="wrap">
+    <h2>Recent prompts</h2>
+    <p>Saved in this browser only. Click one to load it back.</p>
+    <div class="hist" id="hist"></div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>What the sharpener adds</h2>
+    <p>The same habits prompt guides from AI labs recommend.</p>
+    <div class="tips">
+      <div><h3>A role and a goal</h3><p>Who the AI should act as, and the one outcome you need.</p></div>
+      <div><h3>Context</h3><p>Audience, background and why it matters, so answers aren't generic.</p></div>
+      <div><h3>Constraints</h3><p>Length, tone, must-haves and things to avoid.</p></div>
+      <div><h3>Output format</h3><p>Headings, a table, JSON or code: say exactly what shape you want back.</p></div>
+      <div><h3>Placeholders</h3><p>Details only you know are marked like {{your city}} so you can fill them in.</p></div>
+    </div>
+  </div>
+</section>
+<footer><div class="wrap">Works best with Claude connected. Without it, a built-in template does a basic restructure.</div></footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const TARGETS=[["claude","Claude"],["chatgpt","ChatGPT"],["gemini","Gemini"],["code","Coding agent"],["image","Image model"]];
+const DETAILS=[["concise","Concise"],["balanced","Balanced"],["thorough","Thorough"]];
+const CRIT=[
+  ["Clear goal",/\b(goal|task|objective|i need|you will|your job|create|write|build|generate|explain|summari[sz]e|analy[sz]e|design)\b/i],
+  ["Role",/\b(you are|act as|as an? (expert|senior|experienced|professional)|role)\b/i],
+  ["Context",/\b(context|background|audience|for (my|our|a|an)|because|who|users?|customers?)\b/i],
+  ["Constraints",/\b(must|should|avoid|don't|do not|no more than|at most|under \d|limit|only|constraints?|requirements?)\b/i],
+  ["Output format",/\b(format|bullet|table|json|markdown|headings?|sections?|list|steps|return|output)\b/i],
+  ["Tone & style",/\b(tone|style|voice|friendly|formal|casual|professional|playful|concise)\b/i],
+  ["Examples",/\b(example|e\.g\.|for instance|such as|like this)\b/i],
+  ["Success check",/\b(success|criteria|make sure|ensure|check|verify|quality)\b/i]
+];
+let st={target:"claude",detail:"balanced"};
+try{Object.assign(st,JSON.parse(localStorage.getItem("ps-opts")||"{}"))}catch(e){}
+let sample=null,busy=false,ctl=null,qsAsked=null,last=null;
+
+function chips(el,list,key){
+  el.innerHTML=list.map(([v,t])=>`<button type="button" class="chip" data-v="${v}" aria-pressed="${st[key]===v}">${t}</button>`).join('');
+  el.onclick=e=>{const b=e.target.closest('.chip');if(!b)return;st[key]=b.dataset.v;
+    el.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c===b));
+    try{localStorage.setItem("ps-opts",JSON.stringify({target:st.target,detail:st.detail}))}catch(e){}};
+}
+chips($("target"),TARGETS,"target");chips($("detail"),DETAILS,"detail");
+try{$("raw").value=localStorage.getItem("ps-draft")||""}catch(e){}
+$("raw").addEventListener("input",()=>{try{localStorage.setItem("ps-draft",$("raw").value)}catch(e){}});
+
+function score(t){return CRIT.map(([n,re])=>re.test(t||"")?1:0)}
+function pct(arr){return Math.round(arr.reduce((a,b)=>a+b,0)/arr.length*100)}
+function drawScore(before,after){
+  const b=score(before),a=after?score(after):null;
+  $("sb").textContent=pct(b)+"%";$("sa").textContent=a?pct(a)+"%":"–";
+  $("verdict").textContent=a?`From ${pct(b)}% to ${pct(a)}% of the essentials covered`:"How much clearer it got";
+  $("bars").innerHTML=CRIT.map(([n],i)=>`<div class="bar"><span>${n}</span><div class="track"><i class="b" style="width:${b[i]?100:4}%"></i><i class="a" style="width:${a?(a[i]?100:4):0}%"></i></div></div>`).join('');
+}
+drawScore("",null);
+
+const LABEL=Object.fromEntries(TARGETS);
+function system(raw,answers){
+  const tgt={
+    claude:"Claude (works well with XML-style tags like <context> and <instructions>, and with clear reasons behind rules)",
+    chatgpt:"ChatGPT (works well with markdown headings and numbered steps)",
+    gemini:"Gemini (works well with clear headings, explicit output format and examples)",
+    code:"an AI coding agent (needs repo/stack context, exact files or behaviour, acceptance criteria, tests to run, and what not to touch)",
+    image:"an image generation model (needs one dense descriptive paragraph: subject, setting, composition, lighting, style, colour palette, camera/lens or medium, aspect ratio; plus a short 'avoid' list)"
+  }[st.target];
+  const len={concise:"Keep it tight: under 120 words.",balanced:"Aim for 120–300 words.",thorough:"Be thorough: up to 500 words, with an example of the desired output if useful."}[st.detail];
+  return `You are an expert prompt engineer. Rewrite the user's rough prompt into an excellent prompt for ${tgt}.
+
+Rules:
+- Keep the user's intent exactly. Do not invent facts about them; where a detail only they know is missing, insert a placeholder like {{target audience}}.
+- Include, where relevant: a role, the goal, context/audience, step-by-step instructions, constraints (length, tone, must/avoid), the output format, and how to judge success.
+- Write the prompt in second person, addressed to the AI. ${len}
+- Do not answer the prompt yourself.
+
+Respond in exactly this layout and nothing else:
+===PROMPT===
+(the improved prompt)
+===CHANGES===
+- (3 to 5 short bullets, each naming one improvement you made)
+
+Rough prompt:
+"""
+${raw}
+"""${answers?`
+
+The user answered these clarifying questions:
+${answers}`:""}`;
+}
+
+function split(t){
+  const p=t.indexOf("===PROMPT==="),c=t.indexOf("===CHANGES===");
+  let prompt=p>=0?t.slice(p+12,c>=0?c:undefined):t, changes=c>=0?t.slice(c+13):"";
+  return {prompt:prompt.trim(),changes:changes.split("\n").map(s=>s.replace(/^\s*[-*•]\s*/,"").trim()).filter(Boolean)};
+}
+function showChanges(list){
+  const ul=$("changes");ul.textContent="";
+  (list.length?list:["No change notes returned."]).forEach(s=>{const li=document.createElement("li");li.textContent=s;ul.appendChild(li)});
+}
+
+function fallback(raw){
+  const t=st.target;
+  if(t==="image")return `${raw.trim()}, {{setting}}, {{style: e.g. watercolor / photoreal / anime}}, {{lighting}}, {{composition: close-up / wide shot}}, {{colour palette}}, highly detailed, aspect ratio {{16:9}}.\nAvoid: blurry, extra limbs, text, watermark.`;
+  const xml=t==="claude";
+  const sec=(n,b)=>xml?`<${n.toLowerCase().replace(/ /g,"_")}>\n${b}\n</${n.toLowerCase().replace(/ /g,"_")}>`:`## ${n}\n${b}`;
+  return [
+    `You are an experienced {{relevant expert}}.`,
+    sec("Task",raw.trim()),
+    sec("Context",t==="code"?"Stack: {{language / framework}}\nRelevant files: {{paths}}\nCurrent behaviour: {{what happens now}}":"Audience: {{who this is for}}\nBackground: {{why you need it}}"),
+    sec("Constraints",t==="code"?"- Change only what is needed\n- Keep existing tests passing\n- Ask before adding dependencies":"- Tone: {{friendly / formal}}\n- Length: {{e.g. under 300 words}}\n- Avoid: {{anything to leave out}}"),
+    sec("Output format",t==="code"?"A short plan, then the code changes, then how you verified them.":"{{e.g. bullet list / table / headings}}"),
+    "Before you finish, check the result meets every constraint above. If anything is unclear, ask me first."
+  ].join("\n\n");
+}
+
+async function askQuestions(raw){
+  const prompt=`A user wants help writing a prompt for ${LABEL[st.target]}. Their rough prompt is:\n"""\n${raw}\n"""\nList the 3 most useful clarifying questions whose answers would most improve the prompt (audience, goal, constraints, format...). Reply with only a JSON array of 3 short question strings.`;
+  let arr;
+  try{arr=await sample.json(prompt,{modelTier:"quick"})}catch(e){const r=await sample(prompt,{modelTier:"quick"});arr=JSON.parse((r.text.match(/\[[\s\S]*\]/)||["[]"])[0])}
+  arr=(Array.isArray(arr)?arr:[]).filter(q=>typeof q==="string").slice(0,4);
+  const box=$("qs");box.textContent="";
+  arr.forEach((q,i)=>{const d=document.createElement("div");d.className="q";
+    const l=document.createElement("label");l.htmlFor="q"+i;l.textContent=q;
+    const inp=document.createElement("input");inp.id="q"+i;inp.placeholder="Optional";
+    d.append(l,inp);box.appendChild(d)});
+  const n=document.createElement("div");n.className="note";n.textContent="Answer what you can, then press Sharpen again.";box.appendChild(n);
+  box.classList.add("on");qsAsked={raw,qs:arr};
+  $("go").textContent="Sharpen with answers";
+  box.querySelector("input")?.focus();
+}
+
+function save(raw,out){
+  let h=[];try{h=JSON.parse(localStorage.getItem("ps-hist")||"[]")}catch(e){}
+  h.unshift({raw,out,target:st.target,at:Date.now()});h=h.slice(0,12);
+  try{localStorage.setItem("ps-hist",JSON.stringify(h))}catch(e){}
+  renderHist();
+}
+function renderHist(){
+  let h=[];try{h=JSON.parse(localStorage.getItem("ps-hist")||"[]")}catch(e){}
+  const el=$("hist");el.textContent="";
+  if(!h.length){const p=document.createElement("p");p.style.color="var(--mut)";p.style.margin="0";p.textContent="Nothing yet.";el.appendChild(p);return}
+  h.forEach(it=>{const b=document.createElement("button");b.type="button";
+    b.textContent=String(it.raw||"").slice(0,110)+(String(it.raw||"").length>110?"…":"");
+    const s=document.createElement("small");s.textContent=(LABEL[it.target]||"")+" · "+new Date(it.at).toLocaleString();b.appendChild(s);
+    b.onclick=()=>{$("raw").value=it.raw;setOut(it.out);drawScore(it.raw,it.out);showChanges(["Loaded from history."]);window.scrollTo({top:0,behavior:"smooth"})};
+    el.appendChild(b)});
+}
+renderHist();
+
+function setOut(t){const r=$("result");r.classList.toggle("empty",!t);r.textContent=t||"Your improved prompt appears here."}
+
+async function run(){
+  const raw=$("raw").value.trim();$("err").textContent="";
+  if(!raw){$("err").textContent="Type a rough prompt first.";$("raw").focus();return}
+  if(busy){ctl?.abort();return}
+  if(!sample){const out=fallback(raw);setOut(out);last=out;drawScore(raw,out);
+    showChanges(["Wrapped your request in a role, task, context, constraints and output format.","Added {{placeholders}} for details only you know: fill them in before using it."]);save(raw,out);return}
+  const wantQs=$("ask").checked&&!(qsAsked&&qsAsked.raw===raw);
+  busy=true;$("go").textContent="Stop";
+  try{
+    if(wantQs){setOut("");$("result").textContent="Thinking of questions…";await askQuestions(raw);setOut("");return}
+    let answers="";
+    if(qsAsked&&qsAsked.raw===raw){answers=qsAsked.qs.map((q,i)=>{const v=$("q"+i)?.value.trim();return v?`Q: ${q}\nA: ${v}`:""}).filter(Boolean).join("\n")}
+    ctl=new AbortController();setOut("");$("result").textContent="Thinking…";
+    const r=await sample(system(raw,answers),{signal:ctl.signal,cache:false,onText:({text})=>{$("result").classList.remove("empty");$("result").textContent=split(text).prompt||"Thinking…"}});
+    const {prompt,changes}=split(r.text);
+    setOut(prompt);last=prompt;drawScore(raw,prompt);showChanges(changes);save(raw,prompt);
+    if(r.truncated)$("err").textContent="The answer was cut short. Try Concise.";
+    $("qs").classList.remove("on");qsAsked=null;
+  }catch(e){
+    if(e&&e.name==="AbortError"){$("err").textContent="Stopped."}
+    else if(e&&e.code==="rate_limited"){$("err").textContent="Too many requests. Wait a minute and try again."}
+    else if(e&&e.code==="not_granted"){sample=null;$("status").textContent="Claude not available: using built-in template";run();}
+    else{$("err").textContent="Something went wrong: "+((e&&e.message)||"unknown error")}
+  }finally{busy=false;ctl=null;$("go").textContent=qsAsked?"Sharpen with answers":"Sharpen prompt"}
+}
+$("form").addEventListener("submit",e=>{e.preventDefault();run()});
+$("raw").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.metaKey||e.ctrlKey)){e.preventDefault();run()}});
+$("again").onclick=()=>{qsAsked=null;$("qs").classList.remove("on");run()};
+$("copy").onclick=async()=>{const t=last||($("result").classList.contains("empty")?"":$("result").textContent);if(!t)return;
+  try{await navigator.clipboard.writeText(t);$("copy").textContent="Copied"}catch(e){const s=getSelection(),r=document.createRange();r.selectNodeContents($("result"));s.removeAllRanges();s.addRange(r);$("copy").textContent="Selected: press Ctrl+C"}
+  setTimeout(()=>$("copy").textContent="Copy",1800)};
+
+(async()=>{
+  try{sample=window.claude&&await window.claude.use("sample")}catch(e){sample=null}
+  $("status").textContent=sample?"Powered by Claude · Ctrl+Enter to sharpen":"Claude not connected: using built-in template";
+  if(!sample)$("ask").parentElement.style.display="none";
+})();
+}
+</script>
+</body>
+</html>
