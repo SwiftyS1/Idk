@@ -99,8 +99,9 @@ browser (app/static: HTML + CSS + plain JS)
 FastAPI (app/main.py) ── security middleware: host allow-list, CSRF header, optional token, CSP
    │
    ├── agent.py    ClaudeAgent: manual tool-use loop on the Messages API (claude-opus-5-5)
-   │               LocalAgent: offline rule-based fallback
-   ├── tools.py    23 tool schemas + validating dispatcher (sensitive tools only *queue*)
+   ├── offline_agent.py  LocalAgent: offline fallback, an ordered table of command handlers
+   ├── tools.py    23 tools, each schema declared beside its handler (@tool); input validation;
+   │               sensitive tools only *queue*
    ├── actions.py  pending-action queue: propose / confirm (atomic, once) / cancel
    ├── tasks.py    TaskService     ─┐
    ├── money.py    MoneyService     ├── db.py: one local SQLite file (data/assistant.db)
@@ -118,6 +119,8 @@ Why these choices:
   inside an email. A button click from your browser can't.
 - **Money in integer cents.** No floating-point rounding errors.
 - **Offline mode.** The app is still useful, and fully testable, without an API key.
+- **Characterization tests.** `tests/golden/` pins the exact tool definitions, every tool's
+  output and the offline agent's replies, so refactors can prove they changed nothing.
 
 ## Security and privacy
 
