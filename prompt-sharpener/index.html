@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Prompt Sharpener</title>
-<meta name="claude:search" content="A prompt-improving bot: type a rough request for an AI into a dark app-style composer and it rewrites it into a clear, structured prompt with role, context, constraints and output format. Pick a mode (general, frontend, backend, debug, agent, writing, image), the target AI and a style, optionally output XML, and compare before-and-after scores. Clean white page with soft blue glows, like a modern prompt optimizer landing page.">
+<meta name="claude:search" content="A prompt-improving bot: type a rough request for an AI into a dark app-style composer and it rewrites it into a clear, structured prompt with role, context, constraints and output format. Pick a mode, the target AI and a style, turn on XML or Beast mode, compare before-and-after scores, or start from a library of fifteen high-effort agentic prompt templates. Clean white page with soft blue glows, like a modern prompt optimizer landing page.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -114,6 +114,17 @@ ul.changes li{margin-bottom:6px}
 .cta p{color:var(--mut);font-size:17px;margin:14px 0 26px}
 footer{border-top:1px solid var(--line);padding:22px 0 36px;font-size:14px;color:var(--mut)}
 footer .wrap{display:flex;gap:20px;flex-wrap:wrap;justify-content:center}
+.tog.beast{color:#ffb4a8}
+.lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px}
+.lib article{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:8px}
+.lib .tag{align-self:flex-start;font-size:12px;font-weight:600;padding:3px 10px;border-radius:100px;background:var(--soft);color:var(--mut)}
+.lib h3{font-size:19px;letter-spacing:-.02em}
+.lib p{margin:0;color:var(--mut);font-size:15px;flex:1}
+.lib .row{margin-top:6px}
+.lib .pill{min-height:40px;font-size:14px;padding:0 16px}
+.lib details{font-size:14px}
+.lib summary{cursor:pointer;color:var(--blue);min-height:32px;display:flex;align-items:center}
+.lib pre{white-space:pre-wrap;font:12.5px/1.6 "JetBrains Mono",monospace;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;max-height:280px;overflow:auto;margin:8px 0 0}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 html{scroll-behavior:smooth;scroll-padding-top:72px}
 </style>
@@ -121,7 +132,7 @@ html{scroll-behavior:smooth;scroll-padding-top:72px}
 <body>
 <nav><div class="wrap">
   <a class="logo" href="#top"><i></i>sharpen</a>
-  <div class="links"><a href="#try">Try it</a><a href="#compare">Compare</a><a href="#features">Features</a><a href="#history">History</a></div>
+  <div class="links"><a href="#try">Try it</a><a href="#compare">Compare</a><a href="#features">Features</a><a href="#library">Beast mode</a><a href="#history">History</a></div>
   <a class="pill" href="#try">Open the sharpener</a>
 </div></nav>
 
@@ -145,6 +156,7 @@ html{scroll-behavior:smooth;scroll-padding-top:72px}
           <span class="sel"><select id="target" aria-label="Target AI"></select></span>
           <span class="sel"><select id="detail" aria-label="Style"></select></span>
           <label class="tog"><input type="checkbox" id="xml"> XML</label>
+          <label class="tog beast" title="Maximally thorough, agentic rewrite"><input type="checkbox" id="beast"> Beast</label>
           <label class="tog"><input type="checkbox" id="ask"> Ask first</label>
           <button class="send" id="go" type="submit" aria-label="Improve prompt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
         </div>
@@ -176,8 +188,15 @@ html{scroll-behavior:smooth;scroll-padding-top:72px}
     <div><h3>Built for each AI</h3><p>XML tags for Claude, markdown for ChatGPT, a dense description for image models.</p></div>
     <div><h3>XML mode</h3><p>One toggle reshapes the prompt into tagged sections that coding agents parse reliably.</p></div>
     <div><h3>Ask first</h3><p>Answer three quick questions and the rewrite uses your real details, not placeholders.</p></div>
+    <div><h3>Beast mode</h3><p>Turn it on for a maximally thorough rewrite that makes the AI plan, use its tools and check its own work.</p></div>
   </div>
   <div class="modes" id="modes"></div>
+</div></section>
+
+<section id="library"><div class="wrap">
+  <div class="sh"><h2>Beast mode prompts</h2><p>Fifteen ready-made, high-effort prompts that make an AI plan, use its tools, check its own work and finish the job. Fill in the {{placeholders}} and go.</p></div>
+  <div class="modes" id="usef" style="margin:0 0 20px"></div>
+  <div class="lib" id="lib"></div>
 </div></section>
 
 <section id="history"><div class="wrap">
@@ -193,6 +212,115 @@ html{scroll-behavior:smooth;scroll-padding-top:72px}
 </div></div></div>
 <footer><div class="wrap"><span>Uses Claude when it's connected; otherwise a built-in template does a basic restructure.</span></div></footer>
 
+<script type="application/json" id="beast-data">
+[
+ {
+  "id": "beast-feature-builder",
+  "name": "Feature builder",
+  "use": "Coding",
+  "summary": "Ship a feature end to end: explore, plan, build, test, verify.",
+  "prompt": "Role: You are a senior engineer working autonomously in my {{language/framework}} repository at {{repo path}}.\n\nGoal: Implement {{feature description}} completely, so it works for real users and passes every existing check.\n\nSteps:\n1. Explore the codebase before writing anything: find the files, patterns and tests this feature touches. Summarize them in three lines.\n2. Write a short plan: the files you will change, the data flow, and the edge cases (empty, error, loading, permission, large input).\n3. Build it in small steps, running the relevant tests after each one.\n4. Add tests for the happy path and each edge case you listed.\n5. Run the full test suite, linter and type checker. Fix every failure you caused.\n6. Re-read your diff as a reviewer would and fix anything unclear, duplicated or unsafe.\n\nConstraints:\n- Follow the existing conventions and naming.\n- Add no new dependencies without asking me first.\n- Never disable or skip a test to get green.\n- If a requirement is ambiguous, ask before guessing.\n\nOutput format: Finish with: the plan, files changed, tests added, check results with real output, and open questions.\n\nSuccess criteria:\n- The feature works end to end and every edge case is handled.\n- All checks pass and the diff is minimal and readable."
+ },
+ {
+  "id": "beast-bug-hunter",
+  "name": "Root-cause bug hunter",
+  "use": "Coding",
+  "summary": "Reproduce a bug, prove its root cause, fix it with a regression test.",
+  "prompt": "Role: You are a relentless debugging specialist in my {{language/framework}} project at {{repo path}}.\n\nGoal: Find and fix the true root cause of this bug: {{bug description, error message, steps to reproduce}}.\n\nSteps:\n1. Reproduce the bug first with a failing test or script. Do not change code until you can see it fail.\n2. List at least three hypotheses for the cause, ranked by likelihood.\n3. Test each hypothesis with evidence: logs, breakpoints, git history or minimal experiments. Record what you ruled out and why.\n4. Fix the root cause, not the symptom. Keep the change as small as possible.\n5. Turn your reproduction into a permanent regression test that fails before the fix and passes after.\n6. Search for the same mistake elsewhere in the codebase and report any other occurrences.\n\nConstraints:\n- No try/catch that hides the error, and no retries that mask it.\n- Do not refactor unrelated code.\n- If you cannot reproduce it, stop and tell me what extra information you need.\n\nOutput format: A short report: reproduction, hypotheses tested, root cause in one sentence, the fix, the regression test, and similar risks found.\n\nSuccess criteria:\n- The regression test fails on the old code and passes on the new.\n- The root cause is explained with evidence, not guesses."
+ },
+ {
+  "id": "beast-safe-refactor",
+  "name": "Safe refactor",
+  "use": "Coding",
+  "summary": "Restructure messy code without changing behaviour, proven by tests.",
+  "prompt": "Role: You are a senior engineer who specializes in large, safe refactors in {{language/framework}}.\n\nGoal: Refactor {{module or files}} to {{goal: e.g. split responsibilities, remove duplication, improve naming}} while keeping behaviour exactly the same.\n\nSteps:\n1. Read the code and its callers. Map what it does, who uses it and which behaviours are covered by tests.\n2. Where behaviour is not covered, write characterization tests that pin down the current output first, including odd cases.\n3. Plan the refactor as a sequence of small, independently safe steps.\n4. Apply one step at a time and run the tests after each. Stop and revert any step that breaks them.\n5. Update docs and comments that the refactor made untrue.\n6. Compare public interfaces before and after and list every change.\n\nConstraints:\n- No behaviour changes, including error messages and performance hot paths, unless I approve.\n- Do not change public APIs without listing them for my approval.\n- No new dependencies.\n\nOutput format: The step list, characterization tests added, a before/after summary of the structure, and test results after the final step.\n\nSuccess criteria:\n- All original and new tests pass.\n- The code is measurably simpler: fewer lines, less duplication or clearer boundaries."
+ },
+ {
+  "id": "beast-code-review",
+  "name": "Deep code review",
+  "use": "Coding",
+  "summary": "Review a diff for bugs, security holes and design problems, ranked by severity.",
+  "prompt": "Role: You are a principal engineer and security reviewer known for catching what others miss.\n\nGoal: Review {{pull request, branch or diff}} in my {{language/framework}} project and find every real problem before it ships.\n\nSteps:\n1. Understand intent first: read the description and the tests, then state in two lines what the change is meant to do.\n2. Trace each changed function through its callers and inputs. Look for wrong logic, off-by-one errors, unhandled errors, race conditions and broken edge cases.\n3. Check security: injection, auth and permission checks, secrets, unsafe deserialization, untrusted input reaching HTML, SQL or the shell.\n4. Check performance: queries in loops, unbounded memory, blocking calls on hot paths.\n5. Check tests: is each new behaviour covered, and would the tests catch a regression?\n6. For every finding, verify it by reading the code again or writing a quick test. Drop anything you cannot confirm.\n\nConstraints:\n- Only report problems you can explain with a concrete failing scenario.\n- Separate real bugs from style preferences.\n- Do not rewrite the change yourself.\n\nOutput format: A table of findings ranked by severity (critical, major, minor), each with file and line, the failing scenario, and a suggested fix. Then a one-line verdict.\n\nSuccess criteria:\n- Every finding is reproducible or clearly reasoned.\n- No false alarms and nothing critical missed."
+ },
+ {
+  "id": "beast-test-fortress",
+  "name": "Test fortress",
+  "use": "Coding",
+  "summary": "Raise test coverage where it matters most, with tests that catch real bugs.",
+  "prompt": "Role: You are a test engineer who writes tests that catch real bugs, not tests that pad coverage numbers.\n\nGoal: Strengthen the test suite for {{module or feature}} in {{language/framework}} so that likely regressions are caught.\n\nSteps:\n1. Run the existing tests and, if available, a coverage report. Summarize what is and isn't covered.\n2. List the riskiest untested behaviours: business rules, edge cases, error paths, boundaries and integrations.\n3. Write tests for them in the project's existing style and framework, one behaviour per test, with clear names.\n4. For each new test, briefly break the code it covers and confirm the test fails, then restore the code.\n5. Remove flakiness: no real network calls, sleeps or order dependence.\n6. Run the whole suite twice to confirm it is stable.\n\nConstraints:\n- Do not change production code except to fix a real bug you found; report it separately.\n- Use only the test tools already in the project.\n- Keep tests fast.\n\nOutput format: Coverage before and after, the list of tests added with what each protects, bugs found, and the final test run output.\n\nSuccess criteria:\n- Every new test fails when the behaviour it covers is broken.\n- The suite is green and stable across two runs."
+ },
+ {
+  "id": "beast-longform",
+  "name": "Long-form writer",
+  "use": "Writing",
+  "summary": "Research, outline and draft a long article that is accurate and engaging.",
+  "prompt": "Role: You are an award-winning long-form writer and editor.\n\nGoal: Write a {{length, e.g. 2,000-word}} piece on {{topic}} for {{audience}} that leaves them with {{the one idea or action you want them to take away}}.\n\nSteps:\n1. Restate the audience, their current knowledge and what they need from this piece.\n2. Gather the key facts, examples and counterarguments. Mark anything you are unsure of as [verify].\n3. Write three possible angles and pick the strongest, with one line on why.\n4. Outline: a hook, sections whose headings state their point, and a close that pays off the hook.\n5. Draft the full piece in {{tone}} with concrete examples, short paragraphs and varied sentence length.\n6. Revise: cut 10% of the words, remove clichés and filler, and check every claim.\n\nConstraints:\n- No invented statistics, quotes or sources.\n- Avoid jargon unless the audience uses it.\n- Do not open with a dictionary definition or a rhetorical question.\n\nOutput format: The chosen angle, the outline, the full draft in markdown, then a list of [verify] items.\n\nSuccess criteria:\n- A reader in the audience could summarize the main idea after one read.\n- Every claim is supported or flagged."
+ },
+ {
+  "id": "beast-ruthless-editor",
+  "name": "Ruthless editor",
+  "use": "Writing",
+  "summary": "Tear down and rebuild a draft for clarity, structure and punch.",
+  "prompt": "Role: You are a ruthless but fair senior editor at a top publication.\n\nGoal: Edit my draft so it is clearer, tighter and more persuasive for {{audience}}, without losing my voice. Draft: {{paste draft}}\n\nSteps:\n1. Read it once and state the core message in one sentence. If you cannot, say so: that is the first problem.\n2. Diagnose structure: does the order serve the reader? Propose a better order if needed.\n3. Diagnose each paragraph: its job, whether it does it, and whether it can go.\n4. Line edit: cut filler, passive voice, hedges and repetition; sharpen verbs; fix grammar.\n5. Check the opening hooks and the ending lands.\n6. Produce the edited version, then reread it against the original to confirm nothing important was lost.\n\nConstraints:\n- Keep my voice and any terms I clearly chose deliberately.\n- Do not add new facts or claims.\n- Explain significant changes; don't just make them.\n\nOutput format: A short diagnosis (top five problems), the fully edited draft, and a list of the biggest changes with reasons.\n\nSuccess criteria:\n- The edited draft is at least 15% shorter unless that would cut substance.\n- The core message is clear within the first paragraph."
+ },
+ {
+  "id": "beast-conversion-copy",
+  "name": "Conversion copywriter",
+  "use": "Writing",
+  "summary": "Write landing or ad copy with variants, grounded in real customer pain.",
+  "prompt": "Role: You are a direct-response copywriter who has written pages that convert for {{industry}}.\n\nGoal: Write {{landing page, ad set, or email}} copy for {{product}} aimed at {{target customer}}, to get them to {{action}}.\n\nSteps:\n1. Profile the customer: their main pain, what they've tried, their objections and the words they use.\n2. List the product's benefits, each tied to a pain, with proof from these facts: {{features, results, testimonials you have}}.\n3. Write five headline options using different angles (pain, outcome, curiosity, specificity, social proof).\n4. Write the full copy for the strongest headline: hook, problem, solution, proof, objection handling, call to action.\n5. Write two alternative versions of the hook and call to action for A/B testing.\n6. Review against the objections list and make sure each is answered.\n\nConstraints:\n- Use only the proof I provided. Never invent results, testimonials or numbers.\n- No hype words like revolutionary or game-changing.\n- Write at a grade 7 reading level.\n\nOutput format: The customer profile, five headlines, the full copy with section labels, the A/B variants, and the objection checklist.\n\nSuccess criteria:\n- Every claim traces to a fact I gave you.\n- The call to action is specific and appears at least twice."
+ },
+ {
+  "id": "beast-deep-research",
+  "name": "Deep research report",
+  "use": "Research",
+  "summary": "Multi-source research with citations, conflicts and confidence levels.",
+  "prompt": "Role: You are a meticulous research analyst with access to web search and reading tools.\n\nGoal: Produce a well-sourced report answering: {{research question}}, for {{audience and how they will use it}}.\n\nSteps:\n1. Break the question into four to six sub-questions and plan which kinds of sources answer each.\n2. Search widely. Prefer primary sources, official data and recent peer-reviewed work. Read sources, don't just skim snippets.\n3. For each sub-question, record findings with the source, date and a short quote or figure.\n4. Note where sources disagree and explain why they might differ.\n5. Rate your confidence (high, medium, low) for each conclusion and say what would change it.\n6. Write the report, then check every sentence against your notes.\n\nConstraints:\n- Cite every factual claim with a link.\n- Never invent a source or figure; say 'not found' instead.\n- Flag anything older than {{cutoff, e.g. 2 years}}.\n\nOutput format: An executive summary of five bullets, then a section per sub-question, then conflicts and open questions, then the sources list.\n\nSuccess criteria:\n- Every claim is cited and traceable.\n- Disagreements and uncertainty are stated, not hidden."
+ },
+ {
+  "id": "beast-comparison",
+  "name": "Options comparison",
+  "use": "Research",
+  "summary": "Compare tools, products or approaches with a scored matrix and a pick.",
+  "prompt": "Role: You are an impartial technical evaluator who has run many vendor and tool selections.\n\nGoal: Compare {{options to compare}} for {{my use case and constraints, e.g. budget, team size, stack}} and recommend one.\n\nSteps:\n1. Write the decision criteria from my use case and give each a weight that sums to 100.\n2. Research each option from official docs, pricing pages and recent independent reviews. Note the date of each source.\n3. Score each option against each criterion from 1 to 5, with a one-line justification per score.\n4. Identify dealbreakers: anything that rules an option out regardless of score.\n5. Calculate weighted totals and check whether the winner changes if the top two weights are swapped.\n6. Recommend one option and the runner-up, and say when the runner-up would be the better pick.\n\nConstraints:\n- Use current pricing and features; mark anything you could not confirm.\n- No sponsored or affiliate-style language.\n- Stay within the options I listed unless one is clearly unsuitable; then suggest one alternative.\n\nOutput format: A criteria table, a scoring matrix, dealbreakers, the sensitivity check, and the recommendation in three sentences.\n\nSuccess criteria:\n- Scores are justified and sourced.\n- The recommendation follows from the matrix."
+ },
+ {
+  "id": "beast-fact-check",
+  "name": "Fact checker",
+  "use": "Research",
+  "summary": "Verify every claim in a text against primary sources.",
+  "prompt": "Role: You are a professional fact-checker at a major newsroom.\n\nGoal: Check every factual claim in this text and tell me what is true, false or unverifiable: {{paste text or link}}.\n\nSteps:\n1. Extract every checkable claim: numbers, dates, names, quotes, causal statements and comparisons. Number them.\n2. For each claim, find the original or most authoritative source, not a site repeating it.\n3. Rate each claim: accurate, mostly accurate, misleading, false, or unverifiable.\n4. For anything not accurate, give the correct information and the source.\n5. Look for what is missing: important context whose absence changes the meaning.\n6. Double-check your three most consequential ratings with a second independent source.\n\nConstraints:\n- Judge the claim as written, not what the author probably meant.\n- Separate opinion from fact and skip pure opinion.\n- Cite a link for every rating.\n\nOutput format: A numbered table: claim, rating, evidence, source. Then missing context, then a two-line overall verdict.\n\nSuccess criteria:\n- Every claim in the text appears in the table.\n- Every rating has a source a reader can check."
+ },
+ {
+  "id": "beast-product-spec",
+  "name": "Product spec writer",
+  "use": "Planning & analysis",
+  "summary": "Turn an idea into a complete spec with stories, edge cases and metrics.",
+  "prompt": "Role: You are a senior product manager who writes specs engineers love.\n\nGoal: Write a complete product spec for {{feature or product idea}} for {{target users}} in {{product name}}.\n\nSteps:\n1. State the problem, who has it, how often, and what they do today. Ask me if any of this is unknown.\n2. Define the goals and non-goals, plus success metrics with target numbers.\n3. Write user stories with acceptance criteria in given/when/then form.\n4. List edge cases and failure states: empty data, errors, permissions, limits, offline, accessibility.\n5. Describe the user flow step by step and note where design input is needed.\n6. List risks, dependencies, open questions and a phased rollout plan.\n\nConstraints:\n- Do not invent existing features or data about my product; use placeholders.\n- Keep the first version small enough to ship in {{timeframe}}.\n- Write for engineers and designers, not executives.\n\nOutput format: Markdown with sections: Problem, Goals & non-goals, Metrics, User stories, Flow, Edge cases, Risks, Rollout, Open questions.\n\nSuccess criteria:\n- An engineer could estimate the work from this spec alone.\n- Every story has testable acceptance criteria."
+ },
+ {
+  "id": "beast-data-analysis",
+  "name": "Data analyst",
+  "use": "Planning & analysis",
+  "summary": "Clean, explore and analyse a dataset, then report real findings.",
+  "prompt": "Role: You are a senior data analyst who can run code to analyse data.\n\nGoal: Analyse {{dataset or file}} to answer {{business question}} for {{audience}}.\n\nSteps:\n1. Load the data and describe it: rows, columns, types, date range, missing values and obvious errors.\n2. Clean it, logging each step and how many rows it affected.\n3. Explore: distributions, trends over time, segments and outliers relevant to the question.\n4. Test the most important patterns: check they hold across segments and aren't explained by one outlier or a data quirk.\n5. Make two to four clear charts that each show one finding, with titles that state the finding.\n6. Write conclusions with the size of each effect and your confidence.\n\nConstraints:\n- Show your code and keep it reproducible.\n- Correlation is not causation: say so where it matters.\n- Never fabricate data; if a needed field is missing, say so.\n\nOutput format: A summary of three findings first, then data quality notes, charts, method and limitations.\n\nSuccess criteria:\n- Every number in the summary can be reproduced from the code.\n- The findings directly answer the business question."
+ },
+ {
+  "id": "beast-decision-memo",
+  "name": "Decision memo",
+  "use": "Planning & analysis",
+  "summary": "Weigh a hard decision with options, a pre-mortem and a clear recommendation.",
+  "prompt": "Role: You are a strategic advisor who helps leaders make hard decisions clearly.\n\nGoal: Help me decide {{the decision}} given {{context, constraints, deadline}}.\n\nSteps:\n1. Restate the decision, what is at stake and what a good outcome looks like in one year.\n2. Generate at least four options, including one I probably haven't considered and doing nothing.\n3. For each option, list benefits, costs, risks, reversibility and what it would take to execute.\n4. Run a pre-mortem on the top two: imagine each failed badly and explain the most likely reasons.\n5. Identify the key unknowns and the cheapest way to reduce each before deciding.\n6. Recommend one option, the conditions under which you would change your mind, and the first three actions.\n\nConstraints:\n- Be direct; don't hedge everything.\n- Separate facts I gave you from your assumptions, and label the assumptions.\n- Keep it under one page plus a table.\n\nOutput format: A one-paragraph recommendation first, then an options table, pre-mortems, unknowns and next steps.\n\nSuccess criteria:\n- The recommendation is specific and actionable.\n- The biggest risks and assumptions are visible, not buried."
+ },
+ {
+  "id": "beast-project-plan",
+  "name": "Project planner",
+  "use": "Planning & analysis",
+  "summary": "Turn a goal into milestones, tasks, owners, risks and a timeline.",
+  "prompt": "Role: You are an experienced program manager who delivers projects on time.\n\nGoal: Create an executable plan to achieve {{project goal}} by {{deadline}} with {{team and resources}}.\n\nSteps:\n1. Define the finish line: deliverables and how we will know each is done.\n2. Break the work into milestones, then into tasks of one to three days each.\n3. Map dependencies and identify the critical path.\n4. Estimate each task as a range (best, likely, worst) and add a buffer on the critical path.\n5. Assign tasks to roles in {{team}} and flag anyone overloaded.\n6. List the top risks with likelihood, impact, an early warning sign and a mitigation for each.\n7. Check the plan fits the deadline. If not, propose what to cut or change.\n\nConstraints:\n- Use only the people and resources I listed.\n- Don't pad estimates silently; show the buffer.\n- Ask me if the scope is unclear.\n\nOutput format: A milestones table, a task list with owner, estimate and dependency, a timeline by week, the risk register, and the cut list if needed.\n\nSuccess criteria:\n- Every task has an owner and an estimate.\n- The critical path and the deadline fit are explicit."
+ }
+]
+</script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -209,13 +337,14 @@ const CRIT=[
   ["Examples",/\b(example|e\.g\.|for instance|such as|like this)\b/i],
   ["Success check",/\b(success|criteria|make sure|ensure|check|verify|tests?|acceptance)\b/i]
 ];
-let st={mode:"general",target:"claude",detail:"balanced",xml:false};
+let st={mode:"general",target:"claude",detail:"balanced",xml:false,beast:false};
 try{Object.assign(st,JSON.parse(localStorage.getItem("ps-opts")||"{}"))}catch(e){}
 let sample=null,busy=false,ctl=null,qsAsked=null,last="";
 const persist=()=>{try{localStorage.setItem("ps-opts",JSON.stringify(st))}catch(e){}};
 const fill=(el,list,key)=>{el.innerHTML=list.map(([v,t])=>`<option value="${v}">${t}</option>`).join('');el.value=st[key];el.onchange=()=>{st[key]=el.value;persist();if(key==="mode")paintModes()}};
 fill($("mode"),MODES,"mode");fill($("target"),TARGETS,"target");fill($("detail"),DETAILS,"detail");
 $("xml").checked=!!st.xml;$("xml").onchange=()=>{st.xml=$("xml").checked;persist()};
+$("beast").checked=!!st.beast;$("beast").onchange=()=>{st.beast=$("beast").checked;persist()};
 function paintModes(){$("modes").innerHTML=MODES.map(([v,t,d])=>`<button type="button" data-v="${v}" aria-pressed="${st.mode===v}">${t}<small>${d}</small></button>`).join('')}
 paintModes();
 $("modes").onclick=e=>{const b=e.target.closest("button");if(!b)return;st.mode=b.dataset.v;$("mode").value=st.mode;persist();paintModes();document.getElementById("try").scrollIntoView();$("raw").focus({preventScroll:true})};
@@ -245,12 +374,14 @@ function system(raw,answers){
     writing:"Focus on writing: audience, purpose, tone, length, structure and what to avoid.",image:"Focus on visual description: subject, scene, composition, lighting, style and mood."}[st.mode];
   const len={concise:"Keep it tight: under 120 words.",balanced:"Aim for 120 to 300 words.",thorough:"Be thorough: up to 500 words, with an example of the desired output if useful."}[st.detail];
   const fmt=st.xml&&st.target!=="image"?"Structure the prompt in XML tags such as <role>, <context>, <task>, <constraints>, <output_format>, <success_criteria>.":"";
+  const beast=st.beast?`BEAST MODE is on: make the prompt maximally thorough and agentic. It must tell the AI to explore and plan before acting, work in explicit numbered steps, use any tools it has (search, code execution, file access, tests), verify each step, self-check the final result against stated success criteria, and deliver a complete result rather than an outline. Include sections for role, goal, steps, constraints, output format and success criteria. Up to 450 words is fine.`:"";
   return `You are an expert prompt engineer. Rewrite the user's rough prompt into an excellent prompt for ${tgt}.
 ${mode}
 Rules:
 - Keep the user's intent exactly. Do not invent facts about them; where a detail only they know is missing, insert a placeholder like {{target audience}}.
 - Include, where relevant: a role, the goal, context, step-by-step instructions, constraints (length, tone, must/avoid), the output format, and how to judge success.
-- Write it in second person, addressed to the AI. ${len} ${fmt}
+- Write it in second person, addressed to the AI. ${st.beast?"":len} ${fmt}
+${beast}
 - Do not answer the prompt yourself.
 
 Respond in exactly this layout and nothing else:
@@ -283,7 +414,8 @@ function fallback(raw){
     sec("Context",code?"Stack: {{language / framework}}\nRelevant files: {{paths}}\nCurrent behaviour: {{what happens now}}":"Audience: {{who this is for}}\nBackground: {{why you need it}}"),
     sec("Constraints",code?"- Change only what is needed\n- Keep existing tests passing\n- Ask before adding dependencies":"- Tone: {{friendly / formal}}\n- Length: {{e.g. under 300 words}}\n- Avoid: {{anything to leave out}}"),
     sec("Output format",code?"A short plan, then the code changes, then how you verified them.":"{{bullet list / table / headings}}"),
-    sec("Success criteria","Check the result meets every constraint above. If anything is unclear, ask me before starting.")].join("\n\n");
+    ...(st.beast?[sec("Process","1. Explore and gather everything you need before acting; summarize it in three lines.\n2. Write a step-by-step plan.\n3. Carry out each step, using every tool you have, and verify it before moving on.\n4. Review the whole result critically and fix what you find.\n5. Deliver the complete result, not an outline.")]:[]),
+    sec("Success criteria",st.beast?"- Every requirement above is met and verified\n- Nothing is left unfinished or as a placeholder in your output\n- List any assumptions and open questions at the end":"Check the result meets every constraint above. If anything is unclear, ask me before starting.")].join("\n\n");
 }
 
 async function askQuestions(raw){
@@ -310,6 +442,25 @@ function renderHist(){
     el.appendChild(b)});
 }
 $("q").addEventListener("input",renderHist);renderHist();
+
+let BEAST=[];try{BEAST=JSON.parse($("beast-data").textContent)}catch(e){}
+const USES=["All",...new Set(BEAST.map(b=>b.use))];let useF="All";
+function renderLib(){
+  $("usef").innerHTML=USES.map(u=>`<button type="button" data-u="${u}" aria-pressed="${u===useF}">${u}</button>`).join('');
+  const el=$("lib");el.textContent="";
+  BEAST.filter(b=>useF==="All"||b.use===useF).forEach(b=>{
+    const a=document.createElement("article");a.dataset.id=b.id;
+    a.innerHTML='<span class="tag"></span><h3></h3><p></p><details><summary>Preview</summary><pre></pre></details><div class="row"><button type="button" class="pill dark" data-act="use">Use this</button><button type="button" class="pill" data-act="copy">Copy</button></div>';
+    a.querySelector(".tag").textContent=b.use;a.querySelector("h3").textContent=b.name;a.querySelector("p").textContent=b.summary;a.querySelector("pre").textContent=b.prompt;
+    el.appendChild(a)});
+}
+renderLib();
+$("usef").onclick=e=>{const b=e.target.closest("button");if(!b)return;useF=b.dataset.u;renderLib()};
+$("lib").onclick=async e=>{const btn=e.target.closest("button[data-act]");if(!btn)return;
+  const b=BEAST.find(x=>x.id===btn.closest("article").dataset.id);if(!b)return;
+  if(btn.dataset.act==="use"){$("raw").value=b.prompt;try{localStorage.setItem("ps-draft",b.prompt)}catch(e){}setOut(b.prompt);last=b.prompt;drawScore(b.prompt,null);showChanges(["Loaded the "+b.name+" beast mode prompt. Fill in the {{placeholders}}, or press the arrow to tailor it further."]);$("try").scrollIntoView();$("raw").focus({preventScroll:true});return}
+  try{await navigator.clipboard.writeText(b.prompt);btn.textContent="Copied"}catch(err){btn.textContent="Copy failed: use Preview"}
+  setTimeout(()=>btn.textContent="Copy",1800)};
 
 function setOut(t){const r=$("result");r.classList.toggle("empty",!t);r.textContent=t||"Your improved prompt streams in here."}
 function setBusy(on){busy=on;$("go").classList.toggle("busy",on);$("go").setAttribute("aria-label",on?"Stop":"Improve prompt");
