@@ -29,6 +29,177 @@ Set ANTHROPIC_API_KEY (or run `ant auth login`) and restart for full natural-lan
 _DATE_WORDS = r"(today|tomorrow|\d{4}-\d{2}-\d{2})"
 
 
+class _Turn:
+    """Tools used and actions queued while answering one message."""
+
+    def __init__(self, services):
+        self.services, self.tools, self.pending = services, [], []
+
+    def run(self, name: str, args) -> str:
+        """Call a tool like Claude would; a tool error becomes a ValidationError."""
+        out, is_error, action = execute_tool(self.services, name, args)
+        self.tools.append(name)
+        if action:
+            self.pending.append(action)
+        if is_error:
+            raise ValidationError(out.removeprefix("Error: "))
+        return out
+
+
+# ----- one handler per command: (regex match, turn) -> reply text -------------
+def _add_event(m, turn):
+    title, day, at, minutes = m.groups()
+    start = f"{day.lower()}T{int(at.split(':')[0]):02d}:{at.split(':')[1]}" if at else day.lower()
+    out = turn.run("create_event", {"title": title, "start": start,
+                                    "duration_minutes": int(minutes) if minutes else None})
+    return f"Added {describe_event(json.loads(out)['created'])} to your calendar."
+
+
+def _agenda(m, turn):
+    turn.run("list_events", {"days": 7})
+    evs = turn.services.calendar.agenda(7)
+    if not evs:
+        return "Nothing on your calendar for the next 7 days."
+    return "Next 7 days:\n" + "\n".join(f"- [{e['id']}] {describe_event(e)}"
+                                        + (f" @ {e['location']}" if e["location"] else "")
+                                        for e in evs)
+
+
+def _free_time(m, turn):
+    s = turn.services
+    day = parse_date(m.group(1) or "today", s.today())
+    minutes = int(m.group(2) or 30)
+    turn.run("find_free_time", {"date": day, "duration_minutes": minutes})
+    slots = s.calendar.free_slots(day, minutes)
+    if not slots:
+        return f"No free {minutes}-minute gaps between 09:00 and 18:00 on {day}."
+    fmt = lambda x: datetime.fromisoformat(x).strftime("%H:%M")  # noqa: E731
+    return f"Free on {day}:\n" + "\n".join(f"- {fmt(x['start'])}–{fmt(x['end'])} ({x['minutes']} min)"
+                                           for x in slots)
+
+
+def _add_task(m, turn):
+    body = m.group(1)
+    priority = "high" if re.search(r"!high|\burgent\b", body, re.I) else \
+        "low" if re.search(r"!low", body, re.I) else None
+    due = None
+    dm = re.search(rf"\b(?:by |on |due )?{_DATE_WORDS}\b", body, re.I)
+    if dm:
+        due = dm.group(1).lower()
+        body = body[:dm.start()] + body[dm.end():]
+    title = re.sub(r"!high|!low|\burgent\b", "", body, flags=re.I).strip(" .,-")
+    turn.run("add_task", {"title": title, "due_date": due, "priority": priority})
+    added = max(turn.services.tasks.list(status="open"), key=lambda x: x["id"])
+    return (f"Added task #{added['id']}: {added['title']}"
+            + (f" (due {added['due_date']})" if added["due_date"] else "")
+            + f", {added['priority']} priority.")
+
+
+def _complete_task(m, turn):
+    turn.run("complete_task", {"task_id": int(m.group(1))})
+    return f"Marked task #{m.group(1)} as done."
+
+
+def _delete(m, turn):
+    kind = m.group(1)
+    key = "task_id" if kind == "task" else "expense_id"
+    turn.run(f"delete_{kind}", {key: int(m.group(2))})
+    return (f"{turn.pending[-1]['summary']}. This needs your confirmation: "
+            "press Confirm in the Approvals panel.")
+
+
+def _plan_day(m, turn):
+    turn.run("prioritize_tasks", {})
+    ranked = turn.services.tasks.prioritized()
+    if not ranked:
+        return "You have no open tasks."
+    return "Suggested order:\n" + "\n".join(
+        f"{i}. #{t['id']} {t['title']} ({t['reason']})" for i, t in enumerate(ranked[:10], 1))
+
+
+def _list_tasks(m, turn):
+    turn.run("list_tasks", {"status": "open"})
+    tasks = turn.services.tasks.list(status="open")
+    if not tasks:
+        return "No open tasks."
+    return "Open tasks:\n" + "\n".join(
+        f"- #{t['id']} {t['title']} [{t['priority']}]"
+        + (f" due {t['due_date']}" if t["due_date"] else "") for t in tasks)
+
+
+def _read_email(m, turn):
+    turn.run("read_email", {"email_id": m.group(1)})
+    msg = turn.services.email.read(m.group(1))
+    return f"From: {msg['sender']}\nSubject: {msg['subject']}\n\n{msg['body']}"
+
+
+def _inbox(m, turn):
+    turn.run("list_emails", {"limit": 20})
+    return inbox_digest(turn.services.email.provider.list_messages(20))
+
+
+def _log_expense(m, turn):
+    rest = m.group(2)
+    merchant = ""
+    mm = re.search(r"\bat\s+(.+?)(?:\s+(?:on|for)\b.*)?$", rest, re.I)
+    if mm:
+        merchant = mm.group(1).strip()
+    note = re.sub(r"^(on|for)\s+", "", re.sub(r"\bat\s+.+$", "", rest, flags=re.I).strip(), flags=re.I)
+    e = json.loads(turn.run("log_expense", {"amount": float(m.group(1).replace(",", "")),
+                                            "merchant": merchant, "note": note}))
+    reply = f"Logged {e['amount']} ({e['category']}) as expense #{e['id']}."
+    if e.get("budget_alert"):
+        reply += f"\nBudget alert: {e['budget_alert']['message']}"
+    return reply
+
+
+def _set_budget(m, turn):
+    turn.run("set_budget", {"category": m.group(1).title(),
+                            "monthly_limit": float(m.group(2).replace(",", ""))})
+    return f"Monthly budget for {m.group(1).title()} set to {m.group(2)}."
+
+
+def _spending(m, turn):
+    turn.run("spending_summary", {})
+    sm = turn.services.money.summary()
+    lines = [f"{sm['month']}: {sm['total']} across {sm['expense_count']} expense(s)."]
+    lines += [f"- {r['category']}: {r['spent']}" + (f" of {r['budget']}" if r["budget"] else "")
+              for r in sm["by_category"]]
+    lines += [f"Alert: {a['message']}" for a in sm["alerts"]]
+    lines.append("(Informational tracking only, not financial advice.)")
+    return "\n".join(lines)
+
+
+def _cmd(kind: str, pattern: str, handler, original_text: bool = False):
+    """kind: match | fullmatch | search. original_text=True matches the message as typed
+    (case-insensitively, keeping the user's capitalisation in the groups); otherwise the
+    lower-cased message is matched."""
+    regex = re.compile(pattern, re.I if original_text else 0)
+    return getattr(regex, kind), original_text, handler
+
+
+# Checked in order; the first match wins. The order matters: "add event" must come
+# before "add <task>", and specific commands before the broad keyword searches.
+COMMANDS = [
+    _cmd("match", rf"^(?:add|new|schedule) event\s+(.+?)\s+{_DATE_WORDS}(?:\s+(?:at\s+)?"
+                  r"(\d{1,2}:\d{2}))?(?:\s+for\s+(\d+)\s*min(?:utes)?)?$", _add_event, original_text=True),
+    _cmd("fullmatch", r"(my )?(calendar|agenda|schedule|events|what'?s on my calendar\??)", _agenda),
+    _cmd("match", rf"^free(?: time)?(?:\s+(?:on\s+)?{_DATE_WORDS})?(?:\s+for\s+(\d+)\s*min(?:utes)?)?\??$",
+         _free_time),
+    _cmd("match", r"^(?:add task|add|todo|task|remind me to)[:\s]+(.+)$", _add_task, original_text=True),
+    _cmd("match", r"^(?:done|complete|finish(?:ed)?)(?: task)?\s+#?(\d+)$", _complete_task),
+    _cmd("match", r"^delete (task|expense)\s+#?(\d+)$", _delete),
+    _cmd("search", r"\b(plan my day|prioriti[sz]e|what should i do)\b", _plan_day),
+    _cmd("fullmatch", r"(my )?(tasks|todos?|to-?do list|today|what'?s on (my list|today)\??)", _list_tasks),
+    _cmd("match", r"^read(?: email)?\s+(\S+)$", _read_email),
+    _cmd("search", r"\b(inbox|e-?mails?|mail)\b", _inbox),
+    _cmd("match", r"^(?:spent|paid|log|expense)\s+\$?([\d,]+(?:\.\d{1,2})?)\s*(.*)$", _log_expense,
+         original_text=True),
+    _cmd("match", r"^(?:set )?budget\s+([a-z]+)\s+\$?([\d,]+(?:\.\d{1,2})?)$", _set_budget),
+    _cmd("search", r"\b(spending|spent|budget|money|expenses?)\b", _spending),
+]
+
+
 class LocalAgent:
     mode = "offline"
 
@@ -39,146 +210,19 @@ class LocalAgent:
         pass
 
     def chat(self, conversation_id: str, text: str) -> dict:
-        tools: list[str] = []
-        pending: list[dict] = []
+        turn = _Turn(self.s)
+        text = text.strip()
         try:
-            reply = self._handle(text.strip(), tools, pending)
+            reply = self._handle(text, turn)
         except ValidationError as e:
             reply = f"Sorry: {e}"
-        return {"reply": reply, "tools_used": tools, "pending_actions": pending, "mode": self.mode}
+        return {"reply": reply, "tools_used": turn.tools, "pending_actions": turn.pending,
+                "mode": self.mode}
 
-    def _run(self, name, args, tools, pending):
-        out, is_error, action = execute_tool(self.s, name, args)
-        tools.append(name)
-        if action:
-            pending.append(action)
-        if is_error:
-            raise ValidationError(out.removeprefix("Error: "))
-        return out
-
-    def _handle(self, text: str, tools, pending) -> str:
+    def _handle(self, text: str, turn: _Turn) -> str:
         low = text.lower()
-        s = self.s
-
-        m = re.match(rf"^(?:add|new|schedule) event\s+(.+?)\s+{_DATE_WORDS}(?:\s+(?:at\s+)?"
-                     r"(\d{1,2}:\d{2}))?(?:\s+for\s+(\d+)\s*min(?:utes)?)?$", text, re.I)
-        if m:
-            title, day, at, minutes = m.groups()
-            start = f"{day.lower()}T{int(at.split(':')[0]):02d}:{at.split(':')[1]}" if at else day.lower()
-            out = self._run("create_event", {"title": title, "start": start,
-                                             "duration_minutes": int(minutes) if minutes else None},
-                            tools, pending)
-            return f"Added {describe_event(json.loads(out)['created'])} to your calendar."
-
-        if re.fullmatch(r"(my )?(calendar|agenda|schedule|events|what'?s on my calendar\??)", low):
-            self._run("list_events", {"days": 7}, tools, pending)
-            evs = s.calendar.agenda(7)
-            if not evs:
-                return "Nothing on your calendar for the next 7 days."
-            return "Next 7 days:\n" + "\n".join(f"- [{e['id']}] {describe_event(e)}"
-                                                  + (f" @ {e['location']}" if e["location"] else "")
-                                                  for e in evs)
-
-        m = re.match(rf"^free(?: time)?(?:\s+(?:on\s+)?{_DATE_WORDS})?(?:\s+for\s+(\d+)\s*min(?:utes)?)?\??$", low)
-        if m:
-            day = parse_date(m.group(1) or "today", s.today())
-            minutes = int(m.group(2) or 30)
-            self._run("find_free_time", {"date": day, "duration_minutes": minutes}, tools, pending)
-            slots = s.calendar.free_slots(day, minutes)
-            if not slots:
-                return f"No free {minutes}-minute gaps between 09:00 and 18:00 on {day}."
-            fmt = lambda x: datetime.fromisoformat(x).strftime("%H:%M")  # noqa: E731
-            return f"Free on {day}:\n" + "\n".join(f"- {fmt(x['start'])}–{fmt(x['end'])} ({x['minutes']} min)"
-                                                     for x in slots)
-
-        m = re.match(r"^(?:add task|add|todo|task|remind me to)[:\s]+(.+)$", text, re.I)
-        if m:
-            body = m.group(1)
-            priority = "high" if re.search(r"!high|\burgent\b", body, re.I) else \
-                "low" if re.search(r"!low", body, re.I) else None
-            due = None
-            dm = re.search(rf"\b(?:by |on |due )?{_DATE_WORDS}\b", body, re.I)
-            if dm:
-                due = dm.group(1).lower()
-                body = body[:dm.start()] + body[dm.end():]
-            title = re.sub(r"!high|!low|\burgent\b", "", body, flags=re.I).strip(" .,-")
-            self._run("add_task", {"title": title, "due_date": due, "priority": priority}, tools, pending)
-            t = s.tasks.list(status="open")
-            added = max(t, key=lambda x: x["id"])
-            return (f"Added task #{added['id']}: {added['title']}"
-                    + (f" (due {added['due_date']})" if added["due_date"] else "")
-                    + f", {added['priority']} priority.")
-
-        m = re.match(r"^(?:done|complete|finish(?:ed)?)(?: task)?\s+#?(\d+)$", low)
-        if m:
-            self._run("complete_task", {"task_id": int(m.group(1))}, tools, pending)
-            return f"Marked task #{m.group(1)} as done."
-
-        m = re.match(r"^delete (task|expense)\s+#?(\d+)$", low)
-        if m:
-            kind = m.group(1)
-            key = "task_id" if kind == "task" else "expense_id"
-            self._run(f"delete_{kind}", {key: int(m.group(2))}, tools, pending)
-            return (f"{pending[-1]['summary']}. This needs your confirmation: "
-                    "press Confirm in the Approvals panel.")
-
-        if re.search(r"\b(plan my day|prioriti[sz]e|what should i do)\b", low):
-            self._run("prioritize_tasks", {}, tools, pending)
-            ranked = s.tasks.prioritized()
-            if not ranked:
-                return "You have no open tasks."
-            return "Suggested order:\n" + "\n".join(
-                f"{i}. #{t['id']} {t['title']} ({t['reason']})" for i, t in enumerate(ranked[:10], 1))
-
-        if re.fullmatch(r"(my )?(tasks|todos?|to-?do list|today|what'?s on (my list|today)\??)", low):
-            self._run("list_tasks", {"status": "open"}, tools, pending)
-            tasks = s.tasks.list(status="open")
-            if not tasks:
-                return "No open tasks."
-            return "Open tasks:\n" + "\n".join(
-                f"- #{t['id']} {t['title']} [{t['priority']}]"
-                + (f" due {t['due_date']}" if t["due_date"] else "") for t in tasks)
-
-        m = re.match(r"^read(?: email)?\s+(\S+)$", low)
-        if m:
-            self._run("read_email", {"email_id": m.group(1)}, tools, pending)
-            msg = s.email.read(m.group(1))
-            return f"From: {msg['sender']}\nSubject: {msg['subject']}\n\n{msg['body']}"
-
-        if re.search(r"\b(inbox|e-?mails?|mail)\b", low):
-            self._run("list_emails", {"limit": 20}, tools, pending)
-            return inbox_digest(s.email.provider.list_messages(20))
-
-        m = re.match(r"^(?:spent|paid|log|expense)\s+\$?([\d,]+(?:\.\d{1,2})?)\s*(.*)$", text, re.I)
-        if m:
-            rest = m.group(2)
-            merchant = ""
-            mm = re.search(r"\bat\s+(.+?)(?:\s+(?:on|for)\b.*)?$", rest, re.I)
-            if mm:
-                merchant = mm.group(1).strip()
-            note = re.sub(r"^(on|for)\s+", "", re.sub(r"\bat\s+.+$", "", rest, flags=re.I).strip(), flags=re.I)
-            out = self._run("log_expense", {"amount": float(m.group(1).replace(",", "")),
-                                            "merchant": merchant, "note": note}, tools, pending)
-            e = json.loads(out)
-            reply = f"Logged {e['amount']} ({e['category']}) as expense #{e['id']}."
-            if e.get("budget_alert"):
-                reply += f"\nBudget alert: {e['budget_alert']['message']}"
-            return reply
-
-        m = re.match(r"^(?:set )?budget\s+([a-z]+)\s+\$?([\d,]+(?:\.\d{1,2})?)$", low)
-        if m:
-            self._run("set_budget", {"category": m.group(1).title(),
-                                     "monthly_limit": float(m.group(2).replace(",", ""))}, tools, pending)
-            return f"Monthly budget for {m.group(1).title()} set to {m.group(2)}."
-
-        if re.search(r"\b(spending|spent|budget|money|expenses?)\b", low):
-            self._run("spending_summary", {}, tools, pending)
-            sm = s.money.summary()
-            lines = [f"{sm['month']}: {sm['total']} across {sm['expense_count']} expense(s)."]
-            lines += [f"- {r['category']}: {r['spent']}" + (f" of {r['budget']}" if r["budget"] else "")
-                      for r in sm["by_category"]]
-            lines += [f"Alert: {a['message']}" for a in sm["alerts"]]
-            lines.append("(Informational tracking only, not financial advice.)")
-            return "\n".join(lines)
-
+        for matcher, original_text, handler in COMMANDS:
+            m = matcher(text if original_text else low)
+            if m:
+                return handler(m, turn)
         return OFFLINE_HELP
