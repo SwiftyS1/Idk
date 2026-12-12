@@ -117,7 +117,9 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     @app.get("/api/status")
     def status():
         saver = getattr(agent, "saver", None)
-        return {"mode": agent.mode, "model": settings.model if agent.mode == "claude" else None,
+        return {"mode": agent.mode, "model": getattr(agent, "model", None),
+                "provider": getattr(agent, "provider", None),
+                "assistant_name": getattr(agent, "label", None),
                 "small_model": (saver.small_model or None) if saver else None,
                 "token_saver": bool(saver and saver.enabled),
                 "email_provider": services.email.provider.name, "currency": settings.currency,

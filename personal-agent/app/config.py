@@ -11,6 +11,15 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# (main model, small model) per provider when ASSISTANT_MODEL / ASSISTANT_SMALL_MODEL are
+# unset. The OpenAI and Gemini names are the ones their official Python SDKs (openai 3.67,
+# google-genai 3.9) use in their own examples; check the provider's model list if one fails.
+PROVIDER_DEFAULTS = {
+    "anthropic": ("claude-opus-5-5", "claude-haiku-5-5"),
+    "openai": ("gpt-6.2-sol", "gpt-5.4-mini"),
+    "gemini": ("gemini-4-hydrogen", "gemini-3.8-flash"),
+}
+
 
 def load_dotenv(path: Path) -> None:
     """Tiny .env loader (KEY=VALUE lines). Real environment variables win."""
@@ -39,6 +48,7 @@ class Settings:
     host: str = "127.0.0.1"
     port: int = 8000
     access_token: str = ""
+    provider: str = "anthropic"             # anthropic | openai | gemini
     model: str = "claude-opus-5-5"
     effort: str = "medium"
     email_provider: str = "mock"
@@ -68,13 +78,20 @@ class Settings:
     def from_env(cls) -> "Settings":
         load_dotenv(BASE_DIR / ".env")
         env = os.environ.get
+        provider = env("ASSISTANT_PROVIDER", "anthropic").strip().lower()
+        if provider in ("claude", "chatgpt", "google"):  # friendly aliases
+            provider = {"claude": "anthropic", "chatgpt": "openai", "google": "gemini"}[provider]
+        if provider not in PROVIDER_DEFAULTS:
+            raise ValueError("ASSISTANT_PROVIDER must be anthropic, openai or gemini")
+        main_model, small_model = PROVIDER_DEFAULTS[provider]
         return cls(
             db_path=_path(env("APP_DB_PATH", "data/assistant.db")),
             currency=env("APP_CURRENCY", "USD"),
             host=env("APP_HOST", "127.0.0.1"),
             port=int(env("APP_PORT", "8000")),
             access_token=env("APP_ACCESS_TOKEN", ""),
-            model=env("ASSISTANT_MODEL", "claude-opus-5-5"),
+            provider=provider,
+            model=env("ASSISTANT_MODEL") or main_model,
             effort=env("ASSISTANT_EFFORT", "medium"),
             email_provider=env("EMAIL_PROVIDER", "mock").lower(),
             imap_host=env("IMAP_HOST", "imap.gmail.com"),
@@ -90,7 +107,8 @@ class Settings:
             google_calendar_id=env("GOOGLE_CALENDAR_ID", "primary"),
             disabled_skills=env("DISABLED_SKILLS", ""),
             token_saver=env("TOKEN_SAVER", "on").lower() not in ("off", "0", "false", "no"),
-            small_model=env("ASSISTANT_SMALL_MODEL", "claude-haiku-5-5"),
+            # Set but empty means "no small model"; unset means the provider's default.
+            small_model=env("ASSISTANT_SMALL_MODEL", small_model),
             max_tokens=int(env("ASSISTANT_MAX_TOKENS", "8000")),
             small_max_tokens=int(env("ASSISTANT_SMALL_MAX_TOKENS", "2048")),
             history_turns=int(env("HISTORY_TURNS", "6")),

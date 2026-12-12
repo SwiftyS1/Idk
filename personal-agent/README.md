@@ -1,7 +1,7 @@
 # Personal Assistant
 
 A local, single-user AI assistant with a chat box and a neon red-on-black dashboard for **tasks**,
-**calendar**, **email**, **personal spending**, **reminders** and **notes**. Claude does the chatting and calls tools. Sending email and anything
+**calendar**, **email**, **personal spending**, **reminders** and **notes**. Claude, a ChatGPT model or Gemini does the chatting and calls tools (your choice, see below). Sending email and anything
 that can't be undone wait for you to press **Confirm**. So do calendar invitations to other people.
 
 ![Screenshot: chat on the left with a token meter in the top bar; spending, notes and skill switches on the right](docs/screenshot.png)
@@ -29,6 +29,39 @@ its commands stop matching, its panel hides, and its API endpoints answer 409.
 | Quick commands | Instant local answers | "time", "date", "calc 18% of 240", "what is 12*7", "what can you do" |
 | Web lookup | Claude may search the web (at most 3 searches a turn) for current facts. Needs Claude | "what time does the post office close today?" |
 | Voice input | A Mic button that types what you say into the chat box (the browser's speech recognition; Chrome sends audio to Google). Nothing is ever spoken back | the Mic button |
+
+### Choosing an AI provider: Claude, ChatGPT or Gemini
+
+The same app runs on any of the three. The UI, tools, skills, confirmation gate and token saver
+are identical; only the model behind the chat changes. Set it in `.env`:
+
+| `ASSISTANT_PROVIDER` | Key | Default models (main / small) | Extra install |
+|---|---|---|---|
+| `anthropic` (default) | `ANTHROPIC_API_KEY`, or `ant auth login` | claude-opus-5-5 / claude-haiku-5-5 | none |
+| `openai` (ChatGPT models) | `OPENAI_API_KEY` from platform.openai.com | gpt-6.2-sol / gpt-5.4-mini | `pip install -r requirements-providers.txt` |
+| `gemini` | `GEMINI_API_KEY` from aistudio.google.com | gemini-4-hydrogen / gemini-3.8-flash | `pip install -r requirements-providers.txt` |
+
+`ASSISTANT_MODEL` and `ASSISTANT_SMALL_MODEL` override the defaults. The OpenAI and Gemini
+defaults are the models their official Python SDKs use in their own examples; if your account
+doesn't offer one, pick another from the provider's model list. An API key is separate from a
+ChatGPT Plus or Gemini app subscription: API use is billed per token by OpenAI or Google.
+
+How each backend works (`app/providers.py`):
+- **ChatGPT models:** the OpenAI Responses API with function tools and a manual tool loop.
+  `store=False`, so OpenAI keeps no conversation state; reasoning is passed back within a turn as
+  encrypted content. A fixed `prompt_cache_key` helps OpenAI's automatic prompt caching.
+- **Gemini:** the google-genai SDK with *automatic function calling switched off*, so every tool
+  call goes through the app's own checks and the confirmation gate. The model's turn is passed back
+  unchanged within a turn, which keeps Gemini's thought signatures valid.
+- **Both:** the same local commands, response cache, small-model routing, compact history with a
+  rolling summary and output limits as with Claude. Email, calendar and note text is marked as
+  untrusted in the same way.
+
+Differences from Claude:
+- **Web lookup** uses Anthropic's web search tool, so it only works with Claude.
+- **Cost estimate:** OpenAI and Gemini prices aren't built in (they change often), so the token
+  meter shows tokens and cached tokens but "cost n/a".
+- **History between turns** is always the compact form, even with `TOKEN_SAVER=off`.
 
 ### Token saver
 
@@ -156,6 +189,7 @@ browser (app/static: HTML + CSS + plain JS)
 FastAPI (app/main.py) ── security middleware: host allow-list, CSRF header, optional token, CSP
    │
    ├── agent.py    ClaudeAgent: manual tool-use loop on the Messages API (claude-opus-5-5)
+   ├── providers.py  OpenAIAgent (ChatGPT models) and GeminiAgent: same tools, gate and saver
    ├── token_saver.py  local fast path, response cache, routing, compact history, usage meter
    ├── skills/     optional skills (reminders, notes, briefing, quick, web, voice) with on/off switches
    ├── offline_agent.py  LocalAgent: offline fallback, an ordered table of command handlers
@@ -219,6 +253,8 @@ Why these choices:
   conversations; watch the token meter. Prompt caching, the small model and web search have not
   been checked against the live API from here.
 - Reminders alert only while the page is open (there's no background service or phone push).
+- The ChatGPT and Gemini backends were tested only against fake clients that return the SDKs'
+  real response types. They have not been run against the live OpenAI or Gemini APIs.
 - The simple/complex router is a keyword rule, so some simple questions still go to the main model.
 - Voice input needs a browser with speech recognition (Chrome, Edge, Safari); Firefox hides the Mic button.
 - No bank connection: money data comes from chat, the API or CSV import. CSV dates must be YYYY-MM-DD.

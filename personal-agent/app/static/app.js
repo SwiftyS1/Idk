@@ -76,7 +76,7 @@ function replyMeta(r) {
   const meta = [];
   if (r.answered_by === "local") meta.push(el("span", { class: "tag saved", text: "local · 0 tokens" }));
   else if (r.answered_by === "cache") meta.push(el("span", { class: "tag saved", text: "cached · 0 tokens" }));
-  else if (r.model) meta.push(el("span", { class: "tag", text: r.model.replace(/^claude-/, "") }));
+  else if (r.model) meta.push(el("span", { class: "tag", text: r.model.replace(/^(claude|gpt|gemini)-/, "") }));
   if (r.tools_used.length) meta.push("Used: " + [...new Set(r.tools_used)].join(", "));
   return meta;
 }
@@ -88,7 +88,9 @@ function updateMeter(c) {
   $("meter").hidden = false;
   $("meter-tokens").textContent = fmtTokens(c.total_tokens);
   const saved = c.answered_locally + c.answered_from_cache;
-  $("meter-detail").textContent = `$${c.cost_usd.toFixed(4)} · ${c.requests} call${c.requests === 1 ? "" : "s"}` +
+  // OpenAI and Gemini prices aren't built in, so their cost shows as n/a.
+  const cost = c.requests && !c.cost_usd ? "cost n/a" : `$${c.cost_usd.toFixed(4)}`;
+  $("meter-detail").textContent = `${cost} · ${c.requests} call${c.requests === 1 ? "" : "s"}` +
     (saved ? ` · ${saved} free` : "");
   $("meter").title = `This conversation: ${c.input_tokens} input, ${c.cache_read_input_tokens} cached, ` +
     `${c.cache_creation_input_tokens} cache-write and ${c.output_tokens} output tokens; ` +
@@ -97,7 +99,7 @@ function updateMeter(c) {
 }
 
 async function loadUsage() {
-  if (state.mode !== "claude") return;
+  if (state.mode === "offline") return;
   const u = await api(`/api/usage?conversation_id=${encodeURIComponent(state.conversation)}`);
   updateMeter(u.conversation);
 }
@@ -467,10 +469,10 @@ async function boot() {
     $("today-date").textContent = st.today;
     state.today = st.today;
     const status = $("status");
-    status.replaceChildren(el("span", { text: st.mode === "claude" ? `Claude (${st.model})` : "Offline mode" }),
+    status.replaceChildren(el("span", { text: st.mode === "offline" ? "Offline mode" : `${st.assistant_name} (${st.model})` }),
       el("span", { class: "badge", text: `email: ${st.email_provider}` }),
       el("span", { class: "badge", text: `calendar: ${st.calendar_provider}` }));
-    if (st.mode === "claude" && st.token_saver) status.append(el("span", { class: "badge", text: "token saver on" }));
+    if (st.mode !== "offline" && st.token_saver) status.append(el("span", { class: "badge", text: "token saver on" }));
     state.mode = st.mode;
   } catch (e) { $("status").textContent = "Server unreachable: " + e.message; }
   greet();
@@ -481,9 +483,9 @@ async function boot() {
 }
 
 function greet() {
-  addMessage("bot", state.mode === "claude"
+  addMessage("bot", state.mode !== "offline"
     ? "Hi! I can manage your tasks, calendar, reminders and notes, summarize and draft email, and track spending. Emails, invitations and deletions only happen after you confirm."
-    : "Hi! I'm in offline mode (no Claude credentials). Type \"help\" to see the commands I understand.");
+    : "Hi! I'm in offline mode (no AI provider key set). Type \"help\" to see the commands I understand.");
 }
 
 boot();

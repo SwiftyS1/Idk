@@ -1,0 +1,3 @@
+# Optional: only needed for ASSISTANT_PROVIDER=openai or ASSISTANT_PROVIDER=gemini
+openai>=3.67
+google-genai>=3.9

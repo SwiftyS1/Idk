@@ -78,6 +78,10 @@ def _plain(o):
 
 
 def cost_usd(model: str, u: dict) -> float:
+    """Estimated cost. 0 for models with no price here (OpenAI and Gemini models):
+    their prices change often and are not hard-coded, so the UI shows "cost n/a"."""
+    if model not in PRICES and not model.startswith("claude-"):
+        return 0.0
     p_in, p_out, p_read, p_write = PRICES.get(model, PRICES["claude-opus-5-5"])
     return (u.get("input_tokens", 0) * p_in + u.get("output_tokens", 0) * p_out
             + u.get("cache_read_input_tokens", 0) * p_read

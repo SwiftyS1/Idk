@@ -67,6 +67,8 @@ def _text_of(content) -> str:
 
 class ClaudeAgent:
     mode = "claude"
+    provider = "anthropic"
+    label = "Claude"
 
     def __init__(self, services, client=None, model: str = "claude-opus-5-5", effort: str = "medium",
                  saver: SaverConfig | None = None):
@@ -300,9 +302,24 @@ class ClaudeAgent:
         return out
 
 
+def credentials_available(provider: str) -> bool:
+    if provider == "openai":
+        return bool(os.environ.get("OPENAI_API_KEY"))
+    if provider == "gemini":
+        return bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
+    return claude_credentials_available()
+
+
 def build_agent(services):
+    s = services.settings
     mode = os.environ.get("ASSISTANT_MODE", "auto").lower()
-    if mode == "offline" or (mode == "auto" and not claude_credentials_available()):
+    if mode == "offline" or (mode == "auto" and not credentials_available(s.provider)):
         return LocalAgent(services)
-    return ClaudeAgent(services, model=services.settings.model, effort=services.settings.effort,
-                       saver=SaverConfig.from_settings(services.settings))
+    kwargs = dict(model=s.model, effort=s.effort, saver=SaverConfig.from_settings(s))
+    if s.provider == "openai":
+        from .providers import OpenAIAgent
+        return OpenAIAgent(services, **kwargs)
+    if s.provider == "gemini":
+        from .providers import GeminiAgent
+        return GeminiAgent(services, **kwargs)
+    return ClaudeAgent(services, **kwargs)
