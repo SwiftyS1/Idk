@@ -5,3 +5,5 @@ __pycache__/
 *.db
 .venv/
 dist/*.zip
+dist/personal-assistant-gemini-code.md
+dist/personal-assistant-gemini-installer.py
