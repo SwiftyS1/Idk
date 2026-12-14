@@ -2844,12 +2844,8 @@
     };
   }
 
-  let lastTime = 0, rafId = null;
-  function loop(ts) {
-    if (!lastTime) lastTime = ts;
-    const dt = Math.min(0.05, (ts - lastTime) / 1000);
-    lastTime = ts;
-
+  // One simulation frame (no drawing). dt is real seconds, at most 0.05.
+  function simulateFrame(dt) {
     updateComboAndFever(dt);
     const simDt = Math.min(0.1, (state.feverActive ? dt * 2.0 : dt) * getSpeedMult());
     updateSpeedBoostButton();
@@ -2862,6 +2858,15 @@
     updateShockwaves(dt);
     updateEffects(dt);
     trackEarnRate(dt);
+  }
+
+  let lastTime = 0, rafId = null;
+  function loop(ts) {
+    if (!lastTime) lastTime = ts;
+    const dt = Math.min(0.05, (ts - lastTime) / 1000);
+    lastTime = ts;
+
+    simulateFrame(dt);
 
     autoSaveTimer += dt;
     if (autoSaveTimer >= 3.0) {
@@ -2966,6 +2971,28 @@
     if (rafId) cancelAnimationFrame(rafId);
     rafId = requestAnimationFrame(loop);
   };
+
+  // Test hook, only when the URL has ?test: lets automated checks read and drive the game.
+  if (/[?&]test(=|&|$)/.test(location.search)) {
+    window.__cb = {
+      get state() { return state; },
+      get meta() { return meta; },
+      set meta(v) { meta = v; },
+      get arena() { return arena; },
+      get size() { return { width, height, dpr }; },
+      COIN_TIERS, LEVELS, getLevelConfig, getPadPrice, getCoinPrice, getMergePrice, findMergeablePair,
+      startLevel, handleAddPad, handleAddCoin, handleMerge, updateHUD, getSnapshot, saveMgr, isClassic,
+      simulateFrame,
+      // Stop the animation loop so a test can step the simulation itself.
+      pause() { if (rafId) cancelAnimationFrame(rafId); rafId = null; },
+      resume() { if (!rafId) { lastTime = 0; rafId = requestAnimationFrame(loop); } },
+      // Advance the simulation by `seconds` of real time in frames of `frameDt`, without drawing.
+      step(seconds, frameDt = 1 / 60) {
+        const n = Math.max(1, Math.round(seconds / frameDt));
+        for (let i = 0; i < n; i++) simulateFrame(Math.min(0.05, frameDt));
+      }
+    };
+  }
 })();
 </script>
 </body>
