@@ -341,6 +341,8 @@ window.PA = (() => {
       if (e?.code === 'not_granted') return 'Claude is not available in this view.';
       return 'Claude could not answer. Try again.';
     },
+    // untrusted text placed inside <tag>...</tag> in a prompt: angle brackets swapped so it cannot close the tag
+    data: t => String(t ?? '').replace(/</g, '\u2039').replace(/>/g, '\u203a'),
   };
 
   /* ---------- dictation: one shared recogniser, events go to the active attachment only ---------- */

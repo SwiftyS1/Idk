@@ -210,11 +210,7 @@
   const checkbox = (t, onchange, key) => h('label', {style: 'display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;margin:-10px 0 -10px -10px'},
     h('input', {type: 'checkbox', checked: !!t.done, onchange, attrs: {'aria-label': (t.done ? 'Reopen: ' : 'Complete: ') + t.title, 'data-k': key}}));
   function row(t) {
-    return h('li', {tabIndex: 0, attrs: {'data-k': t.id + ':li'},
-      onkeydown: e => {
-        if (e.key !== ' ' || e.target !== e.currentTarget) return; // Space on the row itself toggles
-        e.preventDefault(); t.done ? reopen(t.id) : complete(t.id);
-      }},
+    return h('li', {attrs: {'data-k': t.id + ':li'}},
       checkbox(t, () => t.done ? reopen(t.id) : complete(t.id), t.id + ':cb'),
       h('div', {class: 'grow'},
         h('button', {class: 'ghost', text: t.title, attrs: {'data-k': t.id + ':t'},
@@ -442,7 +438,7 @@
       }})));
     listEl.replaceChildren(...kids);
     renderLoad();
-    if (focusKey) viewEl.querySelector('[data-k="' + focusKey.replace(/"/g, '') + '"]')?.focus();
+    if (focusKey) viewEl.querySelector('[data-k="' + CSS.escape(focusKey) + '"]')?.focus();
 
     const overdue = all.filter(t => !t.done && t.due && t.due < today).length, n = dueNow().length;
     moveBtn.hidden = !overdue;

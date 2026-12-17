@@ -51,7 +51,8 @@ a:hover{color:var(--redink)}
 .list>li{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--soft)}
 .list>li>.grow{flex:1 1 0}
 .list a,.list button{min-height:44px}
-.list a{display:inline-flex;align-items:center}
+.list a{display:inline-flex;align-items:center;min-width:44px;justify-content:center}
+#modal a[href]{display:inline-flex;align-items:center;min-height:44px}
 .view a.btn,.view a[role=button]{display:inline-flex;align-items:center;min-height:44px}
 .seg{display:inline-flex;flex-wrap:wrap;gap:0}
 .seg>button{border-right-width:0}

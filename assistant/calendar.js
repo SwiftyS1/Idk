@@ -383,7 +383,7 @@
       e.location ? h('p', {}, h('span', {class: 'muted', text: 'Location: '}), e.location) : '',
       e.link ? h('p', {}, link(e.link, 'Open in Google Calendar')) : '',
       e.description ? h('p', {style: 'white-space:pre-wrap;overflow-wrap:anywhere', text: e.description}) : '',
-      h('div', {class: 'row'}, prepBtn, h('button', {type: 'button', text: 'Close', onclick: () => m.close()})),
+      h('div', {class: 'row'}, prepBtn),
       prepBox);
   }
 

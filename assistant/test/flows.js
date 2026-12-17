@@ -524,6 +524,249 @@ async function keyboard(ctx) {
   check(F, 'focus returns to the opener (task title button)', !!back, `active=${active}`);
 }
 
+/* ---------- 7. Release 2: Tasks quick-add chips, estimate, dictation ---------- */
+async function r2Tasks(ctx) {
+  const F = ctx.F;
+  const { page } = await ctx.openApp(true);
+  const view = page.locator('#view-tasks');
+  const input = view.getByLabel('New task');
+  const chips = () => view.locator('#tasks-chip button.chip').allTextContents();
+  const tasks = () => store(page, 'tasks');
+
+  await step(F, 'open Tasks tab', () => page.locator('#tab-tasks').click());
+  await step(F, 'type quick-add with date, estimate and tag', () => input.fill('call mom tomorrow ~30m #home'));
+  const shown = await until(async () => {
+    const c = await chips();
+    return c.some(x => x.includes('#home')) && c.some(x => x.includes('~30m')) && c.some(x => x.startsWith('Due')) ? c : null;
+  }, 3000);
+  check(F, 'quick-add shows Due, ~30m and #home chips', !!shown, `chips=${JSON.stringify(await chips())}`);
+
+  await step(F, 'Enter saves the task', () => input.press('Enter'));
+  const saved = await until(async () => (await tasks()).find(t => t.title === 'call mom'), 4000);
+  check(F, 'task saved with title "call mom"', !!saved, JSON.stringify(await tasks()));
+  check(F, 'saved task has estimate 30 minutes', !!saved && saved.estimate === 30, JSON.stringify(saved));
+  check(F, 'saved task has tag home and due tomorrow', !!saved && saved.tag === 'home' && saved.due === addDays(TODAY, 1), JSON.stringify(saved));
+  const rowText = await until(async () => {
+    const t = await view.locator('li').filter({ hasText: 'call mom' }).first().textContent().catch(() => '');
+    return t && t.includes('~30m') ? t : null;
+  }, 3000);
+  check(F, 'task row shows the ~30m estimate', !!rowText);
+
+  // Dictation: the mock emits a partial, then the final "buy milk tomorrow" about 50 ms later.
+  const mic = view.getByRole('button', { name: 'Start dictation', exact: true });
+  const micVisible = await until(() => mic.isVisible().catch(() => false), 4000);
+  check(F, 'dictation mic button visible with mock', !!micVisible);
+  await step(F, 'type a prefix, then click the mic', async () => {
+    await input.fill('errand');
+    await mic.click();
+  });
+  const appended = await until(async () => (await input.inputValue()) === 'errand buy milk tomorrow' ? true : null, 3000);
+  check(F, 'mic appends the final dictated text to quick-add', !!appended, `value=${JSON.stringify(await input.inputValue())}`);
+  const idle = await until(async () => (await mic.getAttribute('aria-pressed')) === 'false', 3000);
+  check(F, 'mic returns to idle after the final result', !!idle, `aria-pressed=${await mic.getAttribute('aria-pressed')}`);
+}
+
+/* ---------- 8. Release 2: Today morning brief and evening shutdown ---------- */
+async function r2Today(ctx) {
+  const F = ctx.F;
+  const { page } = await ctx.openApp(true);
+  const todayView = page.locator('#view-today');
+  const tasks = () => store(page, 'tasks');
+
+  await step(F, 'open Tasks tab', () => page.locator('#tab-tasks').click());
+  await step(F, 'add a task due today', async () => {
+    await page.locator('#view-tasks').getByLabel('New task').fill('water plants today');
+    await page.locator('#view-tasks').getByLabel('New task').press('Enter');
+  });
+  await until(async () => (await tasks()).some(t => t.title === 'water plants'), 4000);
+  check(F, 'task "water plants" due today saved', (await tasks()).find(t => t.title === 'water plants')?.due === TODAY,
+    JSON.stringify(await tasks()));
+
+  await step(F, 'open Today tab', () => page.locator('#tab-today').click());
+  await step(F, 'Morning brief', () => todayView.getByRole('button', { name: 'Morning brief', exact: true }).click());
+  const brief = await until(async () => {
+    const t = await todayView.locator('.ai').first().textContent().catch(() => '');
+    return /Mock answer from Claude/.test(t || '') ? t : null;
+  }, 5000);
+  check(F, 'morning brief streams Claude text into the brief', !!brief, `ai=${JSON.stringify(brief)}`);
+  check(F, 'morning brief keeps the lines (point one present)', !!brief && brief.includes('point one'), JSON.stringify(brief));
+
+  await step(F, 'Evening shutdown', () => todayView.getByRole('button', { name: 'Evening shutdown', exact: true }).click());
+  const tomorrowBtn = todayView.getByRole('button', { name: 'Move to tomorrow: water plants', exact: true });
+  const listed = await until(() => tomorrowBtn.isVisible().catch(() => false), 3000);
+  check(F, 'shutdown lists the open task "water plants"', !!listed);
+  check(F, 'shutdown row has Done, Tomorrow and Someday', (await todayView.getByRole('button', { name: 'Done: water plants', exact: true }).count()) === 1 &&
+    (await todayView.getByRole('button', { name: 'Someday: water plants', exact: true }).count()) === 1);
+
+  await step(F, 'Tomorrow moves the task', () => tomorrowBtn.click());
+  const moved = await until(async () => (await tasks()).find(t => t.title === 'water plants')?.due === addDays(TODAY, 1), 3000);
+  check(F, 'Tomorrow sets the task due date to tomorrow', !!moved, JSON.stringify((await tasks()).find(t => t.title === 'water plants')));
+  check(F, 'Tomorrow leaves the task open', (await tasks()).find(t => t.title === 'water plants')?.done !== true);
+}
+
+/* ---------- 9. Release 2: Inbox follow-ups and nudge draft ---------- */
+async function r2Inbox(ctx) {
+  const F = ctx.F;
+  const { page } = await ctx.openApp(true);
+  const view = page.locator('#view-inbox');
+  const dlg = page.locator('#modal-body');
+  const SUBJ = 'Quick question about the kitchen quote';
+  const nudgeBtns = () => view.locator('button[aria-label^="Draft nudge: "]');
+
+  await step(F, 'open Inbox tab', () => page.locator('#tab-inbox').click());
+  await step(F, 'open Follow-ups view', () => view.locator('button[data-view="followups"]').click());
+  const loaded = await until(async () => (await nudgeBtns().count()) >= 2 ? true : null, 8000);
+  check(F, 'Follow-ups shows sent threads waiting for a reply', !!loaded, `count=${await nudgeBtns().count()}`);
+  const labels = await nudgeBtns().evaluateAll(els => els.map(e => e.getAttribute('aria-label')));
+  check(F, 'Follow-ups lists the two unanswered sent threads', labels.length === 2 &&
+    labels.some(l => l.includes(SUBJ)) && labels.some(l => l.includes("Notes from Tuesday's planning call")), JSON.stringify(labels));
+  check(F, 'thread Owen already replied to is not a follow-up', !labels.some(l => l.includes('vendor list')), JSON.stringify(labels));
+
+  await step(F, 'Draft nudge', () => view.getByRole('button', { name: 'Draft nudge: ' + SUBJ, exact: true }).click());
+  const draft = await until(async () => {
+    const v = await dlg.locator('#inbox-draft').inputValue().catch(() => '');
+    return v || null;
+  }, 6000);
+  check(F, 'nudge draft appears in an editable textarea', !!draft && draft.includes('Mock answer'), `draft=${JSON.stringify(draft)}`);
+  const before = await calls(page);
+  check(F, 'no Gmail call before confirm (only reads so far)', !before.includes('create_draft') && !before.some(t => /^(send_message|reply|forward)$/.test(t)), before.join(', '));
+
+  await step(F, 'Save as Gmail draft opens confirm', () => dlg.getByRole('button', { name: 'Save as Gmail draft', exact: true }).click());
+  const confirmed = await until(async () => (await dlg.textContent()).includes('NOT be sent') ? true : null, 4000);
+  check(F, 'confirm says the nudge will not be sent', !!confirmed);
+  check(F, 'no create_draft before confirm', !(await calls(page)).includes('create_draft'));
+  await step(F, 'confirm Save draft', () => dlg.getByRole('button', { name: 'Save draft', exact: true }).click());
+  await until(async () => (await calls(page)).includes('create_draft'), 4000);
+  const c = await calls(page);
+  check(F, 'exactly one create_draft call', c.filter(t => t === 'create_draft').length === 1, c.join(', '));
+  check(F, 'zero send_message / reply / forward calls', c.filter(t => /^(send_message|reply|forward)$/.test(t)).length === 0, c.join(', '));
+  const saved = await until(async () => (await dlg.textContent()).includes('Saved in Gmail drafts'), 4000);
+  check(F, 'saved message says not sent', !!saved);
+}
+
+/* ---------- 10. Release 2: Calendar Focus time and meeting prep ---------- */
+async function r2Calendar(ctx) {
+  const F = ctx.F;
+  const { page } = await ctx.openApp(true);
+  const view = page.locator('#view-calendar');
+  const dlg = page.locator('#modal-body');
+
+  await step(F, 'open Calendar tab', () => page.locator('#tab-calendar').click());
+  const loaded = await until(async () => (await view.textContent()).includes('Team standup'), 8000);
+  check(F, 'calendar loads events', !!loaded);
+
+  await step(F, 'open event detail', () => view.locator('button[aria-label^="Design review with Priya"]').first().click());
+  await until(async () => (await dlg.textContent()).includes('Walk through the onboarding screens'), 3000);
+  await step(F, 'Prep', () => dlg.getByRole('button', { name: 'Prep', exact: true }).click());
+  const prepped = await until(async () => {
+    const t = await dlg.textContent();
+    return t.includes('Related email') && t.includes('Related files') && !t.includes('Searching Drive') ? t : null;
+  }, 6000);
+  check(F, 'Prep shows Related email and Related files sections', !!prepped);
+  check(F, 'Prep lists Gmail threads as https links', (await dlg.locator('a[href^="https://mail.google.com/"]').count()) > 0);
+  check(F, 'Prep lists Drive files as https links', (await dlg.locator('a[href^="https://docs.google.com/"]').count()) > 0);
+  const brief = await until(async () => /Mock/.test(await dlg.locator('.ai').textContent().catch(() => '')) ? true : null, 5000);
+  check(F, 'Prep writes a Claude brief', !!brief);
+  await step(F, 'close detail', () => dlg.getByRole('button', { name: 'Close', exact: true }).first().click());
+  await until(() => page.locator('#modal').isHidden(), 3000);
+
+  await step(F, 'open Focus time', () => view.getByRole('button', { name: 'Focus time', exact: true }).click());
+  await until(async () => (await dlg.textContent()).includes('Best free slots'), 4000);
+  await step(F, 'book 1 block', async () => {
+    await dlg.locator('#fc-n').fill('1');
+    await dlg.locator('#fc-n').press('Tab');
+  });
+  const one = await until(async () => (await dlg.locator('input[type=checkbox]:checked').count()) === 1, 3000);
+  check(F, 'exactly 1 slot ticked', !!one, `checked=${await dlg.locator('input[type=checkbox]:checked').count()}`);
+  await step(F, 'Add to calendar', () => dlg.getByRole('button', { name: 'Add to calendar', exact: true }).click());
+  const asked = await until(async () => (await dlg.textContent()).includes('Add 1 Focus block'), 3000);
+  check(F, 'confirm asks to add 1 Focus block', !!asked);
+  check(F, 'no create_event before confirm', !(await calls(page)).includes('create_event'));
+  await step(F, 'confirm add', () => dlg.getByRole('button', { name: 'Add to calendar', exact: true }).click());
+  await until(async () => (await calls(page)).includes('create_event'), 4000);
+  const c = await calls(page);
+  check(F, 'exactly one create_event call', c.filter(t => t === 'create_event').length === 1, c.join(', '));
+  const input = await page.evaluate(() => (window.__mockCalls || []).find(x => x.tool === 'create_event')?.input);
+  check(F, 'created event is titled Focus', !!input && input.summary === 'Focus', JSON.stringify(input));
+  check(F, 'create_event never sends invites (no attendees)', !!input && !input.attendees, JSON.stringify(input));
+}
+
+/* ---------- 11. Release 2: Money bill scan from Gmail ---------- */
+async function r2Money(ctx) {
+  const F = ctx.F;
+  const { page } = await ctx.openApp(true);
+  const view = page.locator('#view-money');
+  const dlg = page.locator('#modal-body');
+
+  await step(F, 'open Money tab', () => page.locator('#tab-money').click());
+  await step(F, 'Scan Gmail for bills', () => view.getByRole('button', { name: 'Scan Gmail for bills & subscriptions', exact: true }).click());
+  const review = await until(async () => (await dlg.textContent()).includes('Found in Gmail') ? true : null, 8000);
+  check(F, 'scan opens the Found in Gmail review', !!review);
+  const names = await dlg.locator('ul.list strong').allTextContents();
+  check(F, 'review shows the two valid bills', JSON.stringify(names) === JSON.stringify(['StreamFlix', 'CloudBox']), JSON.stringify(names));
+  check(F, 'invalid "Bad" item dropped from review', !names.includes('Bad') && !(await dlg.textContent()).includes('Bad'));
+  check(F, 'both items ticked by default', (await dlg.locator('ul.list input[type=checkbox]:checked').count()) === 2);
+
+  await step(F, 'Add selected', () => dlg.getByRole('button', { name: 'Add selected', exact: true }).click());
+  const askAdd = await until(async () => (await dlg.textContent()).includes('Add 2 bills from Gmail'), 3000);
+  check(F, 'confirm asks to add 2 bills', !!askAdd);
+  await step(F, 'confirm Add', () => dlg.getByRole('button', { name: 'Add', exact: true }).click());
+  const saved = await until(async () => (await store(page, 'money')).filter(x => x.kind === 'bill' && x.source === 'gmail').length === 2, 4000);
+  check(F, 'two bills saved with source gmail', !!saved, JSON.stringify(await store(page, 'money')));
+  const bills = (await store(page, 'money')).filter(x => x.kind === 'bill' && x.source === 'gmail');
+  check(F, 'saved bills are StreamFlix and CloudBox, no Bad', JSON.stringify(bills.map(b => b.vendor).sort()) === JSON.stringify(['CloudBox', 'StreamFlix']),
+    JSON.stringify(bills.map(b => b.vendor)));
+  check(F, 'saved bills carry cycle and amount', bills.every(b => ['monthly', 'yearly'].includes(b.cycle) && b.amount > 0), JSON.stringify(bills));
+}
+
+/* ---------- 12. Release 2: Ask tab sources, streaming answer, XSS probe ---------- */
+async function r2Ask(ctx) {
+  const F = ctx.F;
+  const { page } = await ctx.openApp(true);
+  const view = page.locator('#view-ask');
+
+  // A local task that matches the question, so the Tasks group has a result.
+  await step(F, 'add a task about the lease', async () => {
+    await page.locator('#tab-tasks').click();
+    await page.locator('#view-tasks').getByLabel('New task').fill('lease review');
+    await page.locator('#view-tasks').getByLabel('New task').press('Enter');
+  });
+  await until(async () => (await store(page, 'tasks')).some(t => t.title === 'lease review'), 4000);
+
+  await step(F, 'open Ask tab', () => page.locator('#tab-ask').click());
+  await step(F, 'ask a question', async () => {
+    await view.getByLabel('Your question').fill('lease agreement');
+    await view.getByRole('button', { name: 'Ask', exact: true }).click();
+  });
+  const items = () => view.locator('section ul.list li').allTextContents();
+  const sourced = await until(async () => {
+    const t = (await items()).join('\n');
+    return t.includes('Lease agreement 2026') && /Email/.test(t) && t.includes('lease review') ? t : null;
+  }, 6000);
+  check(F, 'sources list has a Drive result', !!sourced && sourced.includes('Lease agreement 2026'), JSON.stringify(await items()));
+  check(F, 'sources list has a Gmail result', !!sourced && /\bEmail\b/.test(sourced));
+  check(F, 'sources list has a Tasks result', !!sourced && sourced.includes('lease review'));
+  check(F, 'Drive and Gmail sources link out as https', (await view.locator('a[href^="https://docs.google.com/"]').count()) > 0 &&
+    (await view.locator('a[href^="https://mail.google.com/"]').count()) > 0);
+
+  const answer = await until(async () => {
+    const t = await view.locator('.ai').first().textContent().catch(() => '');
+    return /Mock answer from Claude/.test(t || '') ? t : null;
+  }, 6000);
+  check(F, 'answer streams in from Claude', !!answer, `ai=${JSON.stringify(answer)}`);
+
+  // XSS probe: the Drive file title is "<img src=x onerror=alert(1)>" and must show as text only.
+  await step(F, 'ask the XSS probe question', async () => {
+    await view.getByLabel('Your question').fill('probe xss');
+    await view.getByRole('button', { name: 'Ask', exact: true }).click();
+  });
+  const probe = await until(() => view.locator('b', { hasText: '<img src=x onerror=alert(1)>' }).count().then(n => n > 0 ? true : null), 6000);
+  check(F, 'Drive title with HTML shows as literal text', !!probe);
+  check(F, 'no img element injected inside the Ask tab', (await view.locator('img').count()) === 0);
+  check(F, 'no img with src x injected anywhere', (await page.locator('img[src="x"]').count()) === 0);
+  check(F, 'injected onerror never ran', !(await page.evaluate(() => !!window.__xss)));
+}
+
 async function main() {
   const srv = await startServer();
   const base = `http://127.0.0.1:${srv.address().port}`;
@@ -531,7 +774,8 @@ async function main() {
   const browser = await chromium.launch();
   try {
     const only = (process.env.FLOWS || '').split(',').filter(Boolean);
-    const all = { busy, email, planner, budgeter, failure, keyboard };
+    const all = { busy, email, planner, budgeter, failure, keyboard,
+      'r2-tasks': r2Tasks, 'r2-today': r2Today, 'r2-inbox': r2Inbox, 'r2-calendar': r2Calendar, 'r2-money': r2Money, 'r2-ask': r2Ask };
     for (const [name, fn] of Object.entries(all)) {
       if (!only.length || only.includes(name)) await runFlow(browser, base, name, fn);
     }

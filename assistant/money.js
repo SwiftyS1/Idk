@@ -385,7 +385,7 @@
       const res = await PA.ai.json(prompt, { tier: 'quick' });
       const items = cleanItems(res && res.items, load().bills);
       out.textContent = items.length ? `Found ${items.length} new.` : 'Nothing new found (already saved, or no clear amounts).';
-      if (items.length) reviewModal(items);
+      if (items.length) { btn.disabled = false; btn.focus(); reviewModal(items); }
     } catch (e) { out.textContent = PA.ai.errText(e); }
     finally { btn.disabled = false; }
   }
