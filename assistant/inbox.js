@@ -27,7 +27,7 @@
 
   // Avatar colours: a fixed palette, hashed from the sender name. Text on each colour is white or
   // dark ink, whichever has the higher contrast (for any colour the better of the two is at least 4.5:1).
-  const PALETTE = ['#d9480f', '#2b8a3e', '#1c7ed6', '#7048e8', '#c2255c', '#0c8599', '#9c6b00', '#5c5fd6'];
+  const PALETTE = ['#c2410c', '#237a33', '#1971c2', '#7048e8', '#c2255c', '#0c8599', '#9c6b00', '#5c5fd6'];
   const INK = '#17181c';
 
   let viewId = 'unread', mailId = 'unread';   // mailId: last non-follow-ups view (feeds badge, Today card)
@@ -74,7 +74,7 @@
 .ix-pill:active{transform:scale(.97)}
 .ix-ic{display:inline-grid;place-items:center;flex:none}
 .ix-seg{display:flex;width:100%;max-width:100%}
-.ix-seg>button{flex:1 1 auto;min-height:40px;padding:0 10px;font-size:14px;white-space:nowrap}
+.ix-seg>button{flex:1 1 auto;min-height:44px;padding:0 10px;font-size:14px;white-space:nowrap}
 .ix-tog{margin:12px 0 0}
 .ix-note{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0;padding:14px 16px;font-size:14px;color:var(--muted)}
 .ix-pad{padding:0 12px}

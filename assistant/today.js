@@ -74,13 +74,15 @@
 .td-over>div:empty{display:none}
 .td-over .card{box-shadow:var(--sh2)}
 .td-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.td-tile{background:var(--card);border-radius:var(--r3);padding:12px 10px 12px;box-shadow:var(--sh1),var(--sh1b);display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-height:112px}
+.td-tile{appearance:none;border:0;font:inherit;color:var(--ink);text-align:left;width:100%;cursor:pointer;background:var(--card);border-radius:var(--r3);padding:12px 10px 12px;box-shadow:var(--sh1),var(--sh1b);display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-height:112px}
+.td-tile:active{transform:scale(.97)}.td-tile:focus-visible{outline-offset:-3px}
 .td-tile .td-k{font-size:12px;font-weight:700;color:var(--muted)}
 .td-tile .td-v{font-size:15px;font-weight:800;line-height:1.2;letter-spacing:-.01em;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .td-tile .td-s{font-size:12px;color:var(--muted);line-height:1.25}
 .td-tile .ic{width:36px;height:36px}
 @media(min-width:760px){.td-tile{padding:16px;min-height:124px}.td-tile .td-v{font-size:19px}.td-tile .td-k,.td-tile .td-s{font-size:13px}.td-over{margin:-44px 24px 0}}
 .td-pills{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 16px}
+@media(max-width:759px){.td-pills{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-left:-12px;margin-right:-12px;padding:2px 12px}.td-pills::-webkit-scrollbar{display:none}.td-pill{flex:none;white-space:nowrap}}
 .td-pill{background:var(--card);box-shadow:var(--sh1),var(--sh1b);padding:0 16px 0 12px;color:var(--ink)}
 .td-pill svg{color:var(--cx)}
 .td-pill.primary{background:var(--c);color:var(--con)}
@@ -176,7 +178,7 @@
   }
   function renderTiles() {
     const due = dueOpen().length, done = doneToday(), total = done + due;
-    const tile = (tone, icon, k, v, sub, lead) => h('div', {class: 'td-tile', style: '--c:var(--' + tone + ');--ct:var(--' + tone + '-t);--cx:var(--' + tone + '-x);--con:var(--' + tone + '-on)'},
+    const tile = (tone, icon, k, v, sub, lead, tab) => h('button', {type: 'button', class: 'td-tile', attrs: {'aria-label': k + ': ' + v + (sub ? ', ' + sub : '') + '. Open ' + tab}, onclick: () => PA.go(tab), style: '--c:var(--' + tone + ');--ct:var(--' + tone + '-t);--cx:var(--' + tone + '-x);--con:var(--' + tone + '-on)'},
       lead || h('span', {class: 'ic'}, PA.icon(icon, 20)), h('span', {class: 'td-k', text: k}), h('span', {class: 'td-v', text: v}), sub ? h('span', {class: 's td-s', text: sub}) : null);
     const ring = PA.ring(total ? done / total : 1, {size: 44, label: total ? done + '/' + total : '0'});
     if (!ringShown) {
@@ -187,10 +189,10 @@
     }
     const ne = nextEvent(), ml = moneyLeft();
     tilesEl.replaceChildren(
-      tile('blue', 'check-circle', 'Tasks', total ? (due ? plural(due, 'task') + ' left' : 'All done') : 'Nothing due', total ? done + ' done today' : '', ring),
-      ne ? tile('rose', 'calendar', 'Next event', str(ne.title, 60) || 'Event', inText(ne.start.getTime() - Date.now()) + ' \u00b7 ' + PA.fmtTime(ne.start))
-        : tile('rose', 'calendar', 'Next event', events ? 'Nothing more today' : 'Not loaded', events ? 'Enjoy the room' : 'Open Calendar'),
-      tile('green', 'wallet', ml.budgeted ? 'Left this month' : 'Spent this month', whole(ml.left), ml.budgeted ? (ml.left < 0 ? 'Over budget' : 'in your budgets') : 'No budget set'));
+      tile('blue', 'check-circle', 'Tasks', total ? (due ? plural(due, 'task') + ' left' : 'All done') : 'Nothing due', total ? done + ' done today' : '', ring, 'tasks'),
+      ne ? tile('rose', 'calendar', 'Next event', str(ne.title, 60) || 'Event', inText(ne.start.getTime() - Date.now()) + ' \u00b7 ' + PA.fmtTime(ne.start), null, 'calendar')
+        : tile('rose', 'calendar', 'Next event', events ? 'Nothing more today' : 'Not loaded', events ? 'Enjoy the room' : 'Tap to load', null, 'calendar'),
+      tile('green', 'wallet', ml.budgeted ? 'Left this month' : 'Spent this month', whole(ml.left), ml.budgeted ? (ml.left < 0 ? 'Over budget' : 'in your budgets') : 'No budget set', null, 'money'));
   }
 
   /* ---------- header ---------- */
@@ -212,7 +214,7 @@
   /* ---------- cards from other modules ---------- */
   function renderCards() {
     const els = [];
-    for (const m of PA.modules().filter(m => m.todayCard && m.id !== 'today')) {
+    for (const m of PA.modules().filter(m => m.todayCard && m.id !== 'today' && m.id !== 'tasks' && m.id !== 'calendar')) {
       const c = cards[m.id] ||= h('div', {class: 'card'});
       try { m.todayCard(c); tweakCard(m.id, c); }
       catch (e) { console.error(m.id, e); c.replaceChildren(h('h3', {text: m.label}), h('p', {class: 'err', text: 'This card failed to load.'})); }
@@ -233,6 +235,11 @@
           h('span', {class: 'small muted', text: t.due ? PA.fmtDate(t.due) : 'No date'})))));
       }
       for (const b of c.querySelectorAll('button.ghost')) { b.classList.remove('ghost'); b.style.padding = ''; }
+    } else if (id === 'money') {
+      // tiles already show money left: keep only bills due and the quick add form
+      for (const x of c.querySelectorAll('.mn-today > .top, .mn-today > .mn-empty')) x.remove();
+      const t = c.querySelector('h3'); if (t) t.lastChild.textContent = 'Quick add expense';
+      c.style.cssText = '--c:var(--green);--ct:var(--green-t);--cx:var(--green-x);--con:var(--green-on)';
     } else if (id === 'inbox') {
       const p = [...c.querySelectorAll('p.muted')].find(x => /^Not checked yet/.test(x.textContent));
       if (p) p.textContent = 'Tap Check email to see unread mail.';
@@ -344,7 +351,6 @@
   function renderRoutines() {
     const hr = new Date().getHours(), p = PA.store.pref(PREF), sunday = new Date().getDay() === 0;
     const shutDone = p.shutdown && p.shutdown.date === PA.today();
-    briefBtn.hidden = !aiOk;
     shutBtn.className = 'td-pill' + (hr >= 16 && !shutDone ? ' primary' : '');
     reviewBtn.className = 'td-pill' + (sunday ? ' primary' : '');
     renderBrief(); renderShutdown(); renderReview();
@@ -356,6 +362,10 @@
     return b && b.date === PA.today() && typeof b.text === 'string' && b.text ? lines(b.text, 4) : '';
   }
   function renderBrief(msg, live) {
+    renderBriefBox(msg, live);
+    briefBtn.hidden = !aiOk || !!briefBox.firstChild;   // the brief card has its own Redo
+  }
+  function renderBriefBox(msg, live) {
     const text = live != null ? live : savedBrief();
     if (!briefBusy && !text && !msg) return briefBox.replaceChildren();
     briefBox.replaceChildren(h('div', {class: 'card td-card'}, h('h3', {}, chipIc('sunrise', 'sun'), 'Morning brief'),

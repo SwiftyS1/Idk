@@ -367,7 +367,7 @@
 .mn-start .row{justify-content:center}
 .mn-tip-sm{font-size:12px}
 .mn-mnav{display:flex;align-items:center;gap:2px;background:var(--card);border-radius:999px;padding:3px;box-shadow:var(--sh1)}
-.mn-mnav button.icon{min-height:40px;min-width:40px;padding:0;background:none}
+.mn-mnav button.icon{min-height:44px;min-width:44px;padding:0;background:none}
 .mn-today{display:grid;gap:12px}
 .mn-today .top{display:flex;align-items:center;gap:14px}
 .mn-today .big{font-size:36px}

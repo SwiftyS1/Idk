@@ -157,7 +157,7 @@
 
 
   const TK_CSS = `
-.tk-head{align-items:center;flex-wrap:nowrap}.tk-ht{flex:1 1 auto}.tk-head p{margin:4px 0 0}
+.tk-head{align-items:flex-end;flex-wrap:nowrap}.tk-ht{flex:1 1 auto}
 .tk-ring{flex:none}.tk-ring .ring-l{font-size:15px;font-weight:800}
 .tk-add{display:flex;align-items:center;gap:4px;margin:0 0 6px;padding:4px 4px 4px 16px;background:var(--card);border-radius:999px;color:var(--cx);box-shadow:var(--sh1),var(--sh1b);transition:box-shadow .16s var(--ease)}
 .tk-add:focus-within{box-shadow:0 0 0 2px var(--c),0 0 0 6px var(--ct)}

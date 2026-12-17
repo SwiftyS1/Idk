@@ -593,7 +593,11 @@ async function r2Today(ctx) {
     JSON.stringify(await tasks()));
 
   await step(F, 'open Today tab', () => page.locator('#tab-today').click());
-  await step(F, 'Morning brief', () => todayView.getByRole('button', { name: 'Morning brief', exact: true }).click());
+  // the Morning brief pill hides while the brief card is showing; the card's own Redo brief does the same job
+  await step(F, 'Morning brief', async () => {
+    const pill = todayView.getByRole('button', { name: 'Morning brief', exact: true });
+    await ((await pill.count()) ? pill : todayView.getByRole('button', { name: 'Redo brief', exact: true })).click();
+  });
   const brief = await until(async () => {
     const t = await todayView.locator('.ai').first().textContent().catch(() => '');
     return /Mock answer from Claude/.test(t || '') ? t : null;
