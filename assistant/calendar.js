@@ -75,6 +75,15 @@
 .cal-now::after{content:"";flex:1;height:2px;background:var(--danger);border-radius:2px}
 .cal-open{align-self:center;justify-content:center;width:44px;min-height:44px;border-radius:50%;background:var(--card);box-shadow:var(--sh1);color:var(--cx);text-decoration:none;display:inline-flex;align-items:center}
 .cal-free{display:flex;align-items:center;gap:10px;margin:0;padding:14px 16px;border-radius:16px;background:var(--card);box-shadow:var(--sh1),var(--sh1b);color:var(--muted);font-weight:600}
+.cal-empty{margin:0 0 14px;padding:26px 20px 24px;gap:10px;border-radius:var(--r3);box-shadow:var(--sh1),var(--sh1b)}
+.cal-empty h3{display:block;font-size:20px;margin-top:4px;color:var(--ink)}
+.cal-empty p{margin:0;max-width:30ch}
+.cal-empty .err{width:100%;margin:6px 0 0;text-align:left;align-items:center}
+.cal-empty .err svg{width:18px;height:18px;flex:none}
+.cal-empty .err button{white-space:nowrap;flex:none}
+.cal-art{margin-bottom:2px;animation:calfloat 5s ease-in-out infinite}
+@keyframes calfloat{50%{transform:translateY(-4px)}}
+@media (prefers-reduced-motion:reduce){.cal-art{animation:none}}
 .cal-nav{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 0 14px}
 .cal-nav strong{min-width:150px;text-align:center;font-size:17px}
 .cal-tl{background:var(--card);border-radius:var(--r3);padding:14px 12px 14px 0;box-shadow:var(--sh1),var(--sh1b);overflow:hidden}
@@ -111,6 +120,40 @@
     svg.append(path, c); return svg;
   };
   const ic = (n, s = 18) => n === 'pin' ? pinIcon(s) : PA.icon ? PA.icon(n, s) : '';
+  // Original 96px illustrations in the Calendar colours (--c, --ct, --cx, --con set by core.js). kind: connect | free | week | error.
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const svgEl = (tag, a) => {
+    const e = document.createElementNS(SVG_NS, tag);
+    for (const k in a) (k === 'fill' || k === 'stroke') ? e.style.setProperty(k, a[k]) : e.setAttribute(k, a[k]);
+    return e;
+  };
+  function calArt(kind) {
+    const s = svgEl('svg', {viewBox: '0 0 96 96', width: 96, height: 96, 'aria-hidden': 'true', fill: 'none', class: 'cal-art'});
+    s.append(svgEl('rect', {x: 18, y: 24, width: 60, height: 54, rx: 12, fill: 'var(--ct)'}),
+      svgEl('path', {d: 'M18 38V36a12 12 0 0 1 12-12h36a12 12 0 0 1 12 12v2z', fill: 'var(--c)'}),
+      svgEl('rect', {x: 30, y: 16, width: 5, height: 14, rx: 2.5, fill: 'var(--cx)'}),
+      svgEl('rect', {x: 61, y: 16, width: 5, height: 14, rx: 2.5, fill: 'var(--cx)'}));
+    if (kind === 'free') {
+      s.append(svgEl('path', {d: 'M38 50h22v11a9 9 0 0 1-9 9h-4a9 9 0 0 1-9-9z', fill: 'var(--c)'}),
+        svgEl('path', {d: 'M60 54h3a4.5 4.5 0 0 1 0 9h-3', stroke: 'var(--c)', 'stroke-width': 3}),
+        svgEl('path', {d: 'M43 46c0-3 3-3 3-6M50 46c0-3 3-3 3-6', stroke: 'var(--cx)', 'stroke-width': 2, 'stroke-linecap': 'round'}),
+        svgEl('path', {d: 'M33 73h34', stroke: 'var(--cx)', 'stroke-width': 3, 'stroke-linecap': 'round', opacity: '.5'}));
+    } else if (kind === 'week') {
+      for (let i = 0; i < 7; i++) s.append(svgEl('circle', {cx: 28 + i * 7, cy: 56, r: 2.5, fill: 'var(--cx)', opacity: '.5'}));
+      s.append(svgEl('circle', {cx: 84, cy: 14, r: 6, fill: 'var(--c)', opacity: '.9'}));
+    } else if (kind === 'connect') {
+      s.append(svgEl('rect', {x: 30, y: 44, width: 36, height: 26, rx: 8, stroke: 'var(--c)', 'stroke-width': 2.5, 'stroke-dasharray': '4 4'}),
+        svgEl('path', {d: 'M48 50v14M41 57h14', stroke: 'var(--c)', 'stroke-width': 3.5, 'stroke-linecap': 'round'}));
+    } else {
+      s.append(svgEl('path', {d: 'M30 52h24M30 62h16', stroke: 'var(--cx)', 'stroke-width': 3, 'stroke-linecap': 'round', opacity: '.5'}),
+        svgEl('circle', {cx: 72, cy: 70, r: 12, fill: 'var(--c)'}),
+        svgEl('path', {d: 'M72 64v8', stroke: 'var(--con)', 'stroke-width': 3, 'stroke-linecap': 'round'}),
+        svgEl('circle', {cx: 72, cy: 77.5, r: 1.8, fill: 'var(--con)'}));
+    }
+    return s;
+  }
+  const calEmpty = (kind, title, sub, ...extra) => h('div', {class: 'empty card cal-empty'}, calArt(kind), h('h3', {text: title}),
+    sub ? h('p', {text: sub}) : null, ...extra);
   const hue = t => { let x = 0; for (const ch of String(t)) x = (x * 31 + ch.codePointAt(0)) >>> 0; return 'cal-h' + (x % 5); };
   const iconBtn = (icon, text, props) => h('button', {type: 'button', ...props}, ic(icon, 18), text);
   const startEnd = e => e.allDay ? [h('span', {class: 'cal-ad', text: 'All day'})] : [hm(e.start), h('span', {text: hm(e.end)})];
@@ -213,7 +256,8 @@
 
   function weekView() {
     const t = PA.today(), now = new Date();
-    return h('div', {}, weekDays().map(s => {
+    const freeWeek = weekDays().every(s => !forDay(s).length);
+    return h('div', {}, freeWeek ? calEmpty('week', 'A free week', 'Nothing on the calendar for the next 7 days.') : '', weekDays().map(s => {
       const evs = forDay(s), items = [];
       let marked = s !== t, i = 0;
       for (const e of evs) {
@@ -283,7 +327,7 @@
     return h('div', {},
       nav,
       all.some(e => e.allDay) ? h('ul', {class: 'cal-rows', style: 'margin-bottom:14px'}, all.filter(e => e.allDay).map(agendaRow)) : '',
-      !all.length ? h('p', {class: 'cal-free', style: 'margin-bottom:14px'}, ic('coffee', 18), 'Free') : '',
+      !all.length ? calEmpty('free', 'Free', 'Nothing booked on this day. Enjoy the space.') : '',
       outside.length ? h('p', {class: 'note', text: 'Outside 7am to 11pm: ' + outside.map(e => `${e.title} (${range(e)})`).join('; ')}) : '',
       h('div', {class: 'cal-tl'}, grid));
   }
@@ -296,8 +340,11 @@
     stripEl.replaceChildren(...(events ? [strip()] : []));
     for (const b of root.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', b.dataset.mode === mode);
     const kids = [];
-    if (noMcp) kids.push(h('div', {class: 'empty'}, ic('calendar', 56), h('p', {text: NO_MCP})));
-    if (err) kids.push(h('div', {class: 'err'}, ic('alert', 18), h('span', {text: err}), h('button', {text: 'Try again', onclick: userRefresh})));
+    if (noMcp) kids.push(calEmpty('connect', 'Calendar not connected', NO_MCP));
+    if (err) {
+      const errBox = h('div', {class: 'err'}, ic('alert', 18), h('span', {text: err}), h('button', {text: 'Try again', onclick: userRefresh}));
+      kids.push(events ? errBox : calEmpty('error', 'Calendar did not load', null, errBox));
+    }
     if (busy && !events) kids.push(h('div', {class: 'cal-sk', attrs: {'aria-label': 'Loading calendar'}},
       h('div', {class: 'skeleton s'}), h('div', {class: 'skeleton'}), h('div', {class: 'skeleton'}), h('div', {class: 'skeleton'})));
     if (events) kids.push(mode === 'week' ? weekView() : dayView());

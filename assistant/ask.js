@@ -15,7 +15,10 @@
   };
   const CSS = `
 .ask-hero{display:flex;flex-direction:column;align-items:center;text-align:center;padding:14px 8px 20px}
-.ask-hero-ic{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:var(--indigo-t);color:var(--indigo-x);margin-bottom:14px}
+.ask-hero-ic{display:grid;place-items:center;width:96px;height:96px;margin-bottom:12px}
+.ask-hero-ic svg{width:96px;height:96px;animation:askfloat 5s ease-in-out infinite}
+@keyframes askfloat{50%{transform:translateY(-4px)}}
+@media (prefers-reduced-motion:reduce){.ask-hero-ic svg{animation:none}}
 .ask-hero h2{font-size:clamp(28px,6.4vw,36px);font-weight:800;letter-spacing:-.02em;margin:0 0 8px;color:var(--ink)}
 .ask-hero p{margin:0;color:var(--muted);font-size:15px;max-width:36ch}
 .ask-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 18px}
@@ -74,7 +77,23 @@ button.ask-open:hover{background:var(--card2)}
     'so as up out just also very say said says spend spent').split(/\s+/));
   const MAX_PROMPT = 12000, MAX_FILE = 6000;
 
-  let input, srcEl, ansEl, chipsEl, recentEl;
+  let input, srcEl, ansEl, chipsEl, recentEl, heroArt;
+  // Original 96px illustration: a speech bubble with a sparkle, in the Ask colours (--c, --ct, --cx set by core.js).
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const svgEl = (tag, a) => {
+    const e = document.createElementNS(SVG_NS, tag);
+    for (const k in a) (k === 'fill' || k === 'stroke') ? e.style.setProperty(k, a[k]) : e.setAttribute(k, a[k]);
+    return e;
+  };
+  function askArt() {
+    const s = svgEl('svg', {viewBox: '0 0 96 96', width: 96, height: 96, 'aria-hidden': 'true', fill: 'none'});
+    s.append(svgEl('path', {d: 'M34 62l-6 14 18-14z', fill: 'var(--ct)'}),
+      svgEl('rect', {x: 16, y: 20, width: 62, height: 46, rx: 18, fill: 'var(--ct)'}),
+      svgEl('path', {d: 'M30 38h26M30 50h16', stroke: 'var(--cx)', 'stroke-width': 3.5, 'stroke-linecap': 'round', opacity: '.55'}),
+      svgEl('path', {d: 'M72 6l3 8 8 3-8 3-3 8-3-8-8-3 8-3z', fill: 'var(--c)'}),
+      svgEl('circle', {cx: 14, cy: 78, r: 3, fill: 'var(--c)', opacity: '.6'}));
+    return s;
+  }
   let run = 0, ctl = null;
 
   const str = (v, n = 300) => (typeof v === 'string' ? v : '').slice(0, n);
@@ -146,6 +165,7 @@ button.ask-open:hover{background:var(--card2)}
 
   function renderChips() {
     const r = recent();
+    if (heroArt) heroArt.hidden = r.length > 0;
     chipsEl.replaceChildren(...(r.length ? [] : [h('p', {class: 'ask-prompt-l', text: 'Try one of these'}),
       h('div', {class: 'ask-chips'}, EXAMPLES.map(x => h('button', {type: 'button', class: 'chip', onclick: () => ask(x.q)},
         ic(x.icon, 16), h('span', {text: x.q}))))]));
@@ -240,7 +260,7 @@ button.ask-open:hover{background:var(--card2)}
       chipsEl = h('div'); recentEl = h('div', {class: 'ask-sec'});
       srcEl = h('div', {class: 'ask-sec'}); ansEl = h('div', {class: 'ask-sec'});
       el.append(h('div', {class: 'ask-hero'},
-          h('span', {class: 'ask-hero-ic', attrs: {'aria-hidden': 'true'}}, ic('sparkle', 30)),
+          heroArt = h('span', {class: 'ask-hero-ic', attrs: {'aria-hidden': 'true'}}, askArt()),
           h('h2', {text: 'Ask anything about your stuff'}),
           h('p', {text: 'Searches your Drive, email, tasks and money. Nothing is sent or changed.'})),
         form, chipsEl, ansEl, srcEl, recentEl);

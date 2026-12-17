@@ -845,6 +845,361 @@ async function r4Feedback(ctx) {
   check(F, 'reduced motion: no confetti canvas', (await rp.evaluate(() => window.__cv)) === 0);
 }
 
+async function r5Settings(ctx) {
+  const F = ctx.F;
+  const { page } = await ctx.openApp(false);
+  const SD = '/tmp/claude-0/s/911279228487/scratchpad/r5-settings';
+  fs.mkdirSync(SD, { recursive: true });
+  check(F, 'PA.settings exported', await page.evaluate(() => typeof PA.settings?.open === 'function' && typeof PA.settings?.welcome === 'function'));
+  check(F, 'welcome does not open on load', (await page.locator('#modal[hidden]').count()) === 1);
+  check(F, 'needsWelcome true on first run', await page.evaluate(() => PA.settings.needsWelcome()));
+  check(F, 'memory empty at first', (await page.evaluate(() => PA.memory.text())) === '');
+  await page.evaluate(() => PA.settings.open());
+  const sheet = page.locator('#modal-body');
+  check(F, 'settings sheet shows', await sheet.getByRole('heading', { name: 'Settings' }).isVisible());
+  await sheet.getByRole('button', { name: 'Green' }).click();
+  check(F, 'green accent applied live', (await page.evaluate(() => document.documentElement.dataset.accent)) === 'green');
+  await sheet.getByLabel('Add a fact for Claude').fill('I am vegetarian');
+  await sheet.getByRole('button', { name: 'Add', exact: true }).click();
+  check(F, 'memory fact shows in PA.memory.text()', (await page.evaluate(() => PA.memory.text())).includes('- I am vegetarian'));
+  await sheet.getByLabel('Sound effects').uncheck();
+  check(F, 'sounds off updates PA.sound.enabled()', (await page.evaluate(() => PA.sound.enabled())) === false);
+  await sheet.getByRole('button', { name: 'Minimal' }).click();
+  for (const [theme, w, h] of [['light', 390, 844], ['dark', 390, 844], ['light', 1280, 800], ['dark', 1280, 800]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.evaluate(t => { document.documentElement.dataset.theme = t; }, theme);
+    await sleep(350);
+    await page.screenshot({ path: `${SD}/settings-${w}-${theme}.png` });
+  }
+  await page.setViewportSize(VP);
+  await page.evaluate(() => { delete document.documentElement.dataset.theme; });
+  await page.keyboard.press('Escape');
+  await page.reload(); await page.waitForSelector('#tabs [role=tab]');
+  check(F, 'accent persists after reload', !!(await until(async () => (await page.evaluate(() => document.documentElement.dataset.accent)) === 'green', 3000)));
+  check(F, 'sound off and greeting persist', await page.evaluate(() => PA.sound.enabled() === false && PA.store.pref('settings').greeting === 'minimal'));
+  // welcome flow
+  await page.evaluate(() => PA.settings.welcome());
+  const w = page.locator('#modal-body');
+  await w.getByLabel('Your name').fill('Sam');
+  await w.getByRole('button', { name: 'Next' }).click();
+  await page.screenshot({ path: `${SD}/welcome-2.png` });
+  await w.getByRole('button', { name: 'Next' }).click();
+  await w.getByRole('button', { name: 'Rose' }).click();
+  await w.getByLabel('Something Claude should know').fill('Mornings are for deep work');
+  await page.screenshot({ path: `${SD}/welcome-3.png` });
+  await w.getByRole('button', { name: 'Done' }).click();
+  check(F, 'welcome sets welcomed, name, accent, fact', await page.evaluate(() => { const s = PA.store.pref('settings'); return s.welcomed === true && s.name === 'Sam' && s.accent === 'rose' && PA.memory.text().includes('deep work') && PA.store.pref('today').profile.name === 'Sam'; }));
+  check(F, 'needsWelcome false after', (await page.evaluate(() => PA.settings.needsWelcome())) === false);
+}
+
+async function r5Command(ctx) {
+  const F = ctx.F;
+  const { page } = await ctx.openApp(true);
+  await page.evaluate(HOOK);
+  const fab = page.getByRole('button', { name: 'Command bar' });
+  check(F, 'the + button is visible', await fab.isVisible());
+  const box = await fab.boundingBox();
+  check(F, 'the + button is 56px', box && Math.round(box.width) === 56 && Math.round(box.height) === 56, JSON.stringify(box));
+  await fab.click();
+  const input = page.getByLabel('Tell me what to do');
+  await input.waitFor({ timeout: 3000 });
+  check(F, 'the + button hides while the sheet is open', !(await fab.isVisible()));
+  await input.fill('lunch $12 and gym tomorrow 6pm');
+  await page.getByRole('button', { name: 'Go', exact: true }).click();
+  await page.locator('.cb-card').first().waitFor({ timeout: 5000 });
+  check(F, 'invalid action is dropped (4 cards)', (await page.locator('.cb-card').count()) === 4, String(await page.locator('.cb-card').count()));
+  check(F, 'nothing written before Approve', (await store(page, 'tasks')).length === 0 && (await store(page, 'money')).length === 0 && (await calls(page)).filter(t => t === 'create_event' || t === 'create_draft').length === 0);
+  check(F, 'the prompt carries the user text', (await page.evaluate(() => JSON.stringify(window.__mockPrompts))).includes('lunch $12'));
+
+  await page.getByRole('button', { name: /^Approve: Gym$/ }).click();
+  await until(async () => (await store(page, 'tasks')).some(t => t.title === 'Gym'), 3000);
+  const t = (await store(page, 'tasks')).find(x => x.title === 'Gym');
+  check(F, 'approving the task saves a task record', !!t && t.priority === 'normal' && t.done === false && t.time === '18:00' && t.tag === 'health');
+
+  await page.getByRole('button', { name: /^Approve: .*Eating out/ }).click();
+  await until(async () => (await store(page, 'money')).length === 1, 3000);
+  const m = (await store(page, 'money'))[0];
+  check(F, 'approving the expense saves a money record', m && m.kind === 'expense' && m.amount === 12 && m.category === 'Eating out');
+
+  await page.getByRole('button', { name: /^Approve: Gym session$/ }).click();
+  await page.getByRole('button', { name: 'Add event' }).last().waitFor({ timeout: 3000 });
+  check(F, 'event shows a confirm and no call yet', (await calls(page)).filter(x => x === 'create_event').length === 0);
+  await page.getByRole('button', { name: 'Add event' }).last().click();
+  await until(async () => (await calls(page)).filter(x => x === 'create_event').length === 1, 3000);
+  await sleep(300);
+  check(F, 'exactly one create_event', (await calls(page)).filter(x => x === 'create_event').length === 1);
+
+  await page.getByRole('button', { name: /^Approve: Running late$/ }).click();
+  await page.getByRole('button', { name: 'Save draft' }).last().click();
+  await until(async () => (await calls(page)).filter(x => x === 'create_draft').length === 1, 3000);
+  await sleep(300);
+  const cl = await calls(page);
+  check(F, 'exactly one create_draft and no send', cl.filter(x => x === 'create_draft').length === 1 && !cl.some(x => /send/.test(x)));
+
+  // Skip, and Ctrl+K
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+k');
+  await page.getByLabel('Tell me what to do').waitFor({ timeout: 3000 });
+  await page.getByLabel('Tell me what to do').fill('again');
+  await page.getByRole('button', { name: 'Go', exact: true }).click();
+  await page.locator('.cb-card').first().waitFor({ timeout: 5000 });
+  await page.getByRole('button', { name: /^Skip: Gym$/ }).click();
+  check(F, 'Skip removes the card', (await page.locator('.cb-card').count()) === 3);
+  check(F, 'Skip writes nothing', (await store(page, 'tasks')).length === 1);
+}
+
+async function r5Money(ctx) {
+  const F = ctx.F;
+  const { page } = await ctx.openApp(true);
+  const view = page.locator('#view-money');
+  const dlg = page.locator('#modal-body');
+  const SH = '/tmp/claude-0/s/911279228487/scratchpad/r5-money';
+  fs.mkdirSync(SH, { recursive: true });
+  await step(F, 'open Money tab', () => page.locator('#tab-money').click());
+  const tomorrow = addDays(TODAY, 1), payDay = addDays(TODAY, 4);
+  await page.evaluate(([day]) => {
+    PA.store.setPref('money', { budgets: { Groceries: 1000 } });
+    PA.store.put('money', { kind: 'bill', name: 'Rent', amount: 900, dayOfMonth: day, category: 'Housing', active: true, cycle: 'monthly' });
+    PA.store.put('money', { kind: 'expense', amount: 4.5, date: PA.today(), category: 'Groceries', note: 'Starbucks' });
+  }, [parse(tomorrow).getDate()]);
+
+  // pay cycle -> payday card
+  await step(F, 'open Pay cycle', () => view.getByRole('button', { name: 'Pay cycle', exact: true }).click());
+  await dlg.getByLabel('Pay amount').fill('1240');
+  await dlg.getByLabel('How often').selectOption('biweekly');
+  await dlg.getByLabel('Next pay date').fill(payDay);
+  await step(F, 'save pay cycle', () => dlg.getByRole('button', { name: 'Save pay cycle', exact: true }).click());
+  const card = view.locator('.card', { hasText: 'Payday check' }).first();
+  const txt = await until(async () => { const t = await card.textContent(); return /Next pay/.test(t) ? t : null; }, 4000) || '';
+  check(F, 'payday card shows next pay and amount', /Next pay .*\$1,240/.test(txt), txt);
+  check(F, 'payday card says Rent clears with $95.50 to spare', /Rent \$900(\.00)? due .*clears with \$95\.50 to spare/.test(txt), txt);
+  const stored = await page.evaluate(() => PA.store.pref('money').pay);
+  check(F, 'pay cycle stored in pref money', stored && stored.freq === 'biweekly' && stored.next === payDay && stored.amount === 1240, JSON.stringify(stored));
+  await page.evaluate(() => PA.store.put('money', { kind: 'bill', name: 'Phone', amount: 160, dayOfMonth: new Date(Date.now() + 2 * 86400000).getDate(), category: 'Bills & utilities', active: true, cycle: 'monthly' }));
+  const short = await until(async () => { const t = await card.textContent(); return /Short by/.test(t) ? t : null; }, 4000) || '';
+  check(F, 'warns "Short by $64.50 before payday"', /Short by \$64\.50 before payday/.test(short), short);
+
+  // learn a rule
+  const ent = (await store(page, 'money')).find(x => x.note === 'Starbucks');
+  await step(F, 'edit entry', () => view.getByRole('button', { name: `Edit Groceries ${ent.date}` }).click());
+  await dlg.getByLabel('Category').selectOption('Eating out');
+  await step(F, 'save edit', () => dlg.getByRole('button', { name: 'Save', exact: true }).click());
+  const chip = view.getByRole('button', { name: /Remove learned rule Starbucks/ });
+  check(F, 'rule chip "Learned: Starbucks → Eating out" appears', !!(await until(async () => (await chip.count()) === 1 && /Learned: Starbucks → Eating out/.test(await chip.textContent()), 4000)));
+  const rules = await page.evaluate(() => PA.store.pref('money.rules').rules);
+  check(F, 'rule stored in pref money.rules', Array.isArray(rules) && rules.length === 1 && rules[0].cat === 'Eating out', JSON.stringify(rules));
+  await view.getByLabel('Note', { exact: true }).fill('Starbucks run');
+  check(F, 'new entry with same note defaults to Eating out', (await view.getByLabel('Category', { exact: true }).first().inputValue()) === 'Eating out');
+
+  // delete + undo
+  await view.getByRole('button', { name: `Delete Eating out ${ent.date}` }).click();
+  await step(F, 'confirm delete', () => dlg.getByRole('button', { name: 'Delete', exact: true }).click());
+  check(F, 'entry deleted', !!(await until(async () => !(await store(page, 'money')).some(x => x.id === ent.id), 3000)));
+  await step(F, 'click Undo', () => page.locator('#toast').getByRole('button', { name: 'Undo' }).click());
+  const back = await until(async () => (await store(page, 'money')).find(x => x.id === ent.id), 3000);
+  check(F, 'Undo restores the exact entry', !!back && back.created === ent.created && back.note === ent.note && back.category === 'Eating out' && back.amount === ent.amount, JSON.stringify(back));
+  await view.getByRole('button', { name: /Remove learned rule Starbucks/ }).click();
+  check(F, 'removing the chip deletes the rule', !!(await until(async () => (await page.evaluate(() => PA.store.pref('money.rules').rules || [])).length === 0, 3000)));
+
+  // empty state
+  await page.evaluate(() => { for (const x of PA.store.all('money')) if (x.kind === 'expense') PA.store.del('money', x.id); });
+  check(F, 'illustrated empty state for entries', !!(await until(async () => (await view.locator('.mn-noentries svg').count()) === 1, 3000)));
+
+  // screenshots
+  for (const [w, h2, scheme] of [[390, 844, 'light'], [390, 844, 'dark'], [1280, 900, 'light'], [1280, 900, 'dark']]) {
+    await page.setViewportSize({ width: w, height: h2 });
+    await page.emulateMedia({ colorScheme: scheme });
+    await sleep(500);
+    await page.screenshot({ path: `${SH}/money-${w}-${scheme}.png`, fullPage: true });
+  }
+}
+
+/* ---------- Release 5: Trust centre (activity log, export, sync status) ---------- */
+async function r5Trust(ctx) {
+  const F = ctx.F;
+  const SD = '/tmp/claude-0/s/911279228487/scratchpad/r5-trust';
+  fs.mkdirSync(SD, { recursive: true });
+  const { page } = await ctx.openApp(true);
+  await step(F, 'open Inbox (loads Gmail)', () => page.locator('#tab-inbox').click());
+  await until(async () => (await page.evaluate(() => PA.activity.list().some(e => e.tool === 'search_threads'))) || null, 8000);
+  await step(F, 'open Ask and ask', async () => {
+    await page.locator('#tab-ask').click();
+    await page.locator('#view-ask').getByLabel('Your question').fill('lease agreement');
+    await page.locator('#view-ask').getByRole('button', { name: 'Ask', exact: true }).click();
+  });
+  await until(async () => (await page.evaluate(() => PA.activity.list().some(e => e.kind === 'claude'))) || null, 8000);
+  check(F, 'sync status button shows a state', !!(await until(async () => /^Sync status: (Saved|On this device|Saving|Offline)/.test((await page.locator('#sync-btn').getAttribute('aria-label')) || '') ? true : null, 4000)));
+  check(F, 'Settings and Trust centre buttons exist', (await page.getByRole('button', { name: 'Settings' }).count()) === 1 && (await page.getByRole('button', { name: 'Trust centre' }).count()) === 1);
+  await page.getByRole('button', { name: 'Trust centre' }).click();
+  const dlg = page.locator('#modal-body');
+  check(F, 'Trust centre heading', await dlg.getByRole('heading', { name: 'Trust centre' }).isVisible());
+  const rows = dlg.locator('li.act-row');
+  const gm = rows.filter({ hasText: 'search_threads' });
+  check(F, 'lists a Gmail search_threads row', (await gm.count()) >= 1, (await rows.allTextContents()).join(' | ').slice(0, 300));
+  const cl = dlg.locator('li.act-row[data-kind=claude]').first();
+  check(F, 'lists a Claude row', (await cl.count()) === 1);
+  const prompt = cl.locator('.act-prompt');
+  check(F, 'prompt hidden until expanded', !(await prompt.isVisible()));
+  await cl.getByRole('button').click();
+  check(F, 'expanding shows what Claude saw', (await prompt.isVisible()) && (await prompt.textContent()).length > 20, (await prompt.textContent()).slice(0, 80));
+  await page.screenshot({ path: `${SD}/trust-390-light.png` });
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), dlg.getByRole('button', { name: 'Export my data' }).click()]);
+  check(F, 'Export creates a download', /^assistant-data-\d{4}-\d{2}-\d{2}\.json$/.test(dl.suggestedFilename()), dl.suggestedFilename());
+  await dlg.getByRole('button', { name: 'Clear log' }).click();
+  check(F, 'Clear log empties the list', (await dlg.locator('li.act-row').count()) === 0);
+  await page.keyboard.press('Escape');
+
+  // persistence (local mode, so reload keeps storage): saved without prompt bodies
+  const { page: lp } = await ctx.openApp(false);
+  await lp.evaluate(() => PA.activity.log({ t: Date.now(), kind: 'claude', server: 'Claude', tool: 'ask', summary: 'hello there', ok: true, prompt: 'SECRET PROMPT BODY' }));
+  await sleep(2200);
+  await lp.reload(); await lp.waitForSelector('#tabs [role=tab]');
+  const back = await until(async () => (await lp.evaluate(() => PA.activity.list().find(e => e.summary === 'hello there'))) || null, 4000);
+  check(F, 'log persists after reload', !!back);
+  check(F, 'persisted log has no prompt body', !!back && back.prompt === undefined && !(await lp.evaluate(() => localStorage.getItem('pa:prefs') || '')).includes('SECRET PROMPT BODY'));
+  await lp.getByRole('button', { name: 'Trust centre' }).click();
+  await lp.locator('#modal-body li.act-row[data-kind=claude] button').first().click();
+  check(F, 'persisted Claude row says text is not kept', (await lp.locator('#modal-body .act-prompt').first().textContent()).includes('not kept'));
+  await lp.keyboard.press('Escape');
+}
+
+async function r5Today(ctx) {
+  const F = ctx.F;
+  const SD = '/tmp/claude-0/s/911279228487/scratchpad/r5-today';
+  fs.mkdirSync(SD, { recursive: true });
+  const { page } = await ctx.openApp(false);
+  const tomorrow = addDays(TODAY, 1);
+  await page.evaluate(([tm, td]) => {
+    PA.store.put('money', { kind: 'bill', name: 'Rent test', amount: 120.5, dayOfMonth: Number(tm.slice(8)), category: 'Housing', active: true, cycle: 'monthly', created: Date.now() - 40 * 864e5 });
+    PA.store.put('tasks', { title: 'Unfinished chore', due: td, done: false });
+    PA.store.put('tasks', { title: 'Finished chore', due: td, done: true, doneAt: Date.now() });
+    PA.emit('money:changed'); PA.emit('tasks:changed');
+  }, [tomorrow, TODAY]);
+  const view = page.locator('#view-today');
+  const strip = view.locator('.td-due');
+  await until(async () => (await strip.count()) === 1, 4000);
+  check(F, 'Due soon shows the bill', (await strip.count()) === 1 && /Rent test/.test(await strip.innerText()) && /\$120\.50/.test(await strip.innerText()) && /Due tomorrow/.test(await strip.innerText()), await strip.count() ? await strip.innerText() : 'none');
+  const snaps = async tag => {
+    for (const [w, hh, n] of [[390, 844, 'm'], [1280, 900, 'd']]) for (const cs of ['light', 'dark']) {
+      await page.setViewportSize({ width: w, height: hh }); await page.emulateMedia({ colorScheme: cs }); await sleep(250);
+      await page.screenshot({ path: `${SD}/${tag}-${n}-${cs}.png` });
+    }
+    await page.setViewportSize({ width: 390, height: 844 }); await page.emulateMedia({ colorScheme: 'light' });
+  };
+  await snaps('today');
+  await view.getByRole('button', { name: 'Mark Rent test paid' }).click();
+  const gone = await until(async () => (await strip.count()) === 0, 3000);
+  check(F, 'Mark paid hides the bill', !!gone);
+  check(F, 'Mark paid wrote an expense', (await store(page, 'money')).some(e => e.kind === 'expense' && e.note === 'Rent test' && e.amount === 120.5));
+  await page.locator('#toast .toast-act').click();
+  check(F, 'Undo restores it', !!(await until(async () => (await strip.count()) === 1, 3000)) && !(await store(page, 'money')).some(e => e.kind === 'expense'));
+  // wrap up
+  await view.getByRole('button', { name: 'Wrap up my day' }).click();
+  const sheet = page.locator('#modal-body');
+  check(F, 'wrap sheet lists the unfinished task pre-checked', (await sheet.getByLabel('Move to tomorrow: Unfinished chore').isChecked()));
+  check(F, 'wrap sheet shows completed count', /1 task completed today/.test(await sheet.innerText()));
+  await sheet.getByRole('textbox').fill('Shipped the thing');
+  await page.screenshot({ path: `${SD}/wrap-m-light.png` });
+  await sheet.getByRole('button', { name: 'Finish the day' }).click();
+  check(F, 'goodnight state shows', /Goodnight/.test(await sheet.innerText()) && (await sheet.locator('.td-star').count()) > 0);
+  await page.screenshot({ path: `${SD}/goodnight-m-light.png` });
+  const t = (await store(page, 'tasks')).find(x => x.title === 'Unfinished chore');
+  check(F, 'unfinished task moved to tomorrow', t && t.due === tomorrow, JSON.stringify(t));
+  check(F, 'win saved to today.wins', await page.evaluate(() => { const w = PA.store.pref('today.wins').items; return Array.isArray(w) && w.length === 1 && w[0].text === 'Shipped the thing'; }));
+  await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+  // greeting styles and welcome chip
+  await page.evaluate(() => PA.store.setPref('settings', { greeting: 'minimal', name: 'Sam' }));
+  await until(async () => /^(Late|Morning|Afternoon|Evening), Sam\.$/.test(await view.locator('.td-hero h2').innerText()), 3000);
+  check(F, 'minimal greeting with name', /^(Late|Morning|Afternoon|Evening), Sam\.$/.test(await view.locator('.td-hero h2').innerText()), await view.locator('.td-hero h2').innerText());
+  await page.evaluate(() => PA.store.setPref('settings', { greeting: 'friendly', name: 'Sam' }));
+  await until(async () => /, Sam\.$/.test(await view.locator('.td-hero h2').innerText()), 3000);
+  check(F, 'friendly greeting with name', /^(Good (morning|afternoon|evening)|Still up), Sam\.$/.test(await view.locator('.td-hero h2').innerText()), await view.locator('.td-hero h2').innerText());
+  await page.evaluate(() => PA.store.setPref('settings', { greeting: 'motivating', name: 'Sam', welcomed: false }));
+  await until(async () => /Sam\.$/.test(await view.locator('.td-hero h2').innerText()), 3000);
+  check(F, 'motivating greeting', /\w.*, Sam\.$/.test(await view.locator('.td-hero h2').innerText()) && !/^Good /.test(await view.locator('.td-hero h2').innerText()));
+  check(F, 'welcome chip shown, sheet not auto-open', (await view.getByRole('button', { name: 'Set up your assistant' }).count()) === 1 && (await page.locator('#modal[hidden]').count()) === 1);
+}
+
+/* ---------- Release 5: Inbox sprint ---------- */
+async function r5Sprint(ctx) {
+  const F = ctx.F;
+  const { page } = await ctx.openApp(true);
+  const dlg = page.locator('#modal-body');
+  const startBtn = page.getByRole('button', { name: 'Start sprint', exact: true });
+  const count = async () => ((await dlg.textContent()).match(/(\d+) of (\d+)/) || []);
+  const tasksNow = async () => (await store(page, 'tasks')).filter(t => t.title.startsWith('Reply: '));
+
+  // The mock has only two unread "Needs you" threads; a sprint of four needs two more. Added in this page only
+  // (wraps PA.mcp.call for the unread search), so the shared mock fixtures stay unchanged.
+  await page.evaluate(() => {
+    const orig = PA.mcp.call;
+    const mk = (id, name, subject, snippet, hours) => ({ id, messageCount: 1, viewUrl: 'https://mail.google.com/mail/u/0/#inbox/' + id,
+      messages: [{ id: id + '-msg-1', threadId: id, subject, snippet, sender: name + ' <' + id + '@example.com>', date: new Date(Date.now() - hours * 3600e3).toISOString(),
+        labelIds: ['INBOX', 'UNREAD', 'IMPORTANT', 'CATEGORY_PERSONAL'], addressDisplayNames: [{ displayName: name, emailAddress: id + '@example.com' }], toRecipients: ['me@example.com'] }] });
+    PA.mcp.call = async (server, tool, input, opts) => {
+      const r = await orig.call(PA.mcp, server, tool, input, opts);
+      if (server === 'Gmail' && tool === 'search_threads' && /is:unread/.test((input && input.query) || '') && !(input && input.pageToken) && r && Array.isArray(r.threads)) {
+        r.threads.push(mk('flow-r5-a', 'Dana Ortiz', 'Venue options for the offsite', 'Three rooms within budget, tell me which to hold.', 5),
+          mk('flow-r5-b', 'Ravi Shah', 'Lunch on Thursday?', 'Found a place near the office. Free at noon?', 9));
+      }
+      return r;
+    };
+  });
+
+  await step(F, 'open Inbox tab', () => page.locator('#tab-inbox').click());
+  const shown = await until(() => startBtn.isVisible().catch(() => false), 8000);
+  check(F, 'Start sprint shows when Needs you has unread threads', !!shown);
+
+  await step(F, 'Start sprint', () => startBtn.click());
+  const first = await until(async () => (await count())[0] ? await count() : null, 4000);
+  const N = first ? Number(first[2]) : 0;
+  check(F, 'Start sprint shows "1 of N"', !!first && first[1] === '1' && N >= 3, `text=${JSON.stringify(first)}`);
+  check(F, 'sprint sheet is a full-height dialog with a progress bar', (await page.locator('#modal .sheet.ix-full [role=progressbar]').count()) === 1);
+
+  await step(F, 'Skip', () => dlg.getByRole('button', { name: 'Skip', exact: true }).click());
+  const second = await until(async () => { const c = await count(); return c[1] === '2' ? c : null; }, 4000);
+  check(F, 'Skip advances to "2 of N"', !!second && second[2] === String(N), JSON.stringify(second));
+
+  await step(F, 'Make task', () => dlg.getByRole('button', { name: 'Make task', exact: true }).click());
+  const made = await until(async () => (await tasksNow()).length === 1, 4000);
+  check(F, 'Make task saves a task', !!made, JSON.stringify(await tasksNow()));
+  const third = await until(async () => { const c = await count(); return c[1] === '3' ? c : null; }, 4000);
+  check(F, 'Make task advances to "3 of N"', !!third, JSON.stringify(await count()));
+
+  const before = await calls(page);
+  check(F, 'no create_draft before Draft reply', !before.includes('create_draft'));
+  await step(F, 'Draft reply', () => dlg.getByRole('button', { name: 'Draft reply', exact: true }).click());
+  const draft = await until(async () => {
+    const v = await dlg.locator('#inbox-draft').inputValue().catch(() => '');
+    return v || null;
+  }, 6000);
+  check(F, 'Draft reply shows an editable draft', !!draft && draft.includes('Mock answer'), `draft=${JSON.stringify(draft)}`);
+  check(F, 'no Gmail write before confirm', !(await calls(page)).includes('create_draft'));
+  await step(F, 'Save as Gmail draft opens confirm', () => dlg.getByRole('button', { name: 'Save as Gmail draft', exact: true }).click());
+  const confirmed = await until(async () => (await dlg.textContent()).includes('NOT be sent') ? true : null, 4000);
+  check(F, 'confirm says the draft will not be sent', !!confirmed);
+  await step(F, 'confirm Save draft', () => dlg.getByRole('button', { name: 'Save draft', exact: true }).click());
+  await until(async () => (await calls(page)).includes('create_draft'), 4000);
+  const c = await calls(page);
+  check(F, 'exactly one create_draft call', c.filter(t => t === 'create_draft').length === 1, c.join(', '));
+  check(F, 'zero send_message / reply / forward calls', c.filter(t => /^(send_message|reply|forward)$/.test(t)).length === 0, c.join(', '));
+  const adv = await until(async () => (await count())[1] === '4', 4000);
+  check(F, 'saving the draft advances to "4 of N"', !!adv, JSON.stringify(await count()));
+
+  // Skip through the rest. The first Skip above is one of the skips in the summary.
+  let skips = 1;
+  for (let i = 0; i < N + 2; i++) {
+    if ((await dlg.textContent()).includes('Sprint done')) break;
+    await dlg.getByRole('button', { name: 'Skip', exact: true }).click();
+    skips++;
+    await sleep(260);
+  }
+  const done = await until(async () => { const t = await dlg.textContent(); return t.includes('Sprint done') ? t : null; }, 4000);
+  const summary = new RegExp(`Sprint done: 1 draft, 1 task, ${skips} skipped`);
+  check(F, 'finishing shows the done summary with the counts', !!done && summary.test(done), `want ${summary} text=${JSON.stringify(done && done.slice(0, 160))}`);
+  check(F, 'sprint still sends nothing', !(await calls(page)).some(t => /^(send_message|reply|forward)$/.test(t)));
+}
+
 async function main() {
   const srv = await startServer();
   const base = `http://127.0.0.1:${srv.address().port}`;
@@ -853,7 +1208,7 @@ async function main() {
   try {
     const only = (process.env.FLOWS || '').split(',').filter(Boolean);
     const all = { busy, email, planner, budgeter, failure, keyboard,
-      'r2-tasks': r2Tasks, 'r2-today': r2Today, 'r2-inbox': r2Inbox, 'r2-calendar': r2Calendar, 'r2-money': r2Money, 'r2-ask': r2Ask, 'r4-feedback': r4Feedback };
+      'r2-tasks': r2Tasks, 'r2-today': r2Today, 'r2-inbox': r2Inbox, 'r2-calendar': r2Calendar, 'r2-money': r2Money, 'r2-ask': r2Ask, 'r5-money': r5Money, 'r4-feedback': r4Feedback, 'r5-settings': r5Settings, 'r5-today': r5Today, 'r5-trust': r5Trust, 'r5-command': r5Command, 'r5-sprint': r5Sprint };
     for (const [name, fn] of Object.entries(all)) {
       if (!only.length || only.includes(name)) await runFlow(browser, base, name, fn);
     }

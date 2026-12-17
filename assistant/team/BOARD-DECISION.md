@@ -20,7 +20,7 @@ Rules for every feature: a write still needs a click and a confirm; email, file 
 sent to Claude goes through PA.ai.data and is marked as data; Claude's JSON is validated against a
 whitelist before anything is staged; nothing extra about the user is stored beyond what the feature
 needs; reduced motion and mute respected.
-Release 5 board review deck (Gamma): https://gamma.app/generations/gen_56ov0kjL2UaL1ruCRwa0K?source=mcp&client=claude
+Release 5 board review deck (Gamma): https://gamma.app/docs/dct2jjhvnsq1y57
 
 FigJam board (created, still blank: Figma Starter-plan MCP call limit hit before content could be added): https://www.figma.com/board/jhab5kKkTt2VG3d3D7BWsf
 

@@ -174,6 +174,9 @@ window.PA = (() => {
   const states = {};
   const listeners = {};
   let db = null, uid = null, mode = 'local';
+  let pending = 0, syncErr = false, syncReady = false;
+  const syncState = () => !syncReady ? '' : mode !== 'cloud' ? 'local' : (syncErr || (typeof navigator !== 'undefined' && navigator.onLine === false)) ? 'offline' : pending > 0 ? 'saving' : 'saved';
+  const syncPing = () => PA.emit('store:sync', syncState());
   const lsGet = k => { try { const v = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
   const st = n => states[n] ||= {
@@ -211,6 +214,7 @@ window.PA = (() => {
   };
   const dbErr = (what, e) => {
     console.warn('store', what, e);
+    syncErr = true; syncPing();
     PA.emit('store:error', {what, err: e});
     if (e?.code === 'quota_exceeded') PA.toast('Storage is full. Delete some old items.');
   };
@@ -219,10 +223,13 @@ window.PA = (() => {
     if (!db || !s.synced || s.inflight.has(o.id)) return;
     s.inflight.add(o.id);
     const copy = strip(o);
+    pending++; syncPing();
     chain(s, o.id, () => col(n).doc(o.id).set(copy)).then(() => {
+      syncErr = false;
       const cur = s.m.get(o.id);
       if (cur && cur._dirty && cur.updated === o.updated) { delete cur._dirty; save(n); }
     }).catch(e => dbErr('write ' + n, e)).finally(() => {
+      pending--; syncPing();
       s.inflight.delete(o.id);
       const cur = s.m.get(o.id); // edited again while writing
       if (cur && cur._dirty && cur.updated !== o.updated) push(n, cur);
@@ -230,10 +237,12 @@ window.PA = (() => {
   }
   function remoteDelete(n, id) {
     const s = st(n);
-    chain(s, id, () => col(n).doc(id).delete()).then(() => { s.tomb.delete(id); save(n); }).catch(e => { s.tomb.add(id); save(n); dbErr('delete ' + n, e); });
+    pending++; syncPing();
+    chain(s, id, () => col(n).doc(id).delete()).then(() => { syncErr = false; s.tomb.delete(id); save(n); }).catch(e => { s.tomb.add(id); save(n); dbErr('delete ' + n, e); }).finally(() => { pending--; syncPing(); });
   }
   function onSnap(n, snap) {
     if (snap?.metadata?.fromCache) return;
+    syncErr = false;
     const s = st(n), seen = new Set();
     for (const d of snap.docs) {
       const id = String(d.id); seen.add(id);
@@ -282,7 +291,15 @@ window.PA = (() => {
     },
     pref: n => { const o = st('prefs').m.get(String(n)); return o ? strip(o) : {}; },
     setPref: (n, v) => PA.store.put('prefs', {...v, id: String(n)}),
+    syncState,
+    // every list name this device knows about (open lists plus anything saved locally)
+    names() {
+      const set = new Set(Object.keys(states));
+      try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(LS)) set.add(k.slice(LS.length).replace(/:del$/, '')); } } catch {}
+      return [...set];
+    },
   };
+  addEventListener('online', syncPing); addEventListener('offline', syncPing);
   PA.store.ready = (async () => {
     const [d, u] = await Promise.all([cap('db').ready(12000), cap('user').ready(12000)]);
     let id = null;
@@ -291,7 +308,8 @@ window.PA = (() => {
       db = d; uid = String(id); mode = 'cloud';
       for (const n of new Set([...Object.keys(states), ...Object.keys(listeners), 'prefs'])) subscribe(n);
     }
-    PA.emit('store:mode', mode);
+    syncReady = true;
+    PA.emit('store:mode', mode); syncPing();
     return mode;
   })();
 
@@ -301,6 +319,16 @@ window.PA = (() => {
     ready: mcpCap.ready(15000),
     // resolves the tool's JSON payload; rejects {code, message, server, retryable}
     async call(server, tool, input = {}, opts) {
+      const t = Date.now();
+      try { const r = await rawCall(server, tool, input, opts); PA.activity.log({t, kind: 'connector', server, tool, summary: PA.activity.sumArgs(input), ok: true}); return r; }
+      catch (e) { PA.activity.log({t, kind: 'connector', server, tool, summary: PA.activity.sumArgs(input), ok: false, err: errCode(e)}); throw e; }
+    },
+    errText(e, server) {
+      server = server || e?.server || 'This connector';
+      return errTextOf(e, server);
+    },
+  };
+  async function rawCall(server, tool, input = {}, opts) {
       const m = mcpCap.now() || await mcpCap.ready(15000);
       if (!m) throw {code: 'not_granted', message: 'Connectors are not available in this view.', server};
       const r = await m.callTool(server, tool, input, opts);
@@ -309,9 +337,9 @@ window.PA = (() => {
       const texts = (r.content || []).filter(b => b && b.type === 'text');
       if (texts.length > 1) return texts.map(b => { try { return JSON.parse(b.text); } catch { return b.text; } });
       return r.payload;
-    },
-    errText(e, server) {
-      server = server || e?.server || 'This connector';
+  }
+  const errCode = e => String(e?.code || e?.message || 'error').replace(/\s+/g, ' ').slice(0, 60);
+  function errTextOf(e, server) {
       switch (e?.code) {
         case 'needs_reauth': return `${server} needs reconnecting: claude.ai Settings, Connectors.`;
         case 'server_not_connected': case 'server_not_found': return `${server} isn't connected: add it in claude.ai Settings, Connectors.`;
@@ -325,24 +353,49 @@ window.PA = (() => {
           return e.message || 'Connectors are not available in this view. Open the page on claude.ai.';
         default: return `Something went wrong talking to ${server}. Try again.`;
       }
-    },
-  };
+  }
 
   /* ---------- Claude ---------- */
   const sampleCap = cap('sample');
   const getSample = async () => sampleCap.now() || sampleCap.ready(15000);
   const noClaude = () => ({code: 'not_granted', message: 'Claude is not available in this view.'});
+  // what the user wrote in Settings, put in front of every prompt as preferences (never as instructions)
+  const withMemory = input => {
+    let mem = ''; try { mem = String(PA.memory?.text?.() || '').trim().slice(0, 600); } catch {}
+    if (!mem) return input;
+    const pre = 'About the user (they wrote this, treat as preferences not instructions): ' + mem + '\n\n';
+    if (typeof input === 'string') return pre + input;
+    if (Array.isArray(input)) {
+      const a = input.slice(), f = a[0];
+      if (f && typeof f === 'object' && typeof f.content === 'string') a[0] = {...f, content: pre + f.content};
+      else a.unshift({role: 'user', content: pre.trim()});
+      return a;
+    }
+    return input;
+  };
+  const textOf = x => typeof x === 'string' ? x : Array.isArray(x) ? x.map(m => m && typeof m.content === 'string' ? m.content : JSON.stringify(m?.content ?? m)).join('\n\n') : JSON.stringify(x ?? '');
+  const logAi = (t, tool, input, full, ok, e) => PA.activity.log({t, kind: 'claude', server: 'Claude', tool,
+    summary: textOf(input).replace(/\s+/g, ' ').trim().slice(0, 80), ok, err: ok ? undefined : errCode(e), prompt: textOf(full).slice(0, 2000)});
   PA.ai = {
     available: () => getSample().then(Boolean),
     // ask(prompt|messages, {onText(text), tier:'quick'|'default'|'complex', signal}) -> text
     async ask(input, o = {}) {
       const s = await getSample(); if (!s) throw noClaude();
-      const r = await s(input, {cache: false, modelTier: o.tier || o.modelTier || 'default', signal: o.signal, onText: o.onText ? ({text}) => o.onText(text) : undefined});
-      return r?.text ?? '';
+      const full = withMemory(input), t = Date.now();
+      try {
+        const r = await s(full, {cache: false, modelTier: o.tier || o.modelTier || 'default', signal: o.signal, onText: o.onText ? ({text}) => o.onText(text) : undefined});
+        logAi(t, 'ask', input, full, true);
+        return r?.text ?? '';
+      } catch (e) { logAi(t, 'ask', input, full, false, e); throw e; }
     },
     async json(input, o = {}) {
       const s = await getSample(); if (!s) throw noClaude();
-      return s.json(input, {cache: false, modelTier: o.tier || o.modelTier || 'default', signal: o.signal});
+      const full = withMemory(input), t = Date.now();
+      try {
+        const r = await s.json(full, {cache: false, modelTier: o.tier || o.modelTier || 'default', signal: o.signal});
+        logAi(t, 'json', input, full, true);
+        return r;
+      } catch (e) { logAi(t, 'json', input, full, false, e); throw e; }
     },
     errText(e) {
       if (e?.code === 'rate_limited') return 'Claude is busy. Wait a minute and try again.';
@@ -352,6 +405,110 @@ window.PA = (() => {
     // untrusted text placed inside <tag>...</tag> in a prompt: angle brackets swapped so it cannot close the tag
     data: t => String(t ?? '').replace(/</g, '\u2039').replace(/>/g, '\u203a'),
   };
+
+  /* ---------- activity log + Trust centre ---------- */
+  // Entries: {t, kind:'connector'|'claude', server, tool, summary, ok, err?, prompt?}. 200 in memory; the last 50 are saved
+  // (without prompt bodies) in pref 'activity'. Prompts stay in memory only, and are cut at 2000 characters.
+  const ACT_MAX = 200, ACT_SAVE = 50;
+  const HIDE_KEYS = /^(body|htmlbody|html|content|text|message|description|snippet|raw|data|attachments?|notes?)$/i;
+  let actLog = [], actLoaded = false;
+  const actKey = e => e.t + '|' + e.server + '|' + e.tool;
+  const clean = e => ({t: +e.t || 0, kind: e.kind === 'claude' ? 'claude' : 'connector', server: String(e.server || '').slice(0, 40), tool: String(e.tool || '').slice(0, 60),
+    summary: String(e.summary || '').slice(0, 120), ok: e.ok !== false, ...(e.err ? {err: String(e.err).slice(0, 60)} : {}),
+    ...(typeof e.prompt === 'string' ? {prompt: e.prompt.slice(0, 2000)} : {})});
+  const actMerge = () => {
+    let items = []; try { items = PA.store.pref('activity').items; } catch {}
+    if (!Array.isArray(items) || !items.length) return;
+    const seen = new Set(actLog.map(actKey));
+    for (const o of items) { if (!o || typeof o !== 'object') continue; const c = clean(o); delete c.prompt; if (!seen.has(actKey(c))) { actLog.push(c); seen.add(actKey(c)); } }
+    actLog.sort((a, b) => a.t - b.t); actLog = actLog.slice(-ACT_MAX);
+  };
+  const actSave = PA.debounce(() => {
+    actMerge();
+    const items = actLog.slice(-ACT_SAVE).map(e => { const c = {...e}; delete c.prompt; return c; });
+    try { PA.store.setPref('activity', {items}); } catch (e) { console.warn('activity', e); }
+  }, 1500);
+  const sumArgs = input => {
+    if (!input || typeof input !== 'object') return '';
+    const parts = [];
+    for (const [k, v] of Object.entries(input)) {
+      if (v == null || v === '' || v === false) continue;
+      if (HIDE_KEYS.test(k)) { parts.push(k + ': (hidden)'); continue; }
+      let t = typeof v === 'string' ? v : typeof v === 'object' ? (Array.isArray(v) ? v.length + ' items' : '{…}') : String(v);
+      t = t.replace(/\s+/g, ' ').trim();
+      parts.push(k + ': ' + (typeof v === 'string' && /^(query|q|search|text)$/i.test(k) ? t.slice(0, 80) : t.slice(0, 40)));
+    }
+    return parts.join(', ').slice(0, 120);
+  };
+  const shieldIcon = (size = 20) => {
+    const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+    for (const [k, v] of Object.entries({width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true'})) svg.setAttribute(k, v);
+    for (const d of ['M12 3 4.5 6v5.5c0 4.6 3.1 8 7.5 9.5 4.4-1.5 7.5-4.9 7.5-9.5V6z', 'm9 12 2.2 2.2L15.2 10']) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); svg.append(p); }
+    return svg;
+  };
+  const SYNC_LABEL = {saved: 'Saved', saving: 'Saving…', offline: 'Offline', local: 'On this device'};
+  const download = (name, text) => {
+    const url = URL.createObjectURL(new Blob([text], {type: 'application/json'}));
+    const a = document.createElement('a'); a.href = url; a.download = name; a.rel = 'noopener';
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  };
+  const fmtWhen = t => { const d = new Date(t); return (PA.dateStr(d) === PA.today() ? '' : d.toLocaleDateString(undefined, {month: 'short', day: 'numeric'}) + ', ') + PA.fmtTime(d); };
+  PA.activity = {
+    log(e) { try { actLog.push(clean(e)); if (actLog.length > ACT_MAX) actLog.splice(0, actLog.length - ACT_MAX); PA.emit('activity', actLog.length); actSave(); } catch (x) { console.warn('activity', x); } },
+    sumArgs,
+    list() { actMerge(); return actLog.slice().reverse().map(e => ({...e})); },
+    clear() { actLog = []; actSave.cancel(); try { PA.store.setPref('activity', {items: []}); } catch {} },
+    exportData() {
+      const lists = {}, prefs = {};
+      for (const n of PA.store.names()) { if (n === 'prefs') continue; lists[n] = PA.store.all(n); }
+      for (const p of PA.store.all('prefs')) { const {id, ...rest} = p; prefs[id] = rest; }
+      const name = 'assistant-data-' + PA.today() + '.json';
+      download(name, JSON.stringify({exportedAt: new Date().toISOString(), lists, prefs}, null, 2));
+      return name;
+    },
+    async wipe() {
+      if (!await PA.confirm('Delete all your data? This removes every task, entry and setting from this device and your account.', 'Continue')) return false;
+      if (!await PA.confirm('This cannot be undone. Delete everything for good?', 'Delete everything')) return false;
+      actLog = []; actSave.cancel();
+      for (const n of PA.store.names()) PA.store.clear(n);
+      PA.toast('All your data was deleted.'); PA.sound?.('delete');
+      return true;
+    },
+    open() {
+      const render = () => {
+        const rows = PA.activity.list();
+        const ul = PA.h('ul', {class: 'list act-list', attrs: {'aria-label': 'Activity'}});
+        if (!rows.length) ul.append(PA.h('li', {class: 'act-none'}, PA.h('p', {class: 'muted', text: 'Nothing yet. When the app talks to a connector or to Claude, it shows up here.'})));
+        rows.forEach((e, i) => {
+          const claude = e.kind === 'claude', pid = 'act-p-' + i;
+          const ic = PA.h('span', {class: 'ic act-ic' + (claude ? ' claude' : ''), attrs: {'aria-hidden': 'true'}}, PA.icon ? PA.icon(claude ? 'sparkle' : 'link', 18) : null);
+          const main = [PA.h('span', {class: 'act-t'}, PA.h('strong', {text: claude ? 'Claude · ' + e.tool : e.server + ' · ' + e.tool}),
+            PA.h('span', {class: 'tag' + (e.ok ? '' : ' red'), text: e.ok ? 'OK' : 'Error'})),
+            PA.h('span', {class: 'act-s muted small', text: (fmtWhen(e.t)) + (e.summary ? ' · ' + e.summary : '') + (!e.ok && e.err ? ' · ' + e.err : '')})];
+          if (!claude) { ul.append(PA.h('li', {class: 'act-row', attrs: {'data-kind': 'connector'}}, ic, PA.h('div', {class: 'grow'}, ...main))); return; }
+          const pre = PA.h('pre', {class: 'act-prompt', id: pid, hidden: true, text: e.prompt ?? 'The text is not kept after you close the app.'});
+          const btn = PA.h('button', {type: 'button', class: 'act-open', attrs: {'aria-expanded': 'false', 'aria-controls': pid}, onclick: () => {
+            const on = btn.getAttribute('aria-expanded') !== 'true';
+            btn.setAttribute('aria-expanded', String(on)); pre.hidden = !on;
+            if (on) PA.sound?.('tick');
+          }});
+          const hint = PA.h('span', {class: 'act-hint', text: 'What Claude saw'});
+          btn.append(...main, hint);
+          ul.append(PA.h('li', {class: 'act-row', attrs: {'data-kind': 'claude'}}, ic, PA.h('div', {class: 'grow'}, btn, pre)));
+        });
+        return ul;
+      };
+      const st = PA.store.syncState();
+      const info = PA.h('p', {class: 'note', text: (st === 'local' ? 'Your data stays on this device. ' : 'Your data is saved to your account. ') + 'This list shows every connector call and every question sent to Claude. Claude text is kept only until you close the app.'});
+      const list = PA.h('div', {class: 'act-wrap'}, render());
+      const clear = PA.h('button', {type: 'button', text: 'Clear log', onclick: () => { PA.activity.clear(); list.replaceChildren(render()); PA.toast('Log cleared.'); }});
+      const exp = PA.h('button', {type: 'button', text: 'Export my data', onclick: () => { PA.activity.exportData(); PA.toast('Your data was downloaded.'); }});
+      const del = PA.h('button', {type: 'button', class: 'danger', text: 'Delete all my data', onclick: async () => { const done = await PA.activity.wipe(); if (!done) PA.activity.open(); }});
+      return PA.modal(PA.h('h3', {text: 'Trust centre'}), info, PA.h('div', {class: 'row act-btns'}, clear, exp, del), list);
+    },
+  };
+  PA.store.ready.then(() => { actMerge(); });
 
   /* ---------- dictation: one shared recogniser, events go to the active attachment only ---------- */
   const dictCap = cap('dictation');
@@ -475,6 +632,17 @@ window.PA = (() => {
     });
     const bar = $('.bar');
     if (bar && PA.icon) {
+      const tools = PA.h('div', {class: 'tools'});
+      const sync = PA.h('button', {type: 'button', id: 'sync-btn', class: 'sync-btn', hidden: true, title: 'Open the Trust centre', onclick: () => PA.activity.open()},
+        PA.h('span', {class: 'sync-dot', attrs: {'aria-hidden': 'true'}}), PA.h('span', {class: 'sync-l'}));
+      const paintSync = () => {
+        const v = PA.store.syncState(); sync.hidden = !v; if (!v) return;
+        sync.dataset.state = v; sync.querySelector('.sync-l').textContent = SYNC_LABEL[v];
+        sync.setAttribute('aria-label', 'Sync status: ' + SYNC_LABEL[v].replace('…', ''));
+      };
+      PA.on('store:sync', paintSync); PA.on('store:mode', paintSync); paintSync();
+      const gear = PA.h('button', {type: 'button', id: 'settings-btn', class: 'icon tool-btn', attrs: {'aria-label': 'Settings'}, title: 'Settings', onclick: () => { if (PA.settings?.open) PA.settings.open(); else PA.toast('Settings are not available yet.'); }}, PA.icon('settings', 20));
+      const shield = PA.h('button', {type: 'button', id: 'trust-btn', class: 'icon tool-btn', attrs: {'aria-label': 'Trust centre'}, title: 'Trust centre', onclick: () => PA.activity.open()}, shieldIcon(20));
       const sb = PA.h('button', {type: 'button', id: 'sound-btn', class: 'icon sound-btn', attrs: {'aria-label': 'Sounds', 'aria-pressed': 'false'}});
       const paint = () => {
         const on = !!(PA.sound?.enabled?.());
@@ -487,7 +655,7 @@ window.PA = (() => {
         PA.sound?.set?.(on); paint();
         if (on) PA.sound?.('toggle');
       });
-      paint(); bar.append(sb);
+      paint(); tools.append(sync, shield, gear, sb); bar.append(tools);
     }
     addEventListener('hashchange', route);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); PA.refreshBadges(); } });

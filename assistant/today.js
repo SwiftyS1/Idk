@@ -12,6 +12,7 @@
   let planning = false, aiOk = false;
   let greetEl, dateEl, statusEl, noteEl, planBtn, planBox, gridEl, form, heroEl, skyEl, tilesEl, skyKey = '', ringShown = false;
   let routineEl, briefBtn, shutBtn, reviewBtn, briefBox, shutBox, reviewBox;
+  let dueBox, wrapBtn, welcomeBtn;
   let viewEl = null, briefBusy = false, shutOpen = false, review = null, reviewBusy = false, reflecting = false, reflection = '', reviewErr = '';
   let shutNote, reviewNote;   // persistent textareas so typing survives re-renders
   const cards = {};         // module id -> .card element
@@ -58,6 +59,90 @@
     return out.sort((a, b) => a.due.localeCompare(b.due)).slice(0, 10);
   }
 
+
+  /* ---------- Due soon (bills from Money; same records and mark-paid as money.js) ---------- */
+  const ymOf = d => d.slice(0, 7);
+  const validDate = d => /^\d{4}-\d{2}-\d{2}$/.test(d) && PA.dateStr(PA.parseDate(d)) === d;
+  const dueDateIn = (ym, day) => { const n = new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate(); return ym + '-' + String(Math.min(Math.max(1, Math.floor(+day) || 1), n)).padStart(2, '0'); };
+  function occurrence(b, ym) {
+    const n = b.nextDate;
+    if (b.cycle === 'yearly' && validDate(n || '')) return ym >= ymOf(n) && ym.slice(5) === n.slice(5, 7) ? dueDateIn(ym, n.slice(8)) : null;
+    return dueDateIn(ym, b.dayOfMonth);
+  }
+  const dayDiff = (a, b) => Math.round((PA.parseDate(b) - PA.parseDate(a)) / 86400000);
+  function dueSoonBills() {
+    const today = PA.today(), end = PA.addDays(today, 2), all = PA.store.all('money'), out = [];
+    const exp = all.filter(e => e.kind === 'expense');
+    for (const b of all.filter(x => x && x.kind === 'bill' && x.active !== false)) {
+      for (const ym of new Set([ymOf(today), ymOf(end)])) {
+        const date = occurrence(b, ym);
+        if (!date || date > end) continue;
+        if (date < today && (!b.created || PA.dateStr(new Date(b.created)) > date)) continue;   // overdue only if the bill already existed
+        if (exp.some(e => e.date && ymOf(e.date) === ymOf(date) && e.note === b.name && cents(e.amount) === cents(b.amount))) continue;
+        out.push({bill: b, date, inDays: dayDiff(today, date)});
+      }
+    }
+    return out.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6);
+  }
+  const dueChip = n => n < 0 ? 'Overdue' : n === 0 ? 'Due today' : n === 1 ? 'Due tomorrow' : 'Due in ' + n + ' days';
+  function markBillPaid(b) {
+    const rec = PA.store.put('money', {kind: 'expense', amount: cents(b.amount) / 100, date: PA.today(), category: b.category, note: b.name});
+    PA.emit('money:changed'); PA.refreshBadges?.();
+    PA.sound?.('coin'); PA.haptic?.('light');
+    PA.toast(str(b.name, 40) + ' marked paid', {action: {label: 'Undo', onClick: () => {
+      PA.store.del('money', rec.id); PA.emit('money:changed'); PA.refreshBadges?.();
+    }}});
+  }
+  function renderDue() {
+    const rows = dueSoonBills();
+    if (!rows.length) return dueBox.replaceChildren();
+    dueBox.replaceChildren(h('div', {class: 'card td-card td-due', attrs: {'aria-label': 'Due soon'}},
+      h('h3', {}, chipIc('receipt', 'sun'), 'Due soon'),
+      h('ul', {class: 'td-duel'}, rows.map(({bill: b, inDays}) => h('li', {},
+        h('div', {class: 'grow'}, h('div', {class: 'nm', text: str(b.name, 60)}),
+          h('div', {class: 'small muted', text: PA.money(Number(b.amount) || 0)})),
+        h('span', {class: 'td-dchip' + (inDays < 0 ? ' late' : ''), text: dueChip(inDays)}),
+        h('button', {type: 'button', text: 'Mark paid', attrs: {'aria-label': 'Mark ' + str(b.name, 60) + ' paid'}, onclick: () => markBillPaid(b)}))))));
+  }
+
+  /* ---------- Wrap up my day ---------- */
+  function wrapUp() {
+    const rows = shutRows(), done = doneToday(), tomorrow = PA.addDays(PA.today(), 1);
+    const boxes = rows.map(t => h('input', {type: 'checkbox', checked: true, attrs: {'aria-label': 'Move to tomorrow: ' + str(t.title, 80)}}));
+    const win = h('input', {type: 'text', maxLength: 120, style: 'width:100%', placeholder: 'Optional'});
+    const m = PA.modal(h('h3', {text: 'Wrap up my day'}),
+      h('p', {class: 'muted', text: done ? plural(done, 'task') + ' completed today. Nicely done.' : 'No tasks completed yet today, and that is okay.'}),
+      rows.length ? h('div', {}, h('h4', {text: 'Still open today'}),
+        h('ul', {class: 'list td-wl'}, rows.map((t, i) => h('li', {}, h('label', {class: 'td-wlab'}, boxes[i],
+          h('span', {class: 'grow'}, h('span', {text: str(t.title, 80), style: 'font-weight:600;overflow-wrap:anywhere'}), h('span', {class: 'small muted', text: ' Move to tomorrow'}))))))) 
+        : h('p', {class: 'muted', text: 'Nothing left open for today.'}),
+      h('label', {}, 'One win today', h('div', {}, win)),
+      h('div', {class: 'row', style: 'margin-top:14px'},
+        h('button', {class: 'primary', type: 'button', text: 'Finish the day', onclick: () => {
+          let moved = 0;
+          rows.forEach((t, i) => { if (boxes[i].checked) { PA.store.put('tasks', {...t, due: tomorrow}); moved++; } });
+          const text = win.value.trim().slice(0, 120);
+          if (text) {
+            const w = PA.store.pref('today.wins').items;
+            PA.store.setPref('today.wins', {items: [...(Array.isArray(w) ? w : []), {date: PA.today(), text}].slice(-60)});
+          }
+          if (moved) PA.emit('tasks:changed');
+          setToday({shutdown: {date: PA.today(), note: text || str((PA.store.pref(PREF).shutdown || {}).note, 300)}});
+          goodnight(m, moved, rows.length === 0 && done > 0, text);
+        }}),
+        h('button', {class: 'ghost', type: 'button', text: 'Not now', onclick: () => m.close()})));
+  }
+  function goodnight(m, moved, all, win) {
+    const stars = Array.from({length: 14}, (_, i) => h('span', {class: 'td-star', style: `left:${(i * 37 + 8) % 92 + 2}%;top:${(i * 53 + 10) % 70 + 6}%;animation-delay:${(i % 7) * .4}s`}));
+    m.body.replaceChildren(h('div', {class: 'td-night', attrs: {role: 'status'}}, ...stars,
+      h('h3', {text: 'Goodnight.'}),
+      h('p', {text: moved ? plural(moved, 'task') + ' moved to tomorrow. Rest well.' : 'Day closed. Rest well.'}),
+      win ? h('p', {class: 'small', text: 'Today\u2019s win: ' + win}) : null,
+      h('button', {class: 'primary', type: 'button', text: 'Close', onclick: () => m.close()})));
+    PA.sound?.('allDone');
+    if (all) PA.fx?.confetti?.();
+    renderRoutines(); renderHead();
+  }
 
   /* ---------- look: scoped styles (td-*), motion off under prefers-reduced-motion by app.css ---------- */
   const STYLE = `
@@ -126,6 +211,19 @@
 .td-card h4{display:flex;align-items:center;gap:8px;font-size:15px}
 .td-card h4 svg{color:var(--cx)}
 .td-done{display:flex;align-items:center;gap:12px}
+.td-duel{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:8px}
+.td-duel li{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.td-duel .grow{min-width:120px}.td-duel button{margin-left:auto}.td-duel .nm{font-weight:700;overflow-wrap:anywhere}
+.td-dchip{font-size:12px;font-weight:700;padding:4px 10px;border-radius:99px;background:var(--ct);color:var(--cx)}
+.td-dchip.late{background:var(--dangert);color:var(--dangerx)}
+.td-wl{margin:6px 0 12px}.td-wlab{display:flex;align-items:center;gap:12px;min-height:44px;width:100%;cursor:pointer}
+.td-wlab input{width:22px;height:22px;flex:none}
+.td-night{position:relative;overflow:hidden;text-align:center;padding:40px 16px 24px;border-radius:var(--r3);background:linear-gradient(#0a1432,#27386f);color:#fff;isolation:isolate}
+.td-night h3{color:#fff;font-size:26px}
+.td-night p{color:#fff;margin:8px 0}
+.td-night button{margin-top:12px}
+.td-star{position:absolute;width:4px;height:4px;border-radius:50%;background:#fff;opacity:.7;z-index:-1;animation:tdtw 3s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.td-star{animation:none}}
 `;
   const NS = 'http://www.w3.org/2000/svg';
   const sv = (tag, a, ...kids) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); for (const c of kids) if (c) e.append(c); return e; };
@@ -302,8 +400,15 @@
   /* ---------- header ---------- */
   function renderHead() {
     const d = new Date(), hr = d.getHours(), name = str(profile().name, 40);
+    renderDue();
     renderSky(hr, d.getMinutes());
-    greetEl.textContent = (hr < 5 ? 'Still up' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + (name ? ', ' + name : '') + '.';
+    const cfg = PA.store.pref('settings'), style = ['minimal', 'motivating'].includes(cfg.greeting) ? cfg.greeting : 'friendly';
+    const who = str(cfg.name, 40) || name, nm = who ? ', ' + who : '';
+    const nDue = dueOpen().length, nDone = doneToday();
+    greetEl.textContent = style === 'minimal' ? (hr < 5 ? 'Late' : hr < 12 ? 'Morning' : hr < 18 ? 'Afternoon' : 'Evening') + nm + '.'
+      : style === 'motivating' ? (nDue ? (nDone ? nDone + ' done, ' + nDue + ' to go' : plural(nDue, 'thing') + ' today. You\u2019ve got this') : nDone ? 'All clear, ' + nDone + ' done. Proud of you' : 'A clear day. Make it count') + (who ? ', ' + who : '') + '.'
+      : (hr < 5 ? 'Still up' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + nm + '.';
+    if (welcomeBtn) welcomeBtn.hidden = !(PA.settings?.needsWelcome?.() && typeof PA.settings.welcome === 'function');
     dateEl.textContent = d.toLocaleDateString(undefined, {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'});
     const today = PA.today(), open = openTasks(), undated = open.filter(t => !t.due).length, due = dueOpen().length;
     const parts = [plural(due, 'task') + ' today'];
@@ -675,13 +780,16 @@
       briefBtn = h('button', {class: 'td-pill', hidden: true, onclick: () => morningBrief(false)}, PA.icon('sunrise', 18), 'Morning brief');
       shutBtn = h('button', {class: 'td-pill', onclick: openShutdown}, PA.icon('moon', 18), 'Evening shutdown');
       reviewBtn = h('button', {class: 'td-pill', onclick: openReview}, PA.icon('list-checks', 18), 'Weekly review');
-      routineEl = h('div', {class: 'td-pills'}, planBtn, briefBtn, shutBtn, reviewBtn);
+      wrapBtn = h('button', {class: 'td-pill', type: 'button', onclick: wrapUp}, PA.icon('moon', 18), 'Wrap up my day');
+      welcomeBtn = h('button', {class: 'td-pill', type: 'button', hidden: true, onclick: () => PA.settings?.welcome?.()}, PA.icon('sparkle', 18), 'Set up your assistant');
+      dueBox = h('div');
+      routineEl = h('div', {class: 'td-pills'}, welcomeBtn, planBtn, briefBtn, wrapBtn, shutBtn, reviewBtn);
       briefBox = h('div'); shutBox = h('div', {style: 'margin-bottom:16px'}); reviewBox = h('div', {style: 'margin-bottom:16px'});
       shutNote = h('input', {type: 'text', maxLength: 300, style: 'width:100%', placeholder: 'One line'});
       reviewNote = h('textarea', {maxLength: 600, placeholder: 'What do you want to remember about this week?'});
       gridEl = h('div', {class: 'grid'});
       form = buildForm();
-      el.append(h('style', {text: STYLE}), heroEl, h('div', {class: 'td-over'}, briefBox, tilesEl), noteEl, routineEl, planBox, shutBox, reviewBox, gridEl, form.root);
+      el.append(h('style', {text: STYLE}), heroEl, h('div', {class: 'td-over'}, dueBox, briefBox, tilesEl), noteEl, routineEl, planBox, shutBox, reviewBox, gridEl, form.root);
       PA.on('calendar:events', d => { events = Array.isArray(d) ? d : []; refresh(); });
       PA.on('inbox:summary', d => { inbox = d || null; refresh(); });
       PA.on('tasks:changed', refresh);

@@ -194,4 +194,48 @@ form.row>input:not([type=checkbox]):not([type=radio]),form.row>select{flex:1 1 1
 .sound-btn .slash{display:none;position:absolute;left:9px;right:9px;top:50%;height:2px;background:currentColor;border-radius:2px;transform:rotate(-45deg)}
 .sound-btn.off{color:var(--muted)}
 .sound-btn.off .slash{display:block}
-@media (min-width:760px){.sound-btn{position:fixed;left:16px;bottom:16px}}
+
+/* ---------- bar tools: sync status, trust centre, settings, sounds ---------- */
+.tools{display:flex;align-items:center;gap:6px;flex:none}
+.tool-btn{flex:none;width:40px;min-width:40px;height:40px;min-height:40px;padding:0;display:grid;place-items:center;border-radius:50%;background:var(--card2);border:1px solid var(--line);color:var(--ink)}
+.sync-btn{flex:none;min-height:40px;height:40px;padding:0 12px 0 10px;gap:7px;border-radius:999px;background:var(--card2);border:1px solid var(--line);color:var(--muted);font-size:13px;font-weight:600}
+.sync-dot{width:9px;height:9px;border-radius:50%;background:var(--green);flex:none}
+.sync-btn[data-state=saving] .sync-dot{background:var(--warn);animation:syncp 1s ease-in-out infinite}
+.sync-btn[data-state=offline] .sync-dot{background:var(--danger)}
+.sync-btn[data-state=local] .sync-dot{background:var(--muted)}
+@keyframes syncp{50%{opacity:.35}}
+#clock{min-width:0}
+@media (max-width:759px){
+  .bar{flex-wrap:wrap;row-gap:6px}
+  #clock{order:3;flex:1 1 100%;text-align:left}
+  .tools{margin-left:auto}
+  .sync-l{display:none}
+  .sync-btn{width:40px;padding:0;justify-content:center}
+  .sync-btn[data-state]{position:relative}
+}
+@media (min-width:760px){
+  .tools{position:fixed;left:12px;bottom:14px;width:196px;flex-wrap:wrap;justify-content:flex-start}
+  .sync-btn{order:-1;flex:1 1 100%}
+}
+/* Trust centre */
+.act-btns{margin:10px 0 6px}
+.act-list>li.act-row{align-items:flex-start;padding:10px 0}
+.act-ic{width:34px;height:34px}
+.act-ic.claude{background:var(--indigo-t);color:var(--indigo-x)}
+.act-row .grow{display:grid;gap:2px;min-width:0}
+.act-t{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.act-s{overflow-wrap:anywhere}
+button.act-open{display:grid;gap:2px;justify-items:start;width:100%;min-height:44px;padding:0;border-radius:var(--r1);background:none;text-align:left;font:inherit;font-weight:400;color:inherit;box-shadow:none}
+button.act-open:hover{background:none;box-shadow:none}
+button.act-open .act-t{font-weight:400}
+.act-hint{color:var(--indigo-x);font-size:13px;font-weight:700}
+button.act-open[aria-expanded=true] .act-hint::after{content:" (open)"}
+.act-prompt{margin:6px 0 0;padding:12px 14px;max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--card2);border-radius:var(--r2);font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace}
+
+/* ---------- accent: <html data-accent=...> recolours every view, tab and sheet ---------- */
+:root[data-accent=sun],:root[data-accent=sun] :is(.view,#tabs button,#modal,.sheet,#toast){--c:var(--sun)!important;--ct:var(--sun-t)!important;--cx:var(--sun-x)!important;--con:var(--sun-on)!important}
+:root[data-accent=blue],:root[data-accent=blue] :is(.view,#tabs button,#modal,.sheet,#toast){--c:var(--blue)!important;--ct:var(--blue-t)!important;--cx:var(--blue-x)!important;--con:var(--blue-on)!important}
+:root[data-accent=teal],:root[data-accent=teal] :is(.view,#tabs button,#modal,.sheet,#toast){--c:var(--teal)!important;--ct:var(--teal-t)!important;--cx:var(--teal-x)!important;--con:var(--teal-on)!important}
+:root[data-accent=rose],:root[data-accent=rose] :is(.view,#tabs button,#modal,.sheet,#toast){--c:var(--rose)!important;--ct:var(--rose-t)!important;--cx:var(--rose-x)!important;--con:var(--rose-on)!important}
+:root[data-accent=green],:root[data-accent=green] :is(.view,#tabs button,#modal,.sheet,#toast){--c:var(--green)!important;--ct:var(--green-t)!important;--cx:var(--green-x)!important;--con:var(--green-on)!important}
+:root[data-accent=indigo],:root[data-accent=indigo] :is(.view,#tabs button,#modal,.sheet,#toast){--c:var(--indigo)!important;--ct:var(--indigo-t)!important;--cx:var(--indigo-x)!important;--con:var(--indigo-on)!important}

@@ -115,6 +115,53 @@
   const toCsv = entries => ['Date,Type,Category,Amount,Note'].concat(entries.map(e =>
     [e.date, e.kind, e.category, (cents(e.amount) / 100).toFixed(2), e.note].map(csvCell).join(','))).join('\n');
 
+  /* ---------- pay cycle + learned category rules (pure) ---------- */
+  const FREQS = { weekly: 'Weekly', biweekly: 'Every 2 weeks', 'twice-monthly': 'Twice a month', monthly: 'Monthly' };
+  const MAX_RULES = 100;
+  // next pay date on or after `today`, from {freq, next}; '' when the setting is not usable
+  function nextPayDate(pay, today) {
+    if (!pay || !FREQS[pay.freq] || !validDate(pay.next || '')) return '';
+    const n = pay.next, step = pay.freq === 'weekly' ? 7 : 14;
+    if (pay.freq === 'weekly' || pay.freq === 'biweekly') {
+      if (n >= today) return n;
+      return PA.addDays(n, Math.ceil(dayDiff(n, today) / step) * step);
+    }
+    const d = Number(n.slice(8));
+    const days = pay.freq === 'monthly' ? [d] : [d, d > 15 ? d - 15 : d + 15];
+    for (let i = 0; i < 70; i++) {
+      const x = PA.addDays(today, i), ym = ymOf(x);
+      if (days.some(k => dueDate(ym, k) === x)) return x;
+    }
+    return '';
+  }
+  // bills due from today up to the day before payday, and whether the money left covers them (cents)
+  function paydayCheck(pay, bills, entries, avail, today) {
+    const next = nextPayDate(pay, today);
+    if (!next) return null;
+    const gap = dayDiff(today, next);
+    const due = gap >= 1 ? dueSoon(bills, entries, today, gap - 1).filter(x => !x.paid) : [];
+    const need = due.reduce((t, x) => t + cents(x.bill.amount), 0);
+    return { next, gap, due, need, spare: avail == null ? null : avail - need };
+  }
+  const ruleKey = s => clip(s, 60).toLowerCase();
+  // the rule whose key appears in `text` (longest key wins), or null
+  function matchRule(rules, text) {
+    const t = ruleKey(text);
+    if (!t) return null;
+    let best = null;
+    for (const r of rules) if (r && r.k && t.includes(r.k) && (!best || r.k.length > best.k.length)) best = r;
+    return best;
+  }
+  // add or replace a rule; keeps the newest MAX_RULES
+  function addRule(rules, type, text, cat) {
+    const k = ruleKey(text);
+    if (!k || !EXP.includes(cat)) return rules;
+    const out = rules.filter(r => !(r.t === type && r.k === k));
+    out.push({ t: type, k, label: clip(text, 40), cat });
+    return out.slice(-MAX_RULES);
+  }
+  const cleanRules = v => (Array.isArray(v && v.rules) ? v.rules : []).filter(r => r && (r.t === 'note' || r.t === 'vendor') && typeof r.k === 'string' && r.k && EXP.includes(r.cat)).map(r => ({ t: r.t, k: clip(r.k, 60), label: clip(r.label || r.k, 40), cat: r.cat })).slice(-MAX_RULES);
+
   /* ---------- formatting ---------- */
   const $c = c => PA.money(c / 100);
   const short = c => { const d = Math.round(c / 100); return '$' + (d >= 10000 ? (d / 1000).toFixed(d >= 100000 ? 0 : 1).replace(/\.0$/, '') + 'k' : d.toLocaleString()); };
@@ -130,6 +177,19 @@
   const changed = () => { PA.emit('money:changed'); PA.refreshBadges(); };
   const putEntry = o => { PA.store.put('money', o); changed(); };
   const delDoc = id => { PA.store.del('money', id); changed(); };
+  // delete with a toast Undo that puts the exact record back (same id and created)
+  const delWithUndo = (rec, what) => {
+    delDoc(rec.id);
+    PA.sound?.('delete');
+    PA.toast(`${what} deleted`, { action: { label: 'Undo', onClick: () => { PA.store.put('money', rec); changed(); PA.sound?.('undo'); PA.toast(`${what} restored`); } } });
+  };
+  const getRules = () => cleanRules(PA.store.pref('money.rules'));
+  const learn = (type, text, cat) => {
+    const cur = getRules(), next = addRule(cur, type, text, cat);
+    if (JSON.stringify(next) !== JSON.stringify(cur)) PA.store.setPref('money.rules', { rules: next });
+  };
+  const forgetRule = r => PA.store.setPref('money.rules', { rules: getRules().filter(x => !(x.t === r.t && x.k === r.k)) });
+  const getPay = () => { const p = PA.store.pref('money').pay; return p && FREQS[p.freq] && validDate(p.next || '') && cents(p.amount) > 0 ? p : null; };
 
   /* ---------- form helpers ---------- */
   let uidn = 0;
@@ -165,6 +225,7 @@
       if (p.err) return amount.focus();
       if (!validDate(date.value)) { showErr(err, date, 'Pick a date.'); return date.focus(); }
       putEntry({ ...e, kind, amount: p.c / 100, category: cat.value, date: date.value, note: note.value.trim() });
+      if (kind === 'expense' && cat.value !== e.category && note.value.trim()) { learn('note', note.value.trim(), cat.value); PA.toast(`Learned: ${clip(note.value, 24)} → ${cat.value}`); }
       m.close();
     } }, toggle, field('Amount', amount), err, field('Category', cat), field('Date', date), field('Note', note),
       h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit', text: 'Save' }), h('button', { type: 'button', text: 'Cancel', onclick: () => m.close() }))));
@@ -207,7 +268,7 @@
       h('div', { class: 'row' },
         h('button', { class: 'primary', type: 'submit', text: 'Save' }),
         h('button', { type: 'button', text: 'Cancel', onclick: () => m.close() }),
-        b.id && h('button', { type: 'button', class: 'danger', text: 'Delete', onclick: async () => { m.close(); if (await PA.confirm(`Delete the bill "${b.name}"?`, 'Delete')) delDoc(b.id); } }))));
+        b.id && h('button', { type: 'button', class: 'danger', text: 'Delete', onclick: async () => { m.close(); if (await PA.confirm(`Delete the bill "${b.name}"?`, 'Delete')) delWithUndo(b, 'Bill'); } }))));
   }
   function budgetsModal() {
     const cur = PA.store.pref('money').budgets || {};
@@ -248,6 +309,27 @@
       } }, h('div', { style: gridStyle }, EXP.map((c, i) => field(c, inputs[i]))), err,
         h('div', { class: 'row', style: 'position:sticky;bottom:-20px;background:var(--card);border-top:1px solid var(--line);margin:0 -20px -20px;padding:12px 20px' },
           h('button', { class: 'primary', type: 'submit', text: 'Save budgets' }), h('button', { type: 'button', text: 'Cancel', onclick: () => m.close() }))));
+  }
+  function payModal() {
+    const cur = getPay() || {};
+    const amount = h('input', { type: 'text', value: cur.amount ? (cents(cur.amount) / 100).toFixed(2) : '', attrs: { inputmode: 'decimal', placeholder: '0.00' } });
+    const freq = h('select'); freq.replaceChildren(...Object.entries(FREQS).map(([k, v]) => h('option', { value: k, text: v, selected: k === (cur.freq || 'biweekly') })));
+    const next = h('input', { type: 'date', value: cur.next || '' });
+    const err = errBox();
+    const m = PA.modal(h('h3', { text: 'Pay cycle' }), h('p', { class: 'muted small', text: 'Used only on this device to check your bills against the money left before payday.' }),
+      h('form', { style: 'display:grid;gap:12px', onsubmit: ev => {
+        ev.preventDefault();
+        const p = parseAmount(amount.value);
+        showErr(err, amount, p.err);
+        if (p.err) return amount.focus();
+        if (!validDate(next.value)) { showErr(err, next, 'Pick your next pay date.'); return next.focus(); }
+        PA.store.setPref('money', { ...PA.store.pref('money'), pay: { amount: p.c / 100, freq: freq.value, next: next.value } });
+        m.close(); PA.sound?.('toggle'); PA.toast('Pay cycle saved');
+      } }, field('Pay amount', amount), field('How often', freq), field('Next pay date', next), err,
+        h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit', text: 'Save pay cycle' }), h('button', { type: 'button', text: 'Cancel', onclick: () => m.close() }),
+          cur.next && h('button', { type: 'button', class: 'danger', text: 'Remove', onclick: () => {
+            const { pay, ...rest } = PA.store.pref('money'); PA.store.setPref('money', rest); m.close(); PA.toast('Pay cycle removed');
+          } }))));
   }
   async function copyCsv() {
     const csv = toCsv(load().entries.sort((a, b) => b.date.localeCompare(a.date)));
@@ -366,6 +448,12 @@
 .mn-start p{max-width:36ch}
 .mn-start .row{justify-content:center}
 .mn-tip-sm{font-size:12px}
+.mn-pay-head{margin:0;font-size:clamp(18px,5vw,22px);font-weight:800;letter-spacing:-.01em}
+.mn-pay-line{margin:6px 0 0;font-weight:600;color:var(--cx)}
+.mn-pay-line.bad{color:var(--dangerx)}
+.mn-pay-bills{margin:8px 0 0;padding-left:18px;font-size:14px;color:var(--muted)}
+.mn-rules{display:flex;flex-wrap:wrap;gap:6px}
+.mn-noentries{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:14px 8px 8px}
 .mn-mnav{display:flex;align-items:center;gap:2px;background:var(--card);border-radius:999px;padding:3px;box-shadow:var(--sh1)}
 .mn-mnav button.icon{min-height:44px;min-width:44px;padding:0;background:none}
 .mn-today{display:grid;gap:12px}
@@ -428,6 +516,20 @@
       svgEl('circle', { cx: 112, cy: 20, r: 12, fill: 'var(--warn)', opacity: '.7' }),
       svgEl('path', { d: 'M168 22l3 7 7 3-7 3-3 7-3-7-7-3 7-3z', fill: 'var(--c)' }),
       svgEl('path', { d: 'M24 70l2 5 5 2-5 2-2 5-2-5-5-2 5-2z', fill: 'var(--c)', opacity: '.6' }));
+  }
+
+  function artEntries() {
+    return svgEl('svg', { class: 'art', viewBox: '0 0 220 120', 'aria-hidden': 'true', style: 'width:min(200px,70%);height:auto' },
+      svgEl('ellipse', { cx: 110, cy: 110, rx: 80, ry: 7, fill: 'var(--c)', opacity: '.14' }),
+      svgEl('rect', { x: 62, y: 14, width: 96, height: 92, rx: 12, fill: 'var(--card)', stroke: 'var(--c)', 'stroke-width': 3 }),
+      svgEl('path', { d: 'M62 106l9-8 9 8 9-8 9 8 9-8 9 8 9-8 9 8 9-8 9 8V98H62z', fill: 'var(--ct)' }),
+      svgEl('rect', { x: 76, y: 30, width: 44, height: 7, rx: 3.5, fill: 'var(--c)' }),
+      svgEl('rect', { x: 76, y: 46, width: 68, height: 6, rx: 3, fill: 'var(--c)', opacity: '.35' }),
+      svgEl('rect', { x: 76, y: 60, width: 56, height: 6, rx: 3, fill: 'var(--c)', opacity: '.35' }),
+      svgEl('rect', { x: 76, y: 74, width: 30, height: 8, rx: 4, fill: 'var(--warn)' }),
+      svgEl('circle', { cx: 176, cy: 36, r: 14, fill: 'var(--warn)' }), svgEl('circle', { cx: 176, cy: 36, r: 8, fill: 'none', stroke: 'var(--card)', 'stroke-width': 3, opacity: '.7' }),
+      svgEl('path', { d: 'M40 30l2 6 6 2-6 2-2 6-2-6-6-2 6-2z', fill: 'var(--c)' }),
+      svgEl('path', { d: 'M184 78l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z', fill: 'var(--c)', opacity: '.6' }));
   }
 
   /* ---------- the view ---------- */
@@ -570,10 +672,12 @@
   }
   function reviewModal(items) {
     const boxes = items.map((it, i) => h('input', { type: 'checkbox', checked: true, id: 'mn' + (++uidn) }));
+    const cats = items.map(it => { const s = catSelect(EXP, it.category); s.setAttribute('aria-label', `Category for ${it.vendor}`); s.style.cssText = 'min-height:40px;margin-top:4px'; return s; });
     const count = h('span', { class: 'muted small' });
     const upd = () => { count.textContent = boxes.filter(b => b.checked).length + ' selected'; addBtn.disabled = !boxes.some(b => b.checked); };
     const addBtn = h('button', { class: 'primary', type: 'button', text: 'Add selected', onclick: () => {
-      const picked = items.filter((_, i) => boxes[i].checked);
+      const picked = items.map((it, i) => ({ ...it, category: cats[i].value, was: it.category })).filter((_, i) => boxes[i].checked);
+      for (const it of picked) if (it.category !== it.was) learn('vendor', it.vendor, it.category);
       m.close();
       const today = PA.today();
       for (const it of picked) PA.store.put('money', { kind: 'bill', name: it.vendor, vendor: it.vendor, amount: it.amount,
@@ -582,7 +686,7 @@
     } });
     const m = PA.modal(h('h3', { text: 'Found in Gmail' }), h('p', { class: 'muted small', text: 'Tick the ones that are real bills or subscriptions. Claude read only subjects, senders, dates and snippets, so check each one.' }),
       h('ul', { class: 'list' }, items.map((it, i) => h('li', {}, boxes[i], h('label', { htmlFor: boxes[i].id, class: 'grow', style: 'overflow-wrap:anywhere' },
-        h('strong', { text: it.vendor }), h('span', { class: 'muted small', text: `  ${$c(cents(it.amount))} ${it.cycle}${it.nextDate ? ' · next ' + PA.fmtDate(it.nextDate) : ''} · ${it.category}` }))))),
+        h('strong', { text: it.vendor }), h('span', { class: 'muted small', text: `  ${$c(cents(it.amount))} ${it.cycle}${it.nextDate ? ' · next ' + PA.fmtDate(it.nextDate) : ''}${it.learned ? ' · learned category' : ''}` })), cats[i]))),
       h('div', { class: 'row', style: 'position:sticky;bottom:-20px;background:var(--card);border-top:1px solid var(--line);margin:12px -20px -20px;padding:12px 20px' },
         addBtn, h('button', { type: 'button', text: 'Cancel', onclick: () => m.close() }), count));
     boxes.forEach(b => b.addEventListener('change', upd)); upd();
@@ -600,11 +704,42 @@
         'Reply with only JSON: {"items":[{"vendor":string,"amount":number,"cycle":"monthly"|"yearly"|"weekly","nextDate":"YYYY-MM-DD" or "","category":one of ' + JSON.stringify(EXP) + '}]}. ' +
         'Only include items where an amount is clearly stated. One item per vendor. Use "" for nextDate if unknown.\n' + lines.join('\n');
       const res = await PA.ai.json(prompt, { tier: 'quick' });
-      const items = cleanItems(res && res.items, load().bills);
+      const rules = getRules();
+      const items = cleanItems(res && res.items, load().bills).map(it => { const r = matchRule(rules, it.vendor); return r ? { ...it, category: r.cat, learned: true } : it; });
       out.textContent = items.length ? `Found ${items.length} new.` : 'Nothing new found (already saved, or no clear amounts).';
       if (items.length) { btn.disabled = false; btn.focus(); reviewModal(items); }
     } catch (e) { out.textContent = PA.ai.errText(e); }
     finally { btn.disabled = false; }
+  }
+
+  function renderPayday(S, bills, entries) {
+    const pay = getPay(), today = PA.today();
+    const setBtn = h('button', { class: pay ? 'ghost' : 'primary', text: pay ? 'Change pay cycle' : 'Set pay cycle', onclick: payModal });
+    if (!pay) { R.payday.replaceChildren(h('p', { class: 'muted', style: 'margin:0 0 10px', text: 'Add your pay amount and next pay date to see whether your bills fit before payday.' }), setBtn); return; }
+    const avail = S.budgetTotal ? S.left : (S.income || S.total ? S.net : null);
+    const r = paydayCheck(pay, bills, entries, ymOf(today) === ym ? avail : null, today);
+    if (!r) { R.payday.replaceChildren(setBtn); return; }
+    const when2 = PA.fmtDate(r.next);
+    const head = `Next pay ${when2} · ${$c(cents(pay.amount))}`;
+    const list = r.due.map(x => `${x.bill.name} ${amt(x.bill)} due ${PA.fmtDate(x.date)}`);
+    let line, bad = false;
+    if (!r.due.length) line = r.gap === 0 ? 'Payday is today.' : `No bills due before payday (${r.gap} ${r.gap === 1 ? 'day' : 'days'} to go).`;
+    else if (r.spare == null) line = `${r.due.length === 1 ? '1 bill' : r.due.length + ' bills'} due before payday, ${$c(r.need)} in total. Set a budget or add income to check it fits.`;
+    else if (r.spare >= 0) line = (r.due.length === 1 ? list[0] : `${r.due.length} bills (${$c(r.need)})`) + ` clear${r.due.length === 1 ? 's' : ''} with ${$c(r.spare)} to spare.`;
+    else { bad = true; line = `Short by ${$c(-r.spare)} before payday.`; }
+    R.payday.replaceChildren(
+      h('p', { class: 'mn-pay-head', text: head }),
+      h('p', { class: 'mn-pay-line' + (bad ? ' bad' : ''), role: bad ? 'alert' : null, text: line }),
+      r.due.length ? h('ul', { class: 'mn-pay-bills' }, list.map(t => h('li', { text: t }))) : null,
+      avail != null && ymOf(today) === ym ? h('p', { class: 'muted small', style: 'margin:8px 0 0', text: `Based on ${$c(avail)} left this month${S.budgetTotal ? ' in your budgets' : ' (income minus spending)'}.` }) : null,
+      h('div', { style: 'margin-top:10px' }, setBtn));
+  }
+  function renderRules() {
+    const rules = getRules();
+    R.rules.hidden = !rules.length;
+    R.rules.replaceChildren(...(rules.length ? [h('p', { class: 'muted small', style: 'margin:0 0 6px', text: 'New entries and Gmail finds use these categories by default.' }),
+      h('div', { class: 'mn-rules' }, rules.map(r => h('button', { type: 'button', class: 'chip', attrs: { 'aria-label': `Remove learned rule ${r.label} to ${r.cat}` },
+        onclick: () => { forgetRule(r); PA.sound?.('delete'); } }, `Learned: ${r.label} → ${r.cat}`, h('span', { attrs: { 'aria-hidden': 'true' }, text: '×' }))))] : []));
   }
 
   function renderList(entries) {
@@ -618,8 +753,9 @@
       h('strong', { class: e.kind === 'income' ? 'pos' : '', style: 'font-variant-numeric:tabular-nums', text: (e.kind === 'income' ? '+' : '-') + amt(e) }),
       h('div', { class: 'acts' },
         h('button', { class: 'ghost', text: 'Edit', attrs: { 'aria-label': `Edit ${e.category} ${e.date}` }, onclick: () => entryModal(e) }),
-        h('button', { class: 'ghost', text: 'Delete', attrs: { 'aria-label': `Delete ${e.category} ${e.date}` }, onclick: async () => { if (await PA.confirm('Delete this entry?', 'Delete')) delDoc(e.id); } }))));
-    R.list.replaceChildren(items.length ? h('ul', { class: 'list', style: 'list-style:none;margin:0;padding:0' }, items) : emptyBit('search', q ? 'No entries match your search.' : 'No entries this month yet.'),
+        h('button', { class: 'ghost', text: 'Delete', attrs: { 'aria-label': `Delete ${e.category} ${e.date}` }, onclick: async () => { if (await PA.confirm('Delete this entry?', 'Delete')) delWithUndo(e, 'Entry'); } }))));
+    R.list.replaceChildren(items.length ? h('ul', { class: 'list', style: 'list-style:none;margin:0;padding:0' }, items) : q ? emptyBit('search', 'No entries match your search.')
+        : h('div', { class: 'mn-noentries' }, artEntries(), h('p', { class: 'muted', style: 'margin:0', text: 'No entries this month yet.' }), h('p', { class: 'small muted', style: 'margin:0', text: 'Add an expense above and it lands here.' })),
       ...(total > rows.length ? [h('button', { style: 'margin-top:10px', text: `Show all ${total}`, onclick: () => { showAll = true; render(); } })] : []));
   }
 
@@ -628,10 +764,10 @@
     const { entries, bills, budgets } = load(), S = summarize(entries, budgets, ym, PA.today());
     R.month.textContent = monthName(ym);
     R.status.textContent = S.budgetTotal ? (S.left < 0 ? `Over budget by ${$c(-S.left)}` : `${$c(S.left)} left to spend`) : 'Track spending against monthly budgets';
-    const empty = !entries.length && !bills.length && !Object.keys(budgets).length;
+    const empty = !entries.length && !bills.length && !Object.keys(budgets).length && !getPay();
     for (const x of R.sections) x.hidden = empty || (x === R.aiCard && !aiOk);
     R.start.hidden = !empty; R.emptyNote.hidden = !empty; R.hero.hidden = empty;
-    renderHero(S); renderCats(S); renderIvs(S); renderHist(entries); renderBills(bills, entries); renderSubs(bills); renderList(entries);
+    renderHero(S); renderPayday(S, bills, entries); renderRules(); renderCats(S); renderIvs(S); renderHist(entries); renderBills(bills, entries); renderSubs(bills); renderList(entries);
   }
 
   function checkin(out, btn) {
@@ -662,6 +798,13 @@
     const note = h('input', { type: 'text', maxLength: 120, attrs: { placeholder: 'Optional' } });
     const err = errBox();
     const toggle = kindToggle(() => kind, k => { kind = k; setOptions(cat, catsFor(k)); });
+    let touched = false;
+    cat.addEventListener('change', () => { touched = true; });
+    note.addEventListener('input', () => {
+      if (touched || kind !== 'expense') return;
+      const r = matchRule(getRules(), note.value);
+      if (r && EXP.includes(r.cat)) cat.value = r.cat;
+    });
     const amountField = field('Amount', amount);
     amountField.querySelector('label').style.cssText = 'font-size:13px;color:var(--muted)';
     amountField.append(h('div', { class: 'mn-amt' }, h('span', { class: 'cur', text: '$', attrs: { 'aria-hidden': 'true' } }), amount));
@@ -671,8 +814,10 @@
       showErr(err, amount, p.err);
       if (p.err) return amount.focus();
       if (!validDate(date.value)) { showErr(err, amount, 'Pick a date.'); return date.focus(); }
+      const r0 = kind === 'expense' && note.value.trim() ? matchRule(getRules(), note.value) : null;
+      if (touched && r0 && r0.cat !== cat.value) learn('note', note.value.trim(), cat.value);
       putEntry({ kind, amount: p.c / 100, date: date.value, category: cat.value, note: note.value.trim() });
-      ym = ymOf(date.value); showAll = false;
+      ym = ymOf(date.value); showAll = false; touched = false;
       amount.value = ''; note.value = ''; amount.focus(); render();
       PA.sound?.(kind === 'income' ? 'coin' : 'spend');
       PA.toast(kind === 'income' ? 'Income added' : 'Expense added');
@@ -691,7 +836,7 @@
       scanOut2);
     R.emptyNote = h('p', { class: 'empty', text: 'Spending, bills and subscriptions will show up here once you add something.' });
     const search = h('input', { type: 'search', attrs: { placeholder: 'Search all entries' }, oninput: e => { query = e.target.value; showAll = false; render(); } });
-    R.hero = h('div', { class: 'card mn-hero' }); R.cats = h('div'); R.ivs = h('div'); R.hist = h('div'); R.bills = h('div'); R.subs = h('div'); R.list = h('div');
+    R.payday = h('div'); R.rules = h('div', { style: 'margin-bottom:10px', hidden: true }); R.hero = h('div', { class: 'card mn-hero' }); R.cats = h('div'); R.ivs = h('div'); R.hist = h('div'); R.bills = h('div'); R.subs = h('div'); R.list = h('div');
     const card = (title, icon, ...kids) => h('div', { class: 'card mn-card' }, h('h3', {}, h('span', { class: 'chip-ic', attrs: { 'aria-hidden': 'true' } }, PA.icon(icon, 17)), title), ...kids);
 
     const scanOut = h('p', { class: 'small muted', hidden: true, attrs: { 'aria-live': 'polite', role: 'status' } });
@@ -709,18 +854,19 @@
     const catsCard = card('Spending by category', 'pie', R.cats), ivsCard = card('Income vs spending', 'wallet', R.ivs), histCard = card('Last 6 months', 'trend-up', R.hist);
     const billsCard = card('Upcoming bills', 'calendar', R.bills, h('div', { style: 'margin-top:12px' }, h('button', { text: 'Add bill', onclick: () => billModal() })));
     const entriesCard = h('div', { class: 'card mn-card', style: 'margin-top:16px' }, h('h3', {}, h('span', { class: 'chip-ic', attrs: { 'aria-hidden': 'true' } }, PA.icon('list', 17)), 'Entries'),
-      h('div', { style: 'margin-bottom:8px' }, field('Search (shows all months while searching)', search)), R.list);
-    R.sections.push(catsCard, ivsCard, histCard, billsCard, subsCard, entriesCard);
+      R.rules, h('div', { style: 'margin-bottom:8px' }, field('Search (shows all months while searching)', search)), R.list);
+    const payCard = card('Payday check', 'coins', R.payday);
+    R.sections.push(payCard, catsCard, ivsCard, histCard, billsCard, subsCard, entriesCard);
     el.append(
       h('div', { class: 'head' }, h('div', {}, h('h2', { text: 'Money' }), R.status),
         h('div', { class: 'row' },
           h('div', { class: 'mn-mnav' },
             h('button', { class: 'icon', attrs: { 'aria-label': 'Previous month' }, onclick: () => go(-1) }, PA.icon('chevron-left', 20)), R.month,
             h('button', { class: 'icon', attrs: { 'aria-label': 'Next month' }, onclick: () => go(1) }, PA.icon('chevron-right', 20))),
-          h('button', { text: 'Edit budgets', onclick: budgetsModal }), h('button', { text: 'Copy as CSV', onclick: copyCsv }))),
+          h('button', { text: 'Edit budgets', onclick: budgetsModal }), h('button', { text: 'Pay cycle', onclick: payModal }), h('button', { text: 'Copy as CSV', onclick: copyCsv }))),
       R.start, R.hero,
       h('div', { class: 'grid', style: 'margin-top:16px;align-items:start' },
-        card('Add entry', 'plus', form), catsCard, ivsCard, histCard, billsCard, subsCard, aiCard),
+        card('Add entry', 'plus', form), payCard, catsCard, ivsCard, histCard, billsCard, subsCard, aiCard),
       R.emptyNote, entriesCard);
 
     PA.store.on('money', () => { render(); PA.refreshBadges(); });

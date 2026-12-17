@@ -204,7 +204,7 @@
 .tk-c.pri-high{background:var(--dangert);color:var(--dangerx)}
 .tk-c.pri-low{color:var(--muted)}
 .tk-due{color:var(--muted)}.tk-due.over{color:var(--dangerx)}.tk-due.today{color:var(--sun-x)}
-.tk-empty{padding:30px 20px}.tk-empty h3{display:block;font-size:20px;margin-top:4px}.tk-empty p{margin:0 0 6px;max-width:30ch}
+.tk-empty{padding:30px 20px 26px;gap:10px}.tk-empty h3{display:block;font-size:20px;margin-top:4px}.tk-empty p{margin:0;max-width:30ch}.tk-empty .tk-art{margin-bottom:2px;animation:tkfloat 5s ease-in-out infinite}@keyframes tkfloat{50%{transform:translateY(-4px)}}@media (prefers-reduced-motion:reduce){.tk-empty .tk-art{animation:none}}
 .tk-undo{position:fixed;z-index:10;left:50%;bottom:calc(var(--bar) + 16px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:10px;
   max-width:calc(100vw - 32px);width:max-content;padding:4px 6px 4px 16px;border-radius:999px;background:light-dark(#17181c,#2a2f3a);color:#fff;font-size:15px;font-weight:600;box-shadow:var(--sh2);animation:tkup .24s var(--ease)}
 .tk-undo>svg{flex:none;color:#7fe0a8}
@@ -504,20 +504,40 @@
   const section = (title, items, cls) => h('section', {class: 'card tk-group' + (cls ? ' ' + cls : '')},
     h('h3', {}, h('span', {class: 'chip-ic'}, icon(GROUP_IC[title] || 'list', 16)), h('span', {text: title}), h('span', {class: 'tk-n', text: ' (' + items.length + ')'})),
     h('ul', {class: 'list'}, items.map(row)));
-  const svgEl = (tag, a) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in a) e.setAttribute(k, a[k]); return e; };
-  function art() {
-    const s = svgEl('svg', {viewBox: '0 0 96 96', width: 96, height: 96, 'aria-hidden': 'true', fill: 'none'});
-    s.append(svgEl('circle', {cx: 48, cy: 52, r: 34, fill: 'var(--ct)'}),
-      svgEl('circle', {cx: 48, cy: 52, r: 24, fill: 'var(--c)', opacity: '.9'}),
-      svgEl('path', {d: 'm37 52 8 8 15-17', stroke: 'var(--con)', 'stroke-width': 5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}),
-      svgEl('path', {d: 'M80 16v10M75 21h10', stroke: 'var(--cx)', 'stroke-width': 3, 'stroke-linecap': 'round'}),
-      svgEl('path', {d: 'M14 30v6M11 33h6', stroke: 'var(--cx)', 'stroke-width': 2.5, 'stroke-linecap': 'round'}),
-      svgEl('circle', {cx: 84, cy: 70, r: 3, fill: 'var(--cx)', opacity: '.6'}),
-      svgEl('circle', {cx: 12, cy: 70, r: 2.5, fill: 'var(--cx)', opacity: '.5'}));
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const svgEl = (tag, a) => {
+    const e = document.createElementNS(SVG_NS, tag);
+    for (const k in a) (k === 'fill' || k === 'stroke') ? e.style.setProperty(k, a[k]) : e.setAttribute(k, a[k]);
+    return e;
+  };
+  // Original 96px illustrations in the Tasks colours (--c, --ct, --cx, --con set by core.js). kind: fresh | done | search.
+  function art(kind) {
+    const s = svgEl('svg', {viewBox: '0 0 96 96', width: 96, height: 96, 'aria-hidden': 'true', fill: 'none', class: 'tk-art'});
+    const board = () => [
+      svgEl('rect', {x: 22, y: 20, width: 52, height: 62, rx: 10, fill: 'var(--ct)'}),
+      svgEl('rect', {x: 36, y: 13, width: 24, height: 14, rx: 5, fill: 'var(--c)'})];
+    if (kind === 'search') {
+      s.append(svgEl('circle', {cx: 42, cy: 42, r: 24, fill: 'var(--ct)', stroke: 'var(--c)', 'stroke-width': 5}),
+        svgEl('path', {d: 'M60 60l18 18', stroke: 'var(--c)', 'stroke-width': 8, 'stroke-linecap': 'round'}),
+        svgEl('path', {d: 'M30 38h22M30 48h13', stroke: 'var(--cx)', 'stroke-width': 3, 'stroke-linecap': 'round'}),
+        svgEl('circle', {cx: 76, cy: 16, r: 3.5, fill: 'var(--cx)', opacity: '.6'}),
+        svgEl('circle', {cx: 14, cy: 78, r: 2.5, fill: 'var(--c)', opacity: '.6'}));
+      return s;
+    }
+    s.append(...board());
+    if (kind === 'done') {
+      s.append(svgEl('path', {d: 'M33 47l8 8 15-16', stroke: 'var(--c)', 'stroke-width': 5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}),
+        svgEl('circle', {cx: 80, cy: 24, r: 8, fill: 'var(--c)', opacity: '.9'}),
+        svgEl('path', {d: 'M80 8v4M80 36v4M64 24h4M92 24h4M68 12l3 3M89 33l3 3M92 12l-3 3', stroke: 'var(--cx)', 'stroke-width': 2.5, 'stroke-linecap': 'round'}));
+    } else {
+      s.append(svgEl('path', {d: 'M32 44h30M32 54h20M32 64h26', stroke: 'var(--cx)', 'stroke-width': 3, 'stroke-linecap': 'round', opacity: '.5'}),
+        svgEl('path', {d: 'M80 10v12M74 16h12', stroke: 'var(--cx)', 'stroke-width': 3, 'stroke-linecap': 'round'}),
+        svgEl('circle', {cx: 14, cy: 72, r: 3, fill: 'var(--c)', opacity: '.6'}));
+    }
     return s;
   }
-  const emptyState = (title, sub, withBtn) => h('div', {class: 'empty card tk-empty'}, art(), h('h3', {text: title}), h('p', {text: sub}),
-    withBtn ? h('button', {class: 'primary', type: 'button', text: 'Add a task', onclick: () => input.focus()}) : null);
+  const emptyState = (kind, title, sub, btn) => h('div', {class: 'empty card tk-empty'}, art(kind), h('h3', {text: title}), h('p', {text: sub}), btn || null);
+  const addBtn = () => h('button', {class: 'primary', type: 'button', text: 'Add a task', onclick: () => input.focus()});
 
   function render() {
     const focusKey = viewEl.contains(document.activeElement) ? document.activeElement.getAttribute('data-k') : null;
@@ -541,9 +561,9 @@
     ].filter(g => g[1].length);
     const doneAll = all.filter(t => t.done), done = vis.filter(t => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 30);
     const kids = groups.map(g => section(...g));
-    if (!groups.length) kids.push(!all.length ? emptyState('All clear', 'Nothing on your plate. Type a task above and press Add.', true)
-      : (open.length || !doneAll.length) ? emptyState('Nothing matches', 'Try a different search or tag.', false)
-      : emptyState('All clear', 'Everything is done. Enjoy the quiet.', true));
+    if (!groups.length) kids.push(!all.length ? emptyState('fresh', 'All clear', 'Nothing on your plate. Type a task above and press Add.', addBtn())
+      : (open.length || !doneAll.length) ? emptyState('search', 'Nothing matches', 'Try a different search or tag.')
+      : emptyState('done', 'All clear', 'Everything is done. Enjoy the quiet.', addBtn()));
     if (done.length) kids.push(h('details', {class: 'card tk-group tk-done', open: doneOpen, ontoggle: e => { doneOpen = e.target.open; }},
       h('summary', {}, h('span', {class: 'chip-ic'}, icon('check-circle', 16)), h('span', {text: 'Done'}), h('span', {class: 'tk-n', text: ' (' + done.length + ')'}), icon('chevron-down', 18)),
       h('ul', {class: 'list'}, done.map(row)),

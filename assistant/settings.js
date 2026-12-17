@@ -4,6 +4,7 @@
 (() => {
   const h = PA.h;
   const ACCENTS = [['sun', 'Orange'], ['blue', 'Blue'], ['teal', 'Teal'], ['rose', 'Rose'], ['green', 'Green'], ['indigo', 'Indigo']];
+  const HEX = {sun: '#ff8a3d', blue: '#3560e6', teal: '#0f9f8f', rose: '#ec4863', green: '#1e9e5a', indigo: '#5a5fe0'};  // literal: the vars get remapped by the accent
   const GREET = [['friendly', 'Friendly'], ['minimal', 'Minimal'], ['motivating', 'Motivating']];
   const MAX_FACTS = 10, MAX_LEN = 140, CAP = 600;
   const reduced = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -18,7 +19,7 @@
   style.textContent = ACCENTS.map(([a]) => ':root[data-accent=' + a + ']{' +
     ACCENTS.filter(([b]) => b !== a).map(([b]) => SFX.map(s => `--${b}${s}:var(--${a}${s})`).join(';')).join(';') + '}').join('\n') + `
 .st-sec{margin:0 0 22px}.st-sec>h3{font-size:15px;font-weight:700;margin:0 0 4px}.st-sec>p{margin:0 0 10px;color:var(--muted);font-size:13px}
-.st-sw{display:flex;flex-wrap:wrap;gap:10px}
+.st-sw{display:flex;flex-wrap:wrap;gap:6px}
 .st-sw button{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;border:0;display:grid;place-items:center;color:#fff;transition:transform .2s cubic-bezier(.2,.8,.2,1)}
 .st-sw button[aria-pressed=true]{background:var(--sw);box-shadow:0 0 0 3px var(--card),0 0 0 5px var(--sw);color:#fff;transform:scale(1.06)}
 .st-sw button svg{opacity:0}.st-sw button[aria-pressed=true] svg{opacity:1}
@@ -88,8 +89,8 @@
         onclick: () => { paint(v); PA.sound?.('tap'); onPick(v); }}, PA.icon ? PA.icon('check', 20) : '');
       b.style.setProperty('--sw', bg); b.style.background = bg; wrap.append(b);
     };
-    mk('', 'Per tab', 'conic-gradient(var(--sun),var(--rose),var(--indigo),var(--blue),var(--teal),var(--green),var(--sun))');
-    for (const [k, l] of ACCENTS) mk(k, l, 'var(--' + k + ')');
+    mk('', 'Per tab', `conic-gradient(${HEX.sun},${HEX.rose},${HEX.indigo},${HEX.blue},${HEX.teal},${HEX.green},${HEX.sun})`);
+    for (const [k, l] of ACCENTS) mk(k, l, HEX[k]);
     paint(cur || '');
     return wrap;
   };
@@ -187,7 +188,7 @@
           step < 2 ? h('button', {type: 'button', class: 'primary', text: 'Next', onclick: () => { step++; PA.sound?.('tap'); render(); }})
                    : h('button', {type: 'button', class: 'primary', text: 'Done', onclick: () => finish(false)})));
       const kids = [h('h2', {text: 'Welcome'}), dots, body, nav];
-      if (m) { m.body.replaceChildren(...kids.slice(1)); const f = m.body.querySelector('input,button'); f?.focus(); }
+      if (m) { [...m.body.children].slice(1).forEach(n => n.remove()); m.body.append(...kids.slice(1)); m.body.querySelector('.st-step input,.st-step button')?.focus(); }
       else { m = PA.modal(...kids); }
     };
     render();
@@ -195,5 +196,4 @@
   }
 
   PA.settings = {open, welcome, needsWelcome: () => !get().welcomed};
-  PA.register?.({id: '_settings_noop', order: 999, label: '', mount() {}}) && 0;
 })();

@@ -573,7 +573,17 @@
     if (failed) return failed;
     const text = promptText(input);
     let value = {};
-    if (text.includes('items') && text.includes('vendor')) {
+    if (text.includes('"actions"')) {
+      value = {
+        actions: [
+          { type: 'task', title: 'Gym', due: dateOnly(1), time: '18:00', priority: 'normal', tag: 'health' },
+          { type: 'expense', amount: 12, category: 'Eating out', note: 'Lunch' },
+          { type: 'event', title: 'Gym session', date: dateOnly(1), start: '18:00', end: '19:00' },
+          { type: 'draft', to: 'sam@example.com', subject: 'Running late', body: 'Hi Sam, I will be a little late.' },
+          { type: 'expense', amount: -5, category: 'Nonsense' },
+        ],
+      };
+    } else if (text.includes('items') && text.includes('vendor')) {
       value = {
         items: [
           { vendor: 'StreamFlix', amount: 15.99, cycle: 'monthly', nextDate: dateOnly(10), category: 'Subscriptions' },
