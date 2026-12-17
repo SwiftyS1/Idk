@@ -436,10 +436,11 @@ details[open]>summary .ix-chev{transform:rotate(180deg)}
       const addr = toIn.value.trim();
       if (!isEmail(addr)) { msg.replaceChildren(h('p', {class: 'err', text: 'Enter a valid reply address.'})); return; }
       if (!ta.value.trim()) { msg.replaceChildren(h('p', {class: 'err', text: 'The draft is empty.'})); return; }
+      if (save.disabled) return;
+      save.disabled = true;   // blocks a double click while the confirm is open
       const ok = await PA.confirm(`Save a draft reply to ${addr} in Gmail? It will NOT be sent. You send it yourself from Gmail.`, 'Save draft');
       ctx.present();
-      if (!ok) return;
-      save.disabled = true;
+      if (!ok) { save.disabled = false; return; }
       try {
         const r = await PA.mcp.call('Gmail', 'create_draft', {
           to: [addr], subject: 'Re: ' + ctx.subject.replace(/^(\s*re:\s*)+/i, ''), body: ta.value, replyToMessageId: ctx.replyTo});

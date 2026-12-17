@@ -716,6 +716,7 @@ async function r2Money(ctx) {
   await step(F, 'Scan Gmail for bills', () => view.getByRole('button', { name: 'Scan Gmail for bills & subscriptions', exact: true }).click());
   const review = await until(async () => (await dlg.textContent()).includes('Found in Gmail') ? true : null, 8000);
   check(F, 'scan opens the Found in Gmail review', !!review);
+  check(F, 'scan prompt wraps email lines in <emails> as data', await page.evaluate(() => (window.__mockPrompts || []).some(p => { const s = JSON.stringify(p); return s.includes('<emails>') && s.includes('</emails>'); })));
   const names = await dlg.locator('ul.list strong').allTextContents();
   check(F, 'review shows the two valid bills', JSON.stringify(names) === JSON.stringify(['StreamFlix', 'CloudBox']), JSON.stringify(names));
   check(F, 'invalid "Bad" item dropped from review', !names.includes('Bad') && !(await dlg.textContent()).includes('Bad'));
@@ -1045,6 +1046,7 @@ async function r5Trust(ctx) {
   await page.screenshot({ path: `${SD}/trust-390-light.png` });
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), dlg.getByRole('button', { name: 'Export my data' }).click()]);
   check(F, 'Export creates a download', /^assistant-data-\d{4}-\d{2}-\d{2}\.json$/.test(dl.suggestedFilename()), dl.suggestedFilename());
+  check(F, 'activity summaries hide subject, recipient and body', await page.evaluate(() => { const s = PA.activity.sumArgs({ to: ['x@y.com'], subject: 'TOPSECRET subject', body: 'TOPSECRET body', threadId: 't1' }); return !/TOPSECRET|x@y\.com/.test(s) && /threadId: t1/.test(s); }));
   await dlg.getByRole('button', { name: 'Clear log' }).click();
   check(F, 'Clear log empties the list', (await dlg.locator('li.act-row').count()) === 0);
   await page.keyboard.press('Escape');

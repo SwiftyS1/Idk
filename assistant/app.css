@@ -52,7 +52,7 @@ a:hover{text-decoration-thickness:2px}
 #tabs button:active .ti{transform:scale(.94)}
 #tabs .tl{white-space:nowrap}
 #tabs .dot{position:absolute;top:1px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;background:#d33b40;color:#fff;font-size:11px;font-weight:700;line-height:18px;border-radius:9px;text-align:center;box-shadow:0 0 0 2px var(--card)}
-#views{max-width:1080px;margin:0 auto;padding:10px 16px calc(var(--bar) + 40px + env(safe-area-inset-bottom))}
+#views{max-width:1080px;margin:0 auto;padding:10px 16px calc(var(--bar) + 88px + env(safe-area-inset-bottom))}
 .view:not([hidden]){animation:vin .24s var(--ease)}
 @keyframes vin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 
@@ -190,15 +190,15 @@ form.row>input:not([type=checkbox]):not([type=radio]),form.row>select{flex:1 1 1
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 
 /* ---------- sounds toggle ---------- */
-.sound-btn{position:relative;flex:none;width:40px;min-width:40px;height:40px;min-height:40px;padding:0;display:grid;place-items:center;border-radius:50%;background:var(--card2);border:1px solid var(--line);color:var(--ink)}
+.sound-btn{position:relative;flex:none;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;display:grid;place-items:center;border-radius:50%;background:var(--card2);border:1px solid var(--line);color:var(--ink)}
 .sound-btn .slash{display:none;position:absolute;left:9px;right:9px;top:50%;height:2px;background:currentColor;border-radius:2px;transform:rotate(-45deg)}
 .sound-btn.off{color:var(--muted)}
 .sound-btn.off .slash{display:block}
 
 /* ---------- bar tools: sync status, trust centre, settings, sounds ---------- */
 .tools{display:flex;align-items:center;gap:6px;flex:none}
-.tool-btn{flex:none;width:40px;min-width:40px;height:40px;min-height:40px;padding:0;display:grid;place-items:center;border-radius:50%;background:var(--card2);border:1px solid var(--line);color:var(--ink)}
-.sync-btn{flex:none;min-height:40px;height:40px;padding:0 12px 0 10px;gap:7px;border-radius:999px;background:var(--card2);border:1px solid var(--line);color:var(--muted);font-size:13px;font-weight:600}
+.tool-btn{flex:none;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;display:grid;place-items:center;border-radius:50%;background:var(--card2);border:1px solid var(--line);color:var(--ink)}
+.sync-btn{flex:none;min-height:44px;height:44px;padding:0 12px 0 10px;gap:7px;border-radius:999px;background:var(--card2);border:1px solid var(--line);color:var(--muted);font-size:13px;font-weight:600}
 .sync-dot{width:9px;height:9px;border-radius:50%;background:var(--green);flex:none}
 .sync-btn[data-state=saving] .sync-dot{background:var(--warn);animation:syncp 1s ease-in-out infinite}
 .sync-btn[data-state=offline] .sync-dot{background:var(--danger)}
@@ -210,7 +210,7 @@ form.row>input:not([type=checkbox]):not([type=radio]),form.row>select{flex:1 1 1
   #clock{order:3;flex:1 1 100%;text-align:left}
   .tools{margin-left:auto}
   .sync-l{display:none}
-  .sync-btn{width:40px;padding:0;justify-content:center}
+  .sync-btn{width:44px;padding:0;justify-content:center}
   .sync-btn[data-state]{position:relative}
 }
 @media (min-width:760px){

@@ -9,7 +9,7 @@
   const SERVER = 'Google Calendar';
 
   /* ---------- validation (pure) ---------- */
-  const str = (v, max) => typeof v === 'string' ? v.trim().slice(0, max) : '';
+  const str = (v, max) => typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max) : '';
   const isDate = s => {
     if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
     const d = PA.parseDate(s); return PA.dateStr(d) === s;
@@ -74,11 +74,11 @@
 
   /* ---------- state ---------- */
   let st = {text: '', cards: [], busy: false, msg: '', asked: false, seq: 0};
-  let modal = null;
+  let modal = null, backTo = null;
 
   /* ---------- approve paths ---------- */
   async function approve(c) {
-    if (c.status === 'busy' || c.status === 'done') return;
+    if (c.status === 'busy' || c.status === 'done' || c.confirming) return;
     const a = c.a; c.error = '';
     try {
       if (a.type === 'task') {
@@ -91,7 +91,9 @@
         PA.emit('money:changed'); PA.refreshBadges();
         PA.sound?.(a.type === 'income' ? 'coin' : 'spend'); PA.toast(a.type === 'income' ? 'Income added' : 'Expense added');
       } else if (a.type === 'event') {
+        c.confirming = true;
         const yes = await PA.confirm(`Add "${a.title}" on ${PA.fmtDate(a.date)}, ${hm(a.start)} to ${hm(a.end)} to your Google Calendar?`, 'Add event');
+        c.confirming = false;
         present();
         if (!yes) return;
         c.status = 'busy'; render();
@@ -100,7 +102,9 @@
         await PA.mcp.call(SERVER, 'create_event', input);
         PA.sound?.('event'); PA.haptic?.('success'); PA.toast('Event added');
       } else if (a.type === 'draft') {
-        const yes = await PA.confirm(`Save a draft to ${a.to} in Gmail? It will NOT be sent. You send it yourself from Gmail.`, 'Save draft');
+        c.confirming = true;
+        const yes = await PA.confirm(`Save a draft to ${a.to} with the subject "${a.subject}" in Gmail? It will NOT be sent. You send it yourself from Gmail.`, 'Save draft');
+        c.confirming = false;
         present();
         if (!yes) return;
         c.status = 'busy'; render();
@@ -199,6 +203,8 @@
     modal = PA.modal(h('h2', {text: 'Command bar'}),
       h('p', {class: 'small muted', text: 'Say it in one sentence. Claude stages it; you approve each step.'}),
       h('div', {class: 'cb-row'}, input, mic, goBtn), area);
+    // The FAB is hidden while the sheet is open, so focus can only go back to it after it is shown again.
+    modal.onclose = () => { const f = document.querySelector('.cb-fab'); if (f) f.hidden = false; if (backTo && backTo.isConnected) { try { backTo.focus(); } catch {} } };
     render();
     if (!st.asked) input.focus();
   }
@@ -208,16 +214,18 @@
       return;
     }
     if (!st.cards.length && !st.busy) st = {text: '', cards: [], busy: false, msg: '', asked: false, seq: st.seq};
+    backTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     present(); PA.sound?.('tap');
   }
 
   /* ---------- floating button, shortcut, styles ---------- */
   const css = `
 .cb-fab{position:fixed;z-index:7;right:16px;bottom:calc(var(--bar) + 16px + env(safe-area-inset-bottom));width:56px;height:56px;min-height:56px;padding:0;border-radius:50%;
-  display:grid;place-items:center;border:0;cursor:pointer;background:var(--c);color:var(--con);box-shadow:0 6px 18px rgba(0,0,0,.28),0 1px 3px rgba(0,0,0,.2);transition:transform .2s var(--ease),filter .2s}
+  display:grid;place-items:center;border:0;cursor:pointer;background:var(--c);color:var(--con);box-shadow:0 6px 18px rgba(0,0,0,.28),0 1px 3px rgba(0,0,0,.2);transition:transform .25s var(--ease),filter .2s,opacity .2s}
 .cb-fab:hover{background:var(--c);filter:brightness(.94);transform:scale(1.06)}
 .cb-fab:active{transform:scale(.94)}
 .cb-fab[hidden]{display:none}
+.cb-fab.tuck{transform:translateY(calc(100% + 40px)) scale(.6);opacity:0;pointer-events:none}
 @media (min-width:760px){.cb-fab{right:28px;bottom:28px}}
 .cb-row{display:flex;gap:8px;align-items:center;margin:10px 0 6px}
 .cb-input{flex:1 1 auto;min-width:0;font-size:18px;padding:14px 16px;border-radius:var(--r2,14px)}
@@ -241,6 +249,21 @@
     const sync = () => { fab.hidden = !!(modalEl && !modalEl.hidden); };
     if (modalEl) new MutationObserver(sync).observe(modalEl, {attributes: true, attributeFilter: ['hidden']});
     sync();
+    /* Tuck the button away while scrolling down (so it never sits on top of what you are reading), bring it back on scroll up or near the bottom/top. */
+    let lastY = window.scrollY, ticking = false;
+    window.addEventListener('scroll', () => {
+      if (ticking) return; ticking = true;
+      requestAnimationFrame(() => {
+        ticking = false;
+        const y = window.scrollY, atEnd = y + innerHeight >= document.documentElement.scrollHeight - 8;
+        if (Math.abs(y - lastY) < 6) return;
+        const down = y > lastY && y > 40 && !atEnd;
+        fab.classList.toggle('tuck', down);
+        if (down && document.activeElement === fab) fab.blur();
+        lastY = y;
+      });
+    }, {passive: true});
+    document.addEventListener('focusin', e => { if (e.target === fab) fab.classList.remove('tuck'); });
     document.addEventListener('keydown', e => {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); open(); }
     });
