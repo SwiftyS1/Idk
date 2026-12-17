@@ -91,3 +91,18 @@ Tabs: Today=sun, Tasks=list-checks, Inbox=inbox, Calendar=calendar, Money=wallet
 - No emoji icons, no purple gradients, no tracked capitals, no accent bars on cards.
 - Works at 360px and ~700px with no sideways scroll; 44px targets; visible focus; AA contrast in
   light and dark (data-theme light/dark and prefers-color-scheme).
+
+## Release 4: sound, effects and living visuals
+- `sounds.js` (after icons.js): `PA.sound(name)` plays a short synthesized UI sound with the Web Audio API
+  (no audio files, no network). Names: tap, tick (tab switch), toggle, add, complete, allDone, undo, delete,
+  open (sheet), close, error, notify, send (draft saved), coin (income), spend (expense), event (calendar
+  created), ready (Claude answer/brief ready), micOn, micOff. `PA.sound.enabled()` / `PA.sound.set(bool)`
+  (pref `settings.sound`, default on), master volume low (peak about -18 dBFS), AudioContext created lazily on the
+  first user gesture, never plays before one, never throws. `PA.haptic(kind)` = navigator.vibrate light
+  patterns when sound setting is on and the API exists.
+- `fx.js` (after sounds.js): `PA.fx.confetti({x,y,count})` (2D canvas overlay, pointer-events none, removed
+  when done), `PA.fx.burst(el)` (small ring burst around an element), `PA.fx.shake(el)`, `PA.fx.pop(el)`,
+  `PA.fx.countUp(el, from, to, ms, fmt)`, `PA.fx.stagger(container)` (children fade-up in sequence), global
+  press ripple on buttons. Every effect is a no-op (or instant end state) under prefers-reduced-motion.
+- Wiring (owned by the integrator): sound + fx on real user actions only; never on load or background refresh.
+- Settings: a "Sounds" on/off icon toggle in the app bar / sidebar (aria-pressed, label "Sounds").

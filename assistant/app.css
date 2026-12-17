@@ -188,3 +188,10 @@ form.row>input:not([type=checkbox]):not([type=radio]),form.row>select{flex:1 1 1
   .list>li{flex-wrap:wrap}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* ---------- sounds toggle ---------- */
+.sound-btn{position:relative;flex:none;width:40px;min-width:40px;height:40px;min-height:40px;padding:0;display:grid;place-items:center;border-radius:50%;background:var(--card2);border:1px solid var(--line);color:var(--ink)}
+.sound-btn .slash{display:none;position:absolute;left:9px;right:9px;top:50%;height:2px;background:currentColor;border-radius:2px;transform:rotate(-45deg)}
+.sound-btn.off{color:var(--muted)}
+.sound-btn.off .slash{display:block}
+@media (min-width:760px){.sound-btn{position:fixed;left:16px;bottom:16px}}

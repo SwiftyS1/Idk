@@ -68,14 +68,28 @@
 .td-hero p{margin:6px 0 0;color:inherit}
 .td-date{font-size:14px;font-weight:600;opacity:.88}
 .td-status{font-size:15px;font-weight:700;margin-top:10px!important}
-.td-glow{transform-box:fill-box;transform-origin:center;animation:tdglow 5s ease-in-out infinite alternate}
-@keyframes tdglow{from{transform:scale(.94);opacity:.8}to{transform:scale(1.08);opacity:1}}
+.td-glow{transform-box:fill-box;transform-origin:center;animation:tdglow 9s ease-in-out infinite alternate}
+@keyframes tdglow{from{transform:scale(.95);opacity:.82}to{transform:scale(1.07);opacity:1}}
+.td-cl{animation:tdcloud linear infinite}
+@keyframes tdcloud{from{transform:translate(-220px,var(--y))}to{transform:translate(1020px,var(--y))}}
+.td-tw{animation:tdtw ease-in-out infinite}
+@keyframes tdtw{0%,100%{opacity:.22}50%{opacity:1}}
+.td-rays{animation:tdspin 160s linear infinite}
+@keyframes tdspin{to{transform:rotate(360deg)}}
+.td-ray{animation:tdray 7s ease-in-out infinite alternate}
+@keyframes tdray{from{opacity:.5}to{opacity:1}}
+.td-shim{animation:tdshim 6s ease-in-out infinite alternate}
+@keyframes tdshim{from{opacity:.04}to{opacity:.24}}
+.td-mist{animation:tdmist 40s ease-in-out infinite alternate}
+@keyframes tdmist{from{transform:translateX(-50px)}to{transform:translateX(50px)}}
+.td-paused .td-sky *{animation-play-state:paused!important}
+.td-sky g[class^=td-p]{will-change:transform}
 .td-over{position:relative;z-index:1;margin:-44px 10px 0;display:grid;gap:12px}
 .td-over>div:empty{display:none}
 .td-over .card{box-shadow:var(--sh2)}
 .td-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.td-tile{appearance:none;border:0;font:inherit;color:var(--ink);text-align:left;width:100%;cursor:pointer;background:var(--card);border-radius:var(--r3);padding:12px 10px 12px;box-shadow:var(--sh1),var(--sh1b);display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-height:112px}
-.td-tile:active{transform:scale(.97)}.td-tile:focus-visible{outline-offset:-3px}
+.td-tile{appearance:none;border:0;font:inherit;color:var(--ink);text-align:left;width:100%;cursor:pointer;background:var(--card);border-radius:var(--r3);padding:12px 10px 12px;box-shadow:var(--sh1),var(--sh1b);display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-height:112px;transform:perspective(700px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) scale(var(--s,1));transition:transform .16s cubic-bezier(.2,.8,.2,1)}
+.td-tile:active{--s:.97}.td-tile:focus-visible{outline-offset:-3px}
 .td-tile .td-k{font-size:12px;font-weight:700;color:var(--muted)}
 .td-tile .td-v{font-size:15px;font-weight:800;line-height:1.2;letter-spacing:-.01em;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .td-tile .td-s{font-size:12px;color:var(--muted);line-height:1.25}
@@ -123,35 +137,118 @@
     night: {top: '#0a1432', bot: '#27386f', ink: '#ffffff', hills: ['#2a3866', '#1c2650', '#121a3a']},
   };
   const phaseOf = hr => hr >= 21 || hr < 5 ? 'night' : hr < 11 ? 'dawn' : hr < 17 ? 'day' : 'dusk';
-  function buildSky(phase, hr) {
-    const P = PHASES[phase], night = phase === 'night';
-    const t = phase === 'night' ? ((hr + 3) % 24) / 8 : phase === 'dawn' ? (hr - 5) / 6 : phase === 'day' ? (hr - 11) / 6 : (hr - 17) / 4;
-    const x = 480 + Math.max(0, Math.min(1, t)) * 110;
-    const y = phase === 'day' ? 112 : phase === 'dusk' ? 150 : phase === 'dawn' ? 150 - Math.min(1, t) * 40 : 104;
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const reduced = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  let fx = null, fxNodes = null, layers = [], heroLive = false, parRaf = 0;
+  function fxStop() { if (fx) { fx.timers.forEach(clearTimeout); fx.anims.forEach(a => { try { a.cancel(); } catch (e) { /* gone */ } }); } fx = null; }
+  function fxSync() {
+    const on = heroLive && !document.hidden;
+    if (heroEl) heroEl.classList.toggle('td-paused', !on);
+    if (fx) fx.anims.forEach(a => { try { if (on) a.play(); else a.pause(); } catch (e) { /* gone */ } });
+  }
+  function fxAnimate(el, frames, opts) {
+    if (!fx || !el.animate) return null;
+    try {
+      const a = el.animate(frames, opts); fx.anims.add(a);
+      a.onfinish = a.oncancel = () => fx && fx.anims.delete(a);
+      if (!(heroLive && !document.hidden)) a.pause();
+      return a;
+    } catch (e) { return null; }
+  }
+  function fxEvery(min, max, first, fn) {
+    const me = fx, go = d => me.timers.push(setTimeout(() => { if (fx !== me) return; if (heroLive && !document.hidden && !reduced()) fn(); go(rnd(min, max)); }, d));
+    go(first);
+  }
+  function shootingStar() {
+    const g = fxNodes.star, x = rnd(300, 620), y = rnd(14, 64);
+    fxAnimate(g, [{transform: `translate(${x}px,${y}px)`, opacity: 0}, {opacity: 1, offset: .15}, {opacity: 1, offset: .55}, {transform: `translate(${x - 190}px,${y + 95}px)`, opacity: 0}], {duration: 1000, easing: 'ease-in'});
+  }
+  function birdFlight() {
+    const g = fxNodes.birds, y = rnd(38, 96), rise = rnd(-24, 16), dur = rnd(24000, 34000);
+    fxAnimate(g, [{transform: `translate(-40px,${y}px)`}, {transform: `translate(840px,${y + rise}px)`}], {duration: dur, easing: 'linear'});
+    for (const p of g.querySelectorAll('path')) fxAnimate(p, [{d: 'path("M-8 -1 Q-4 -7 0 0 Q4 -7 8 -1")'}, {d: 'path("M-8 3 Q-4 -2 0 0 Q4 -2 8 3")'}], {duration: rnd(420, 600), iterations: Math.ceil(dur / 500), direction: 'alternate', easing: 'ease-in-out', delay: rnd(0, 300)});
+  }
+  function startFx(phase) {
+    fxStop();
+    if (reduced()) return;
+    fx = {timers: [], anims: new Set()};
+    if (phase === 'night') fxEvery(12000, 20000, rnd(3000, 7000), shootingStar);
+    if (phase === 'day') fxEvery(16000, 34000, rnd(2500, 5000), birdFlight);
+    fxSync();
+  }
+  function applyParallax() {
+    parRaf = 0;
+    if (!heroEl || !heroLive || reduced()) return;
+    const off = Math.max(0, Math.min(120, -heroEl.getBoundingClientRect().top));
+    for (const [g, k] of layers) g.style.transform = 'translateY(' + (off * k).toFixed(1) + 'px)';
+  }
+  function onScroll() { if (heroLive && !parRaf && !reduced()) parRaf = requestAnimationFrame(applyParallax); }
+  function buildSky(phase, hr, min) {
+    const P = PHASES[phase], night = phase === 'night', hf = hr + min / 60;
+    layers = []; fxNodes = {};
+    // sun: rises through the morning, peaks around 13:00, sets about 20:00
+    const sp = Math.max(0, Math.min(1, (hf - 6) / 14));
+    const t = night ? ((hr + 3) % 24) / 8 : 0;
+    const x = night ? 480 + Math.max(0, Math.min(1, t)) * 110 : 450 + sp * 100;
+    const y = night ? 104 : 186 - Math.sin(Math.PI * sp) * 100;
     const stops = [['0', P.top], ...(P.mid ? [['.55', P.mid]] : []), ['1', P.bot]];
     const grad = sv('linearGradient', {id: 'tdsky', x1: 0, y1: 0, x2: 0, y2: 1}, ...stops.map(([o, c]) => sv('stop', {offset: o, 'stop-color': c})));
     const gl = night ? '#dfe8ff' : phase === 'dusk' ? '#ffd0a0' : '#fff3c4';
     const glow = sv('radialGradient', {id: 'tdglow'}, sv('stop', {offset: 0, 'stop-color': gl, 'stop-opacity': .95}), sv('stop', {offset: 1, 'stop-color': gl, 'stop-opacity': 0}));
+    const mistG = sv('linearGradient', {id: 'tdmist', x1: 0, y1: 0, x2: 0, y2: 1}, sv('stop', {offset: 0, 'stop-color': '#fff', 'stop-opacity': 0}), sv('stop', {offset: .5, 'stop-color': '#fff', 'stop-opacity': .55}), sv('stop', {offset: 1, 'stop-color': '#fff', 'stop-opacity': 0}));
+    const rayG = sv('radialGradient', {id: 'tdray', gradientUnits: 'userSpaceOnUse', cx: 0, cy: 0, r: 150}, sv('stop', {offset: 0, 'stop-color': '#ffd9a8', 'stop-opacity': .32}), sv('stop', {offset: 1, 'stop-color': '#ffd9a8', 'stop-opacity': 0}));
+    const tailG = sv('linearGradient', {id: 'tdtail', gradientUnits: 'userSpaceOnUse', x1: 0, y1: 0, x2: 64, y2: -32}, sv('stop', {offset: 0, 'stop-color': '#fff', 'stop-opacity': 1}), sv('stop', {offset: 1, 'stop-color': '#fff', 'stop-opacity': 0}));
     const svg = sv('svg', {class: 'td-sky', viewBox: '0 0 800 240', preserveAspectRatio: 'xMidYMax slice', 'aria-hidden': 'true', focusable: 'false'},
-      sv('defs', {}, grad, glow), sv('rect', {width: 800, height: 240, fill: 'url(#tdsky)'}));
-    if (night) for (const [sx, sy, r] of [[420, 40, 1.6], [520, 70, 1.2], [610, 36, 1.8], [700, 78, 1.3], [340, 66, 1.2], [760, 30, 1.4], [460, 118, 1.1], [680, 130, 1.5]]) svg.append(sv('circle', {cx: sx, cy: sy, r, fill: '#fff', opacity: .8}));
-    if (phase === 'day' || phase === 'dawn') for (const [cx, cy, w] of [[380, 70, 54], [640, 56, 40]]) svg.append(sv('g', {fill: '#fff', opacity: phase === 'day' ? .85 : .6},
-      sv('ellipse', {cx, cy, rx: w, ry: w / 4}), sv('ellipse', {cx: cx + w * .4, cy: cy - w / 6, rx: w * .5, ry: w / 4}), sv('ellipse', {cx: cx - w * .45, cy: cy - w / 8, rx: w * .4, ry: w / 5})));
-    svg.append(sv('circle', {class: 'td-glow', cx: x, cy: y, r: 62, fill: 'url(#tdglow)'}));
-    if (night) svg.append(sv('circle', {cx: x, cy: y, r: 20, fill: '#f3f0e2'}), sv('circle', {cx: x + 9, cy: y - 5, r: 17, fill: P.top, opacity: .9}));
-    else svg.append(sv('circle', {cx: x, cy: y, r: 22, fill: phase === 'dusk' ? '#ffd9a8' : '#fff1b8'}));
-    svg.append(
-      sv('path', {d: 'M0 178 C110 140 230 146 340 176 S600 206 800 160 L800 240 L0 240Z', fill: P.hills[0]}),
-      sv('path', {d: 'M0 200 C140 168 250 176 380 202 S640 214 800 188 L800 240 L0 240Z', fill: P.hills[1]}),
-      sv('path', {d: 'M0 222 C120 206 260 214 400 224 S680 230 800 214 L800 240 L0 240Z', fill: P.hills[2]}));
+      sv('defs', {}, grad, glow, mistG, rayG, tailG), sv('rect', {width: 800, height: 240, fill: 'url(#tdsky)'}));
+    const layer = (k, ...kids) => { const g = sv('g', {class: 'td-p'}, ...kids); layers.push([g, k]); svg.append(g); return g; };
+    if (night) {
+      const sts = [[420, 40, 1.6], [520, 70, 1.2], [610, 36, 1.8], [700, 78, 1.3], [340, 66, 1.2], [760, 30, 1.4], [460, 118, 1.1], [680, 130, 1.5], [250, 28, 1.3], [300, 100, 1.1], [390, 92, 1.4], [570, 108, 1.2], [640, 70, 1, ], [740, 112, 1.3], [200, 70, 1.2], [160, 40, 1.5], [50, 60, 1.2], [90, 110, 1], [230, 50, 1.3], [275, 124, 1.1], [360, 30, 1.5], [410, 76, 1], [480, 26, 1.2], [545, 52, 1.4], [585, 94, 1.1], [330, 134, 1.2], [450, 140, 1]];
+      layer(.04, ...sts.map(([sx, sy, r], i) => sv('circle', {class: 'td-tw', cx: sx, cy: sy, r, fill: '#fff', opacity: .8, style: 'animation-duration:' + (2 + (i * 0.73) % 3.6).toFixed(2) + 's;animation-delay:-' + ((i * 1.37) % 5).toFixed(2) + 's'})));
+      fxNodes.star = sv('line', {x1: 0, y1: 0, x2: 64, y2: -32, stroke: 'url(#tdtail)', 'stroke-width': 1.8, 'stroke-linecap': 'round', opacity: 0});
+      svg.append(fxNodes.star);
+    }
+    if (phase === 'day' || phase === 'dawn') {
+      const al = phase === 'day' ? .85 : .6;
+      const CL = [[60, 44, 30, 210, .55], [330, 82, 34, 190, .55], [520, 30, 36, 170, .6], [240, 70, 54, 140, .85], [690, 58, 42, 120, .85], [450, 96, 64, 100, 1]];
+      const clouds = CL.map(([cx, cy, w, dur, o]) => {
+        const g = sv('g', {class: 'td-cl', fill: '#fff', opacity: al * o, transform: 'translate(' + cx + ' ' + cy + ')', style: '--y:' + cy + 'px;animation-duration:' + dur + 's;animation-delay:-' + (((cx + 220) / 1240) * dur).toFixed(1) + 's'},
+          sv('ellipse', {cx: 0, cy: 0, rx: w, ry: w / 4}), sv('ellipse', {cx: w * .4, cy: -w / 6, rx: w * .5, ry: w / 4}), sv('ellipse', {cx: -w * .45, cy: -w / 8, rx: w * .4, ry: w / 5}));
+        return g;
+      });
+      layer(.05, ...clouds.slice(0, 3)); layer(.09, ...clouds.slice(3));
+    }
+    // sun / moon with breathing glow (and slowly turning warm rays at dusk)
+    const orb = [];
+    orb.push(sv('circle', {class: 'td-glow', cx: x, cy: y, r: 62, fill: 'url(#tdglow)'}));
+    if (phase === 'dusk') {
+      const rays = sv('g', {class: 'td-rays'});
+      for (let i = 0; i < 9; i++) rays.append(sv('polygon', {class: 'td-ray', points: '0,0 -11,-150 11,-150', fill: 'url(#tdray)', transform: 'rotate(' + i * 40 + ')', style: 'animation-delay:-' + (i * .8).toFixed(1) + 's'}));
+      orb.push(sv('g', {transform: 'translate(' + x + ' ' + y + ')'}, rays));
+    }
+    if (night) orb.push(sv('circle', {cx: x, cy: y, r: 20, fill: '#f3f0e2'}), sv('circle', {cx: x + 9, cy: y - 5, r: 17, fill: P.top, opacity: .9}));
+    else orb.push(sv('circle', {cx: x, cy: y, r: 22, fill: phase === 'dusk' ? '#ffd9a8' : '#fff1b8'}));
+    layer(.06, ...orb);
+    if (phase === 'day') {
+      fxNodes.birds = sv('g', {fill: 'none', stroke: '#27425f', 'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: .75, transform: 'translate(-60 70)'});
+      for (const [bx, by, sc] of [[0, 0, 1], [20, 9, .8], [-18, 12, .7]]) fxNodes.birds.append(sv('g', {transform: 'translate(' + bx + ' ' + by + ') scale(' + sc + ')'}, sv('path', {d: 'M-8 -1 Q-4 -7 0 0 Q4 -7 8 -1'})));
+      svg.append(fxNodes.birds);
+    }
+    const H = ['M0 178 C110 140 230 146 340 176 S600 206 800 160 L800 260 L0 260Z', 'M0 200 C140 168 250 176 380 202 S640 214 800 188 L800 260 L0 260Z', 'M0 222 C120 206 260 214 400 224 S680 230 800 214 L800 260 L0 260Z'];
+    if (phase === 'dawn') layer(.1, sv('g', {class: 'td-mist', opacity: .5}, sv('rect', {x: -100, y: 140, width: 1000, height: 52, fill: 'url(#tdmist)'})), sv('g', {class: 'td-mist', opacity: .35, style: 'animation-direction:alternate-reverse;animation-duration:55s'}, sv('rect', {x: -100, y: 170, width: 1000, height: 40, fill: 'url(#tdmist)'})));
+    layer(.12, sv('path', {d: H[0], fill: P.hills[0]}), phase === 'dusk' ? sv('path', {class: 'td-shim', d: H[0], fill: '#ff9a6a'}) : null);
+    layer(.2, sv('path', {d: H[1], fill: P.hills[1]}), phase === 'dusk' ? sv('path', {class: 'td-shim', d: H[1], fill: '#ff8a5c', style: 'animation-delay:-3s;animation-duration:8s'}) : null);
+    layer(.3, sv('path', {d: H[2], fill: P.hills[2]}));
     return svg;
   }
-  function renderSky(hr) {
-    const phase = phaseOf(hr), key = phase + (phase === 'night' ? '' : hr);
+  function renderSky(hr, min) {
+    const phase = phaseOf(hr), key = phase + (phase === 'night' ? '' : hr + (min >= 30 ? 'b' : 'a'));
     if (key === skyKey && skyEl.firstChild) return;
     skyKey = key;
-    skyEl.replaceChildren(buildSky(phase, hr));
+    fxStop();
+    skyEl.replaceChildren(buildSky(phase, hr, min));
     heroEl.style.setProperty('--td-ink', PHASES[phase].ink);
+    startFx(phase);
+    applyParallax();
   }
   const doneToday = () => { const t0 = PA.parseDate(PA.today()).getTime(); return PA.store.all('tasks').filter(t => t.done && t.doneAt >= t0).length; };
   const dueOpen = () => { const today = PA.today(); return openTasks().filter(t => t.due && t.due <= today); };
@@ -178,8 +275,15 @@
   }
   function renderTiles() {
     const due = dueOpen().length, done = doneToday(), total = done + due;
-    const tile = (tone, icon, k, v, sub, lead, tab) => h('button', {type: 'button', class: 'td-tile', attrs: {'aria-label': k + ': ' + v + (sub ? ', ' + sub : '') + '. Open ' + tab}, onclick: () => PA.go(tab), style: '--c:var(--' + tone + ');--ct:var(--' + tone + '-t);--cx:var(--' + tone + '-x);--con:var(--' + tone + '-on)'},
-      lead || h('span', {class: 'ic'}, PA.icon(icon, 20)), h('span', {class: 'td-k', text: k}), h('span', {class: 'td-v', text: v}), sub ? h('span', {class: 's td-s', text: sub}) : null);
+    const tile = (tone, icon, k, v, sub, lead, tab) => tilt(h('button', {type: 'button', class: 'td-tile', attrs: {'aria-label': k + ': ' + v + (sub ? ', ' + sub : '') + '. Open ' + tab}, onclick: () => PA.go(tab), style: '--c:var(--' + tone + ');--ct:var(--' + tone + '-t);--cx:var(--' + tone + '-x);--con:var(--' + tone + '-on)'},
+      lead || h('span', {class: 'ic'}, PA.icon(icon, 20)), h('span', {class: 'td-k', text: k}), h('span', {class: 'td-v', text: v}), sub ? h('span', {class: 's td-s', text: sub}) : null));
+    const tilt = b => {
+      const set = (rx, ry, sc) => { b.style.setProperty('--rx', rx + 'deg'); b.style.setProperty('--ry', ry + 'deg'); if (sc) b.style.setProperty('--s', sc); else b.style.removeProperty('--s'); };
+      const move = e => { if (reduced()) return; const r = b.getBoundingClientRect(); set((-(((e.clientY - r.top) / r.height) - .5) * 8).toFixed(1), ((((e.clientX - r.left) / r.width) - .5) * 8).toFixed(1), e.type === 'pointerdown' ? .97 : 1.02); };
+      b.addEventListener('pointermove', move); b.addEventListener('pointerdown', move);
+      for (const ev of ['pointerleave', 'pointerup', 'pointercancel']) b.addEventListener(ev, () => set(0, 0, 0));
+      return b;
+    };
     const ring = PA.ring(total ? done / total : 1, {size: 44, label: total ? done + '/' + total : '0'});
     if (!ringShown) {
       const f = ring.querySelector('.ring-fill'), target = f.getAttribute('stroke-dashoffset');
@@ -198,7 +302,7 @@
   /* ---------- header ---------- */
   function renderHead() {
     const d = new Date(), hr = d.getHours(), name = str(profile().name, 40);
-    renderSky(hr);
+    renderSky(hr, d.getMinutes());
     greetEl.textContent = (hr < 5 ? 'Still up' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + (name ? ', ' + name : '') + '.';
     dateEl.textContent = d.toLocaleDateString(undefined, {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'});
     const today = PA.today(), open = openTasks(), undated = open.filter(t => !t.due).length, due = dueOpen().length;
@@ -562,6 +666,9 @@
       skyEl = h('div'); skyEl.style.display = 'contents';
       heroEl = h('div', {class: 'td-hero'}, skyEl, h('div', {class: 'td-txt'}, greetEl, dateEl, statusEl));
       tilesEl = h('div', {class: 'td-tiles'});
+      if (window.IntersectionObserver) new IntersectionObserver(es => { heroLive = es[es.length - 1].isIntersecting; fxSync(); if (heroLive) onScroll(); }).observe(heroEl);
+      window.addEventListener('scroll', onScroll, {passive: true, capture: true});
+      document.addEventListener('visibilitychange', fxSync);
       noteEl = h('p', {class: 'note', text: 'Saved in this browser only.', hidden: true});
       planBtn = h('button', {class: 'td-pill primary', hidden: true, onclick: planMyDay}, PA.icon('sparkle', 18), 'Plan my day');
       planBox = h('div', {attrs: {'aria-live': 'polite'}, style: 'margin-bottom:16px'});

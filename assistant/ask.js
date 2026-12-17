@@ -202,6 +202,7 @@ button.ask-open:hover{background:var(--card2)}
     await Promise.all([done(drive, searchDrive(words)), done(mail, searchMail(words)),
       done(tasks, Promise.resolve(searchTasks(words))), done(money, Promise.resolve(searchMoney(words)))]);
     if (mine !== run) return;
+    srcEl.querySelectorAll('ul').forEach(u => PA.fx?.stagger(u));
     const items = GROUPS.flatMap(g => state[g.id].items);
     if (!items.length) { ansEl.replaceChildren(h('p', {class: 'empty ask-empty', text: "I couldn't find that in your Drive, email, tasks or money."})); return; }
     if (!(await PA.ai.available().catch(() => false)) || mine !== run) return;
@@ -221,7 +222,7 @@ button.ask-open:hover{background:var(--card2)}
       }
       if (mine !== run) return;
       const text = await PA.ai.ask(buildPrompt(question, items, fileText), {signal, onText: t => { if (mine === run) box.textContent = t; }});
-      if (mine === run) { box.textContent = text || "I couldn't find that."; renderCites(cites, text, items); }
+      if (mine === run) { box.textContent = text || "I couldn't find that."; renderCites(cites, text, items); PA.sound?.('ready'); PA.fx?.stagger(cites); }
     } catch (e) {
       if (mine === run && e?.code !== 'cancelled' && e?.name !== 'AbortError') box.replaceChildren(h('span', {class: 'accent', text: PA.ai.errText(e)}));
     }

@@ -100,8 +100,8 @@ function watch(page, sink) {
   });
 }
 
-async function open(browser, base, mock) {
-  const context = await browser.newContext({ viewport: VP, deviceScaleFactor: 1 });
+async function open(browser, base, mock, extra = {}) {
+  const context = await browser.newContext({ viewport: VP, deviceScaleFactor: 1, ...extra });
   await context.route(FONT_RE, r => r.abort());
   await context.addInitScript(() => { window.alert = () => { window.__xss = true; }; });
   if (mock) await context.addInitScript({ path: MOCK });
@@ -125,8 +125,8 @@ async function runFlow(browser, base, F, body) {
   const apps = [];
   let page = null;
   console.log(`\n== flow: ${F}`);
-  const openApp = async (mock = true) => {
-    const a = await open(browser, base, mock);
+  const openApp = async (mock = true, extra = {}) => {
+    const a = await open(browser, base, mock, extra);
     apps.push(a);
     page = a.page;
     return a;
@@ -780,6 +780,71 @@ async function r2Ask(ctx) {
   check(F, 'injected onerror never ran', !(await page.evaluate(() => !!window.__xss)));
 }
 
+/* ---------- Release 4: sound + effects feedback ---------- */
+const HOOK = () => {
+  const o = PA.sound; window.__snd = [];
+  const w = n => { window.__snd.push(n); return o(n); };
+  Object.assign(w, o); PA.sound = w;
+  window.__cv = 0;
+  new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeName === 'CANVAS') window.__cv++; }).observe(document.body, { childList: true });
+};
+const snd = page => page.evaluate(() => window.__snd.slice());
+async function r4Feedback(ctx) {
+  const F = ctx.F;
+  const { page } = await ctx.openApp(true);
+  await page.evaluate(HOOK);
+  await sleep(1500);
+  check(F, 'no sound on page load', (await snd(page)).length === 0, JSON.stringify(await snd(page)));
+  for (const t of ['tasks', 'inbox', 'calendar', 'money', 'ask', 'today']) await page.locator('#tab-' + t).click();
+  await sleep(1200);
+  const tabSnd = await snd(page);
+  check(F, 'opening tabs only plays tick', tabSnd.length > 0 && tabSnd.every(n => n === 'tick'), JSON.stringify(tabSnd));
+
+  await page.locator('#tab-tasks').click();
+  const view = page.locator('#view-tasks'), input = view.getByLabel('New task');
+  await input.fill('feed cat today'); await input.press('Enter');
+  await until(async () => (await store(page, 'tasks')).some(t => t.title === 'feed cat'), 3000);
+  check(F, 'adding a task plays add', (await snd(page)).includes('add'), JSON.stringify(await snd(page)));
+  await input.fill('water plants today'); await input.press('Enter');
+  await until(async () => (await store(page, 'tasks')).some(t => t.title === 'water plants'), 3000);
+  await page.evaluate(() => { window.__snd.length = 0; });
+  await view.getByLabel('Complete: feed cat').first().check();
+  await until(async () => (await store(page, 'tasks')).find(t => t.title === 'feed cat')?.done, 3000);
+  const s1 = await snd(page);
+  check(F, 'completing a task plays complete', s1.includes('complete'), JSON.stringify(s1));
+  check(F, 'completing one of two due tasks does not play allDone', !s1.includes('allDone'), JSON.stringify(s1));
+  await view.getByLabel('Complete: water plants').first().check();
+  const all = await until(async () => (await snd(page)).includes('allDone') ? true : null, 3000);
+  check(F, 'completing the last due-today task plays allDone', !!all, JSON.stringify(await snd(page)));
+  check(F, 'confetti canvas created', (await page.evaluate(() => window.__cv)) > 0);
+
+  await page.evaluate(() => { window.__snd.length = 0; });
+  const btn = page.getByRole('button', { name: 'Sounds' });
+  check(F, 'Sounds button reflects on', (await btn.getAttribute('aria-pressed')) === 'true');
+  await btn.click();
+  check(F, 'toggling Sounds off flips aria-pressed', (await btn.getAttribute('aria-pressed')) === 'false');
+  // persistence: local (unmocked) mode, since the mock cloud database is not durable across reloads
+  const { page: lp } = await ctx.openApp(false);
+  await lp.getByRole('button', { name: 'Sounds' }).click();
+  check(F, 'toggling Sounds off disables PA.sound', (await lp.evaluate(() => PA.sound.enabled())) === false);
+  await lp.reload(); await lp.waitForSelector('#tabs [role=tab]');
+  const rem = await until(async () => (await lp.evaluate(() => PA.sound.enabled())) === false && (await lp.getByRole('button', { name: 'Sounds' }).getAttribute('aria-pressed')) === 'false', 3000);
+  check(F, 'sound off is remembered after reload', !!rem);
+  await lp.getByRole('button', { name: 'Sounds' }).click();
+  check(F, 'toggling Sounds on enables PA.sound', (await lp.evaluate(() => PA.sound.enabled())) === true);
+
+  const { page: rp } = await ctx.openApp(true, { reducedMotion: 'reduce' });
+  await rp.evaluate(HOOK);
+  await rp.locator('#tab-tasks').click();
+  const rin = rp.locator('#view-tasks').getByLabel('New task');
+  await rin.fill('solo today'); await rin.press('Enter');
+  await until(async () => (await store(rp, 'tasks')).some(t => t.title === 'solo'), 3000);
+  await rp.locator('#view-tasks').getByLabel('Complete: solo').first().click();
+  await until(async () => (await store(rp, 'tasks')).find(t => t.title === 'solo')?.done, 3000);
+  await sleep(600);
+  check(F, 'reduced motion: no confetti canvas', (await rp.evaluate(() => window.__cv)) === 0);
+}
+
 async function main() {
   const srv = await startServer();
   const base = `http://127.0.0.1:${srv.address().port}`;
@@ -788,7 +853,7 @@ async function main() {
   try {
     const only = (process.env.FLOWS || '').split(',').filter(Boolean);
     const all = { busy, email, planner, budgeter, failure, keyboard,
-      'r2-tasks': r2Tasks, 'r2-today': r2Today, 'r2-inbox': r2Inbox, 'r2-calendar': r2Calendar, 'r2-money': r2Money, 'r2-ask': r2Ask };
+      'r2-tasks': r2Tasks, 'r2-today': r2Today, 'r2-inbox': r2Inbox, 'r2-calendar': r2Calendar, 'r2-money': r2Money, 'r2-ask': r2Ask, 'r4-feedback': r4Feedback };
     for (const [name, fn] of Object.entries(all)) {
       if (!only.length || only.includes(name)) await runFlow(browser, base, name, fn);
     }

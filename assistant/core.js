@@ -91,6 +91,7 @@ window.PA = (() => {
     }
     body.replaceChildren(...nodes);
     m.hidden = false; setInert(true);
+    PA.sound?.('open');
     const api = {body};
     const onKey = e => {
       if (e.key === 'Escape') { e.preventDefault(); close(); return; }
@@ -108,6 +109,7 @@ window.PA = (() => {
       document.removeEventListener('keydown', onKey, true);
       m.removeEventListener('click', onClick);
       m.hidden = true; body.replaceChildren(); setInert(false);
+      PA.sound?.('close');
       sheet.removeAttribute('aria-labelledby'); sheet.setAttribute('aria-label', 'Dialog');
       let back = opener;
       if (back && !back.isConnected) { // the list re-rendered behind the modal: focus the replacement with the same key or id
@@ -375,9 +377,9 @@ window.PA = (() => {
       });
       btn.addEventListener('click', () => {
         const d = dictCap.now(); if (!d) return;
-        if (dictActive === me) { dictActive = null; set(false); try { d.stop?.(); } catch {} return; }
+        if (dictActive === me) { dictActive = null; set(false); PA.sound?.('micOff'); try { d.stop?.(); } catch {} return; }
         if (dictActive) { dictActive.set(false); try { d.stop?.(); } catch {} }
-        dictActive = me; set(true);
+        dictActive = me; set(true); PA.sound?.('micOn');
         let r; try { r = d.start(); } catch (e) { r = Promise.reject(e); }
         Promise.resolve(r).catch(e => {
           if (dictActive === me) dictActive = null;
@@ -450,7 +452,7 @@ window.PA = (() => {
     const nav = $('#tabs'), views = $('#views');
     nav.setAttribute('role', 'tablist');
     for (const m of mods) {
-      m._tab = PA.h('button', {role: 'tab', type: 'button', id: 'tab-' + m.id, attrs: {'aria-controls': 'view-' + m.id, 'aria-selected': 'false'}, onclick: () => PA.go(m.id)},
+      m._tab = PA.h('button', {role: 'tab', type: 'button', id: 'tab-' + m.id, attrs: {'aria-controls': 'view-' + m.id, 'aria-selected': 'false'}, onclick: () => { if (current !== m) PA.sound?.('tick'); PA.go(m.id); }},
         PA.h('span', {class: 'ti', attrs: {'aria-hidden': 'true'}}, (PA.icon && TAB_ICONS[m.id] && PA.icon(TAB_ICONS[m.id], 22)) || null),
         PA.h('span', {class: 'tl', text: m.label}), PA.h('span', {class: 'dot', hidden: true}));
       const sc = SECTION_COLOR[m.id] || 'blue';
@@ -469,8 +471,24 @@ window.PA = (() => {
       else if (e.key === 'Home') j = 0;
       else if (e.key === 'End') j = mods.length - 1;
       if (j < 0) return;
-      e.preventDefault(); PA.go(mods[j].id); mods[j]._tab.focus();
+      e.preventDefault(); PA.sound?.('tick'); PA.go(mods[j].id); mods[j]._tab.focus();
     });
+    const bar = $('.bar');
+    if (bar && PA.icon) {
+      const sb = PA.h('button', {type: 'button', id: 'sound-btn', class: 'icon sound-btn', attrs: {'aria-label': 'Sounds', 'aria-pressed': 'false'}});
+      const paint = () => {
+        const on = !!(PA.sound?.enabled?.());
+        sb.setAttribute('aria-pressed', String(on)); sb.classList.toggle('off', !on);
+        sb.title = on ? 'Sounds on' : 'Sounds off';
+        sb.replaceChildren(PA.icon('bell', 20), PA.h('span', {class: 'slash', attrs: {'aria-hidden': 'true'}}));
+      };
+      sb.addEventListener('click', () => {
+        const on = !PA.sound?.enabled?.();
+        PA.sound?.set?.(on); paint();
+        if (on) PA.sound?.('toggle');
+      });
+      paint(); bar.append(sb);
+    }
     addEventListener('hashchange', route);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); PA.refreshBadges(); } });
     route(); tick(); PA.refreshBadges();

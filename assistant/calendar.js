@@ -147,8 +147,10 @@
   }
 
   /* ---------- loading ---------- */
+  let userLoad = false;
+  const userRefresh = () => { userLoad = true; load(); };
   async function load() {
-    if (busy) return;
+    if (busy) { userLoad = false; return; }
     busy = true; err = ''; render();
     try {
       if (!(await PA.mcp.ready)) { noMcp = true; return; }
@@ -168,6 +170,8 @@
       err = PA.mcp.errText(e, 'Google Calendar');
     } finally {
       busy = false; render();
+      if (userLoad && events) bodyEl.querySelectorAll('.cal-rows').forEach(u => PA.fx?.stagger(u));
+      userLoad = false;
       if (events) { PA.emit('calendar:events', events); PA.refreshBadges(); }
     }
   }
@@ -293,7 +297,7 @@
     for (const b of root.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', b.dataset.mode === mode);
     const kids = [];
     if (noMcp) kids.push(h('div', {class: 'empty'}, ic('calendar', 56), h('p', {text: NO_MCP})));
-    if (err) kids.push(h('div', {class: 'err'}, ic('alert', 18), h('span', {text: err}), h('button', {text: 'Try again', onclick: load})));
+    if (err) kids.push(h('div', {class: 'err'}, ic('alert', 18), h('span', {text: err}), h('button', {text: 'Try again', onclick: userRefresh})));
     if (busy && !events) kids.push(h('div', {class: 'cal-sk', attrs: {'aria-label': 'Loading calendar'}},
       h('div', {class: 'skeleton s'}), h('div', {class: 'skeleton'}), h('div', {class: 'skeleton'}), h('div', {class: 'skeleton'})));
     if (events) kids.push(mode === 'week' ? weekView() : dayView());
@@ -350,7 +354,7 @@
       if (desc.value.trim()) input.description = desc.value.trim();
       try {
         await PA.mcp.call(SERVER, 'create_event', input);
-        m.close(); PA.toast('Event added.'); load();
+        m.close(); PA.sound?.('event'); PA.haptic?.('success'); PA.toast('Event added.'); load();
       } catch (e) { fail(PA.mcp.errText(e, 'Google Calendar')); save.disabled = false; }
     }},
       title, date, h('div', {class: 'row'}, h('div', {}, st), h('div', {}, en),
@@ -458,7 +462,7 @@
       }
       if (done) load();
       if (fail) { st.picked = null; st.msg = `Added ${done} of ${chosen.length}. ${fail}`; again(); }
-      else { PA.toast(`${done} Focus block${done > 1 ? 's' : ''} added.`); }
+      else { PA.sound?.('event'); PA.haptic?.('success'); PA.toast(`${done} Focus block${done > 1 ? 's' : ''} added.`); }
     };
     const list = shown.length
       ? h('ul', {class: 'list'}, shown.map((c, i) => h('li', {},
@@ -537,6 +541,7 @@
         'Write exactly 5 short bullets to help me prepare for this event: what it is likely about, what to read first, open questions, what to bring. ' +
         'Use only the titles and snippets above; do not invent facts. Plain text, each line starting with "- ".',
         {tier: 'quick', onText: x => { ai.textContent = x; }});
+      PA.sound?.('ready');
     } catch (x) { ai.textContent = PA.ai.errText(x); }
   }
 
@@ -578,7 +583,7 @@
           h('div', {class: 'cal-acts'}, freeBtn,
             h('button', {onclick: openFocus}, ic('focus', 18), 'Focus time'),
             h('button', {class: 'primary', onclick: addEvent}, ic('plus', 18), 'Add event'),
-            h('button', {onclick: load}, ic('refresh', 18), 'Refresh'))),
+            h('button', {onclick: userRefresh}, ic('refresh', 18), 'Refresh'))),
         loadEl, h('div', {class: 'cal-top'}, toggle), stripEl, aiBox, bodyEl);
       PA.on('calendar:need', () => {
         if (busy) return;

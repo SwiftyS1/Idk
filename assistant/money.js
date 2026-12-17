@@ -139,7 +139,7 @@
   const catsFor = k => k === 'income' ? INC : EXP;
   const amt = e => $c(cents(e.amount));
   const errBox = () => h('p', { class: 'small accent', role: 'alert', style: 'margin:0;min-height:0' });
-  const showErr = (box, input, msg) => { box.textContent = msg || ''; if (msg) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid'); };
+  const showErr = (box, input, msg) => { box.textContent = msg || ''; if (msg) { input.setAttribute('aria-invalid', 'true'); PA.sound?.('error'); PA.fx?.shake(input); } else input.removeAttribute('aria-invalid'); };
   const gridStyle = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;align-items:start';
   const kindToggle = (get, set) => {
     const b = k => h('button', { type: 'button', class: k === 'expense' ? 'exp' : 'inc', text: k === 'expense' ? 'Expense' : 'Income', onclick: () => { set(k); sync(); } });
@@ -244,7 +244,7 @@
           out[EXP[i]] = p.c / 100;
         }
         PA.store.setPref('money', { ...PA.store.pref('money'), budgets: out });
-        changed(); m.close(); PA.toast('Budgets saved');
+        changed(); m.close(); PA.sound?.('toggle'); PA.toast('Budgets saved');
       } }, h('div', { style: gridStyle }, EXP.map((c, i) => field(c, inputs[i]))), err,
         h('div', { class: 'row', style: 'position:sticky;bottom:-20px;background:var(--card);border-top:1px solid var(--line);margin:0 -20px -20px;padding:12px 20px' },
           h('button', { class: 'primary', type: 'submit', text: 'Save budgets' }), h('button', { type: 'button', text: 'Cancel', onclick: () => m.close() }))));
@@ -533,6 +533,7 @@
         h('div', { class: 'acts' }, state,
           live && h('button', { text: 'Mark paid', attrs: { 'aria-label': `Mark ${b.name} paid` }, onclick: () => {
             putEntry({ kind: 'expense', amount: cents(b.amount) / 100, date: ym === ymOf(today) ? today : due, category: b.category, note: b.name });
+            PA.sound?.('complete'); PA.haptic?.('light');
             PA.toast(`${b.name} marked paid`);
           } }),
           h('button', { class: 'ghost', text: 'Edit', attrs: { 'aria-label': `Edit ${b.name}` }, onclick: () => billModal(b) })));
@@ -673,6 +674,7 @@
       putEntry({ kind, amount: p.c / 100, date: date.value, category: cat.value, note: note.value.trim() });
       ym = ymOf(date.value); showAll = false;
       amount.value = ''; note.value = ''; amount.focus(); render();
+      PA.sound?.(kind === 'income' ? 'coin' : 'spend');
       PA.toast(kind === 'income' ? 'Income added' : 'Expense added');
     } }, toggle, amountField, err,
       h('div', { class: 'mn-fields' }, field('Category', cat), field('Date', date), field('Note', note)),
@@ -758,6 +760,7 @@
             showErr(err, amount, p.err);
             if (p.err) return amount.focus();
             putEntry({ kind: 'expense', amount: p.c / 100, date: PA.today(), category: cat.value, note: '' });
+            PA.sound?.('spend');
             PA.toast('Expense added');
           } }, h('label', { style: 'position:absolute;left:-9999px', htmlFor: (amount.id = 'mn' + (++uidn)), text: 'Expense amount' }), amount,
             h('label', { style: 'position:absolute;left:-9999px', htmlFor: (cat.id = 'mn' + (++uidn)), text: 'Expense category' }), cat,

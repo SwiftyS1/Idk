@@ -240,7 +240,7 @@
     undoEl.replaceChildren(...(undo ? [h('div', {class: 'tk-undo', role: 'status'},
       icon('check-circle', 18),
       h('span', {class: 'tk-undo-t', text: undo.label}),
-      h('button', {class: 'ghost', type: 'button', text: 'Undo', onclick: () => { const u = undo; undo = null; clearTimeout(undoTimer); renderUndo(); u.fn(); }}))] : []));
+      h('button', {class: 'ghost', type: 'button', text: 'Undo', onclick: () => { PA.sound?.('undo'); const u = undo; undo = null; clearTimeout(undoTimer); renderUndo(); u.fn(); }}))] : []));
   }
 
   /* ---------- actions ---------- */
@@ -259,6 +259,7 @@
   const reopen = id => { const t = PA.store.get(LIST, id); if (t) PA.store.put(LIST, {...t, done: false, doneAt: 0}); };
   function remove(t) {
     PA.store.del(LIST, t.id);
+    PA.sound?.('delete');
     pushUndo('Deleted: ' + t.title, () => PA.store.put(LIST, t));
   }
   function moveOverdue() {
@@ -283,7 +284,18 @@
   }
   // Things-style completion: tick pops (CSS on :checked), row fades and slides out (~400ms), then the real change re-renders the list.
   const finishing = new Set();
-  function finish(e, id, fn) {
+  function finish(e, id, fn0) {
+    if (finishing.has(id)) return;
+    const cb = e.target, rect = cb && cb.getBoundingClientRect ? cb.getBoundingClientRect() : null;
+    const wasDue = dueNow().length;
+    PA.sound?.('complete'); PA.haptic?.('light'); if (cb) PA.fx?.burst(cb);
+    const fn = () => {
+      fn0();
+      if (wasDue >= 1 && dueNow().length === 0) {
+        PA.sound?.('allDone'); PA.haptic?.('success');
+        PA.fx?.confetti(rect ? {x: rect.left + rect.width / 2, y: rect.top + rect.height / 2} : undefined);
+      }
+    };
     const li = e.target.closest && e.target.closest('li');
     if (!li || reduced()) return fn();
     if (finishing.has(id)) return;
@@ -341,8 +353,8 @@
       tag: r.tag.trim().replace(/^#/, '').toLowerCase().replace(/\s+/g, '-').slice(0, 20), estimate: parseEst(r.est) ?? (t.estimate || 0)});
     let m;
     const save = () => {
-      if (!title.value.trim()) { PA.toast('A task needs a title.'); title.focus(); return; }
-      if (parseEst(est.value) === null) { PA.toast('Estimate looks like 30m, 1h or 1h30.'); est.focus(); return; }
+      if (!title.value.trim()) { PA.toast('A task needs a title.'); PA.sound?.('error'); PA.fx?.shake(title); title.focus(); return; }
+      if (parseEst(est.value) === null) { PA.toast('Estimate looks like 30m, 1h or 1h30.'); PA.sound?.('error'); PA.fx?.shake(est); est.focus(); return; }
       const cur = PA.store.get(LIST, id); if (!cur) { m.close(); return; }
       PA.store.put(LIST, {...cur, ...norm(raw())});
       m.close();
@@ -378,7 +390,7 @@
     // Break it down: Claude suggests up to 6 steps; the user ticks which to add as tasks with the same tag and due
     const stepBox = h('div', {attrs: {'aria-live': 'polite'}});
     const stepBtn = h('button', {type: 'button', text: 'Break it down', hidden: true, onclick: async () => {
-      const ttl = title.value.trim(); if (!ttl) { PA.toast('Add a title first.'); title.focus(); return; }
+      const ttl = title.value.trim(); if (!ttl) { PA.toast('Add a title first.'); PA.sound?.('error'); PA.fx?.shake(title); title.focus(); return; }
       stepBtn.disabled = true;
       stepBox.replaceChildren(h('p', {class: 'small muted', text: 'Claude is thinking...'}));
       try {
@@ -443,7 +455,9 @@
     e.preventDefault();
     const p = parseQuick(input.value, new Date(), skipped), title = (p.title || input.value.trim()).slice(0, 200);
     if (!title) { input.focus(); return; }
-    PA.store.put(LIST, {title, notes: '', due: p.due, time: p.time, priority: p.priority, done: false, doneAt: 0, repeat: p.repeat, tag: p.tag, estimate: p.estimate, eventId: ''});
+    const added = PA.store.put(LIST, {title, notes: '', due: p.due, time: p.time, priority: p.priority, done: false, doneAt: 0, repeat: p.repeat, tag: p.tag, estimate: p.estimate, eventId: ''});
+    PA.sound?.('add');
+    requestAnimationFrame(() => { const li = added && viewEl.querySelector('[data-k="' + CSS.escape(added.id + ':li') + '"]'); if (li) PA.fx?.pop(li); });
     input.value = ''; skipped = new Set(); updateChip(); input.focus();
   }
 
@@ -537,6 +551,7 @@
         if (!await PA.confirm('Delete all ' + doneAll.length + ' completed tasks?', 'Clear done')) return;
         const gone = PA.store.all(LIST).filter(t => t.done);
         gone.forEach(t => PA.store.del(LIST, t.id));
+        PA.sound?.('delete');
         pushUndo('Cleared ' + gone.length + ' done', () => gone.forEach(t => PA.store.put(LIST, t)));
       }})));
     listEl.replaceChildren(...kids);
