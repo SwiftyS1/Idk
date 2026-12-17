@@ -86,7 +86,7 @@ window.PA = (() => {
     if (heading) {
       heading.id ||= 'sheet-title-' + PA.uid();
       nodes[0] = PA.h('div', {class: 'sheet-head'}, heading,
-        PA.h('button', {type: 'button', class: 'ghost', text: 'Close', attrs: {'aria-label': 'Close'}, onclick: () => close()}));
+        PA.h('button', {type: 'button', class: 'icon close', attrs: {'aria-label': 'Close'}, onclick: () => close()}, PA.icon ? PA.icon('x', 20) : PA.h('span', {text: 'Close', class: 'small'})));
       sheet.setAttribute('aria-labelledby', heading.id); sheet.removeAttribute('aria-label');
     }
     body.replaceChildren(...nodes);
@@ -429,6 +429,21 @@ window.PA = (() => {
     const d = new Date();
     el.textContent = d.toLocaleDateString(undefined, {weekday: 'long', month: 'long', day: 'numeric'}) + ' · ' + PA.fmtTime(d);
   }
+  const TAB_ICONS = {today: 'sun', tasks: 'list-checks', inbox: 'inbox', calendar: 'calendar', money: 'wallet', ask: 'sparkle'};
+  const SECTION_COLOR = {today: 'sun', tasks: 'blue', inbox: 'teal', calendar: 'rose', money: 'green', ask: 'indigo'};
+  // PA.ring(value 0..1, {size, label}) -> span.ring with an SVG progress ring (stroke = --c); label text sits in the middle.
+  PA.ring = (value, opts = {}) => {
+    const size = opts.size || 64, sw = Math.max(5, Math.round(size / 9)), r = (size - sw) / 2, C = 2 * Math.PI * r;
+    const v = Math.max(0, Math.min(1, Number(value) || 0)), NS = 'http://www.w3.org/2000/svg';
+    const mk = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+    const svg = mk('svg', {width: size, height: size, viewBox: `0 0 ${size} ${size}`, 'aria-hidden': 'true'});
+    svg.append(mk('circle', {class: 'ring-track', cx: size / 2, cy: size / 2, r, fill: 'none', 'stroke-width': sw}),
+      mk('circle', {class: 'ring-fill', cx: size / 2, cy: size / 2, r, fill: 'none', 'stroke-width': sw, 'stroke-linecap': 'round',
+        'stroke-dasharray': C.toFixed(2), 'stroke-dashoffset': (C * (1 - v)).toFixed(2), transform: `rotate(-90 ${size / 2} ${size / 2})`}));
+    const out = PA.h('span', {class: 'ring', style: `width:${size}px;height:${size}px`, attrs: {role: 'img', 'aria-label': (opts.label ? opts.label + ': ' : '') + Math.round(v * 100) + '%'}}, svg);
+    if (opts.label) out.append(PA.h('span', {class: 'ring-l', text: String(opts.label), attrs: {'aria-hidden': 'true'}}));
+    return out;
+  };
   PA.start = () => {
     if (started) return; started = true;
     mods.sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
@@ -436,8 +451,14 @@ window.PA = (() => {
     nav.setAttribute('role', 'tablist');
     for (const m of mods) {
       m._tab = PA.h('button', {role: 'tab', type: 'button', id: 'tab-' + m.id, attrs: {'aria-controls': 'view-' + m.id, 'aria-selected': 'false'}, onclick: () => PA.go(m.id)},
-        PA.h('span', {text: m.label}), PA.h('span', {class: 'dot', hidden: true}));
+        PA.h('span', {class: 'ti', attrs: {'aria-hidden': 'true'}}, (PA.icon && TAB_ICONS[m.id] && PA.icon(TAB_ICONS[m.id], 22)) || null),
+        PA.h('span', {class: 'tl', text: m.label}), PA.h('span', {class: 'dot', hidden: true}));
+      const sc = SECTION_COLOR[m.id] || 'blue';
+      m._tab.style.setProperty('--c', 'var(--' + sc + ')'); m._tab.style.setProperty('--ct', 'var(--' + sc + '-t)');
+      m._tab.style.setProperty('--cx', 'var(--' + sc + '-x)'); m._tab.style.setProperty('--con', 'var(--' + sc + '-on)');
       m._view = PA.h('section', {class: 'view', id: 'view-' + m.id, role: 'tabpanel', attrs: {'aria-labelledby': 'tab-' + m.id}, hidden: true});
+      m._view.style.setProperty('--c', 'var(--' + sc + ')'); m._view.style.setProperty('--ct', 'var(--' + sc + '-t)');
+      m._view.style.setProperty('--cx', 'var(--' + sc + '-x)'); m._view.style.setProperty('--con', 'var(--' + sc + '-on)');
       nav.append(m._tab); views.append(m._view);
       try { m.mount(m._view); } catch (e) { console.error(m.id, e); m._view.append(PA.h('p', {class: 'err', text: 'This section failed to load.'})); }
     }

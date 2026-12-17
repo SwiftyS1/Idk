@@ -3,11 +3,13 @@
 <head>
 <meta charset="utf-8">
 <title>Personal assistant</title>
-<meta name="claude:search" content="A personal assistant app with a Today plan, a task list with reminders, an email inbox triage view with drafted replies, a weekly calendar agenda, and a monthly budget tracker. An Ask tab searches your Drive, email and tasks and answers with cited sources. Bold black-and-white Swiss style with red accents and tabs along the top.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="claude:search" content="A personal assistant app in a warm, rounded, colourful style: a Today view with a sky that follows the time of day, a task list with reminders, an email inbox triage view, a calendar agenda with a week strip, and a monthly budget tracker. An Ask tab searches your Drive, email and tasks and answers with cited sources. Bottom tab bar on phones, sidebar on wide screens, light and dark themes.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -22,6 +24,7 @@
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="modal" hidden><div class="sheet" role="dialog" aria-modal="true" aria-label="Dialog" tabindex="-1"><div id="modal-body"></div></div></div>
 <script src="core.js"></script>
+<script src="icons.js"></script>
 <script src="today.js"></script>
 <script src="tasks.js"></script>
 <script src="inbox.js"></script>
