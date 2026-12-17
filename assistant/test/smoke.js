@@ -138,6 +138,14 @@ async function checkTabs(page, label, mode, vp, tabIds) {
       bad.map(l => JSON.stringify(l.trim())).join(' | '));
     check(tag + ' no sideways overflow', s.scrollWidth <= s.innerWidth + 1,
       `scrollWidth=${s.scrollWidth} innerWidth=${s.innerWidth} wide: ${s.wide.join(', ')}`);
+    if (mode === 'plain') {
+      // Without window.claude there is no dictation capability, so no visible mic button may appear.
+      const mics = await page.evaluate(() => [...document.querySelectorAll('button, [role=button], [aria-label], [title]')]
+        .filter(e => /dictat|microphone|\bmic\b/i.test((e.getAttribute('aria-label') || '') + ' ' + (e.getAttribute('title') || '') + ' ' + (e.textContent || '')))
+        .filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !e.closest('[hidden]'); })
+        .map(e => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '')));
+      check(tag + ' no mic (dictation) button visible without capability', mics.length === 0, mics.slice(0, 3).join(', '));
+    }
     if (mode === 'mock') {
       fs.mkdirSync(SHOTS, { recursive: true });
       await page.screenshot({ path: path.join(SHOTS, `${vp.name}-${name}.png`), fullPage: true });

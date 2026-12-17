@@ -41,10 +41,28 @@
     return d;
   }
 
+  /* ---------- estimates: "~30m", "~1h", "~1h30", "~90m" ---------- */
+  const EST_SRC = '(?:(?<hr>\\d+(?:\\.\\d+)?)\\s*(?:h|hrs?|hours?)(?:(?<a>\\d{1,2})(?:m|mins?)?|\\s(?<b>\\d{1,2})(?:m|mins?))?|(?<mn>\\d+)\\s*(?:m|mins?|minutes?))';
+  const estMinutes = g => {
+    const n = g.hr ? Math.round(parseFloat(g.hr) * 60) + +(g.a || g.b || 0) : +g.mn;
+    return n >= 1 && n <= 1440 ? n : 0;
+  };
+  // "30m", "1h30", "~2h" or a bare number of minutes -> minutes; '' -> 0; anything else -> null
+  function parseEst(str) {
+    str = String(str || '').trim().replace(/^~/, '');
+    if (!str) return 0;
+    if (/^\d+$/.test(str)) return +str >= 1 && +str <= 1440 ? +str : null;
+    const m = str.match(new RegExp('^' + EST_SRC + '$', 'i'));
+    return m && estMinutes(m.groups) || null;
+  }
+  const fmtEst = n => n < 60 ? n + 'm' : Math.floor(n / 60) + 'h' + (n % 60 ? pad2(n % 60) : '');
+
   /* ---------- natural-language quick add (local, no AI) ---------- */
-  function parseQuick(text, now = new Date()) {
+  // `skip` = set of fields (due, time, priority, tag, repeat, estimate) the user removed: those words stay in the title
+  function parseQuick(text, now = new Date(), skip = new Set()) {
     let s = ' ' + String(text || '') + ' ';
-    const out = {title: '', due: '', time: '', priority: 'normal', tag: '', repeat: ''};
+    const out = {title: '', due: '', time: '', priority: 'normal', tag: '', repeat: '', estimate: 0};
+    const on = f => !skip.has(f);
     const today = PA.dateStr(now);
     // remove the first match of re when fn accepts it (fn returns false to reject)
     const take = (re, fn) => {
@@ -55,12 +73,13 @@
     };
     const setDue = d => d ? (out.due = d, true) : false;
 
-    take('!(high|low|normal)?!*', m => { out.priority = (m[2] || 'high').toLowerCase(); });
-    s = s.replace(/(^|\s)#([\w-]+)/g, (_, p, tag) => { out.tag ||= tag.toLowerCase().slice(0, 20); return ' '; });
-    take('every\\s+(day|weekday|week|month)|(daily|weekdays|weekly|monthly)', m => {
+    on('priority') && take('!(high|low|normal)?!*', m => { out.priority = (m[2] || 'high').toLowerCase(); });
+    if (on('tag')) s = s.replace(/(^|\s)#([\w-]+)/g, (_, p, tag) => { out.tag ||= tag.toLowerCase().slice(0, 20); return ' '; });
+    on('repeat') && take('every\\s+(day|weekday|week|month)|(daily|weekdays|weekly|monthly)', m => {
       const w = (m[2] || m[3]).toLowerCase();
       out.repeat = /^(day|daily)/.test(w) ? 'daily' : /^weekday/.test(w) ? 'weekdays' : /^week/.test(w) ? 'weekly' : 'monthly';
     });
+    on('estimate') && take('~' + EST_SRC, m => { const n = estMinutes(m.groups); if (!n) return false; out.estimate = n; });
 
     // dates (first rule that matches wins)
     const dayNames = Object.keys(DAYS).join('|');
@@ -87,11 +106,11 @@
         let diff = (DAYS[m[3].toLowerCase()] - now.getDay() + 7) % 7 || 7; // the next one, never today
         const w = (m[2] || '').toLowerCase();
         if (w === 'next') diff += 7;
-        if (w === 'every') out.repeat ||= 'weekly';
+        if (w === 'every' && on('repeat')) out.repeat ||= 'weekly';
         return setDue(PA.addDays(today, diff));
       }],
     ];
-    for (const [re, fn] of rules) if (take(re, fn)) break;
+    if (on('due')) for (const [re, fn] of rules) if (take(re, fn)) break;
 
     // times
     const setTime = (hh, mm, ap, atOnly) => {
@@ -102,24 +121,25 @@
       out.time = pad2(hh) + ':' + pad2(mm);
       return true;
     };
-    take('(?:at\\s+)?(noon|midnight)', m => { out.time = m[2].toLowerCase() === 'noon' ? '12:00' : '00:00'; }) ||
+    on('time') && (take('(?:at\\s+)?(noon|midnight)', m => { out.time = m[2].toLowerCase() === 'noon' ? '12:00' : '00:00'; }) ||
     take('at\\s+(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?', m => setTime(m[2], m[3], m[4], true)) ||
     take('(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)', m => setTime(m[2], m[3], m[4], false)) ||
-    take('([01]?\\d|2[0-3]):([0-5]\\d)', m => setTime(m[2], m[3], '', false));
+    take('([01]?\\d|2[0-3]):([0-5]\\d)', m => setTime(m[2], m[3], '', false)));
 
     // defaults
-    if (!out.due && out.time) { // a bare time means the next time it happens
+    if (!out.due && out.time && on('due')) { // a bare time means the next time it happens
       const nowHM = pad2(now.getHours()) + ':' + pad2(now.getMinutes());
       out.due = out.time > nowHM ? today : PA.addDays(today, 1);
     }
-    if (!out.due && out.repeat) out.due = today;
+    if (!out.due && out.repeat && on('due')) out.due = today;
     if (out.repeat === 'weekdays' && out.due && isWeekend(out.due)) { while (isWeekend(out.due)) out.due = PA.addDays(out.due, 1); }
     out.title = s.replace(/\s+/g, ' ').replace(/^[\s,;:-]+|[\s,;:-]+$/g, '').replace(/\s+(on|at|by|for|due|until|every)$/i, '').trim();
     return out;
   }
 
   /* ---------- task helpers ---------- */
-  const nowHM = () => { const d = new Date(); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); };
+  const hm = d => pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  const nowHM = () => hm(new Date());
   const isOverdue = t => !t.done && !!t.due && (t.due < PA.today() || (t.due === PA.today() && !!t.time && t.time < nowHM()));
   const fmtHM = hm => { const [a, b] = hm.split(':').map(Number); return PA.fmtTime(new Date(2000, 0, 1, a, b)); };
   function dueLabel(t) {
@@ -134,7 +154,8 @@
   const dueMs = t => PA.parseDate(t.due).setHours(...t.time.split(':').map(Number));
 
   /* ---------- state ---------- */
-  let viewEl, listEl, stripEl, undoEl, tagEl, chipEl, input, subEl, moveBtn;
+  let viewEl, listEl, stripEl, undoEl, tagEl, chipEl, input, subEl, moveBtn, loadEl;
+  let skipped = new Set(), calCheck = null; // calCheck: {date, free (minutes)} from the last click on "Check against calendar"
   let tagFilter = '', search = '', doneOpen = false, undo = null, undoTimer = 0;
 
   function pushUndo(label, fn) {
@@ -183,6 +204,7 @@
     if (t.priority === 'high') out.push(h('span', {class: 'tag red', text: 'High'}));
     else if (t.priority === 'low') out.push(h('span', {class: 'tag muted', text: 'Low'}));
     if (t.tag) out.push(h('span', {class: 'tag muted', text: '#' + t.tag}));
+    if (t.estimate > 0) out.push(h('span', {class: 'tag muted', text: '~' + fmtEst(t.estimate)}));
     return out;
   }
   const checkbox = (t, onchange, key) => h('label', {style: 'display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;margin:-10px 0 -10px -10px'},
@@ -203,34 +225,113 @@
   }
 
   /* ---------- edit modal ---------- */
-  function editTask(id) {
+  const localIso = d => PA.dateStr(d) + 'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':00';
+  // next `n` free slots that fit `est` minutes: today forward, up to 7 days, 08:00-21:00, one per gap, start rounded up to 5 min
+  function nextSlots(events, est, n) {
+    const out = [], now = new Date();
+    for (let i = 0; i < 7 && out.length < n; i++) {
+      const day = PA.addDays(PA.today(), i);
+      for (const g of PA.freeSlots(events, day, est, {from: '08:00', to: '21:00', after: i ? undefined : now})) {
+        const start = new Date(Math.ceil(g.start / 300000) * 300000), end = new Date(+start + est * 60000);
+        if (end <= g.end && out.length < n) out.push({day, start, end});
+      }
+    }
+    return out;
+  }
+  const stepsPrompt = (title, notes) => 'Break this task into 3 to 6 small, concrete steps, in order.\nTask: ' + title + (notes ? '\nNotes: ' + notes.slice(0, 500) : '') +
+    '\nReply with ONLY this JSON: {"steps": ["step", "step"]}. Max 6 steps, each under 80 characters, no numbering.';
+  const validSteps = r => Array.isArray(r?.steps) ? [...new Set(r.steps.filter(x => typeof x === 'string').map(x => x.replace(/\s+/g, ' ').trim()).filter(x => x && x.length <= 80))].slice(0, 6) : [];
+
+  function editTask(id, draft) {
     const t = PA.store.get(LIST, id);
     if (!t) return;
+    const d = draft || {title: t.title, notes: t.notes || '', due: t.due || '', time: t.time || '', priority: t.priority || 'normal', repeat: t.repeat || '', tag: t.tag || '', est: t.estimate ? fmtEst(t.estimate) : ''};
     const f = (label, el) => h('div', {style: 'margin-bottom:10px'}, h('label', {}, label, h('div', {}, el)));
     const opts = (list, cur) => list.map(([v, l]) => h('option', {value: v, text: l, selected: cur === v}));
-    const title = h('input', {type: 'text', value: t.title, style: 'width:100%', maxLength: 200});
-    const notes = h('textarea', {value: t.notes || '', maxLength: 2000});
-    const due = h('input', {type: 'date', value: t.due || ''});
-    const time = h('input', {type: 'time', value: t.time || ''});
-    const pri = h('select', {}, ...opts([['high', 'High'], ['normal', 'Normal'], ['low', 'Low']], t.priority || 'normal'));
-    const rep = h('select', {}, ...opts([['', 'Does not repeat'], ['daily', 'Daily'], ['weekdays', 'Weekdays'], ['weekly', 'Weekly'], ['monthly', 'Monthly']], t.repeat || ''));
-    const tag = h('input', {type: 'text', value: t.tag || '', maxLength: 20, placeholder: 'home, school, errands'});
+    const title = h('input', {type: 'text', value: d.title, style: 'width:100%', maxLength: 200});
+    const notes = h('textarea', {value: d.notes, maxLength: 2000});
+    const due = h('input', {type: 'date', value: d.due});
+    const time = h('input', {type: 'time', value: d.time});
+    const pri = h('select', {}, ...opts([['high', 'High'], ['normal', 'Normal'], ['low', 'Low']], d.priority));
+    const rep = h('select', {}, ...opts([['', 'Does not repeat'], ['daily', 'Daily'], ['weekdays', 'Weekdays'], ['weekly', 'Weekly'], ['monthly', 'Monthly']], d.repeat));
+    const tag = h('input', {type: 'text', value: d.tag, maxLength: 20, placeholder: 'home, school, errands'});
+    const est = h('input', {type: 'text', value: d.est, maxLength: 8, placeholder: '30m, 1h, 1h30'});
+    const raw = () => ({title: title.value, notes: notes.value, due: due.value, time: time.value, priority: pri.value, repeat: rep.value, tag: tag.value, est: est.value});
+    const norm = r => ({title: r.title.trim(), notes: r.notes.trim(), due: r.due || (r.repeat ? PA.today() : ''), time: r.time, priority: r.priority, repeat: r.repeat,
+      tag: r.tag.trim().replace(/^#/, '').toLowerCase().replace(/\s+/g, '-').slice(0, 20), estimate: parseEst(r.est) ?? (t.estimate || 0)});
     let m;
     const save = () => {
-      const ttl = title.value.trim();
-      if (!ttl) { PA.toast('A task needs a title.'); title.focus(); return; }
+      if (!title.value.trim()) { PA.toast('A task needs a title.'); title.focus(); return; }
+      if (parseEst(est.value) === null) { PA.toast('Estimate looks like 30m, 1h or 1h30.'); est.focus(); return; }
       const cur = PA.store.get(LIST, id); if (!cur) { m.close(); return; }
-      PA.store.put(LIST, {...cur, title: ttl, notes: notes.value.trim(), due: due.value || (rep.value ? PA.today() : ''), time: time.value, priority: pri.value,
-        repeat: rep.value, tag: tag.value.trim().replace(/^#/, '').toLowerCase().replace(/\s+/g, '-').slice(0, 20)});
+      PA.store.put(LIST, {...cur, ...norm(raw())});
       m.close();
     };
+
+    // Schedule it: next 3 free slots -> confirm -> create_event. The confirm replaces this modal, so unsaved fields travel in `draft`.
+    const slotBox = h('div', {attrs: {'aria-live': 'polite'}});
+    const canSchedule = typeof PA.freeSlots === 'function' && typeof PA.calendarEvents === 'function';
+    const schedBtn = h('button', {type: 'button', text: 'Schedule it', hidden: !canSchedule, onclick: async () => {
+      const mins = parseEst(est.value) || 30;
+      schedBtn.disabled = true;
+      slotBox.replaceChildren(h('p', {class: 'small muted', text: 'Looking at your calendar...'}));
+      try {
+        const slots = nextSlots(await PA.calendarEvents(), mins, 3);
+        if (!slotBox.isConnected) return;
+        slotBox.replaceChildren(...(slots.length ? [h('p', {class: 'small muted', text: 'Free for ' + fmtEst(mins) + ':'}), h('div', {class: 'row'}, slots.map(s =>
+          h('button', {type: 'button', text: PA.fmtDate(s.day) + ' ' + PA.fmtTime(s.start), onclick: () => pick(s, mins)})))]
+          : [h('p', {class: 'small muted', text: 'No free ' + fmtEst(mins) + ' slot in the next 7 days between 8 AM and 9 PM.'})]));
+      } catch (e) { if (slotBox.isConnected) slotBox.replaceChildren(h('p', {class: 'err', text: PA.mcp.errText(e, 'Google Calendar')})); }
+      schedBtn.disabled = false;
+    }});
+    async function pick(s, mins) {
+      const r = raw(), ttl = r.title.trim() || t.title;
+      if (!await PA.confirm('Add "' + ttl + '" to Google Calendar ' + PA.fmtDate(s.day) + ' ' + PA.fmtTime(s.start) + '?', 'Add to calendar')) return editTask(id, r);
+      try {
+        const res = await PA.mcp.call('Google Calendar', 'create_event', {summary: ttl, startTime: localIso(s.start), endTime: localIso(s.end)});
+        const cur = PA.store.get(LIST, id);
+        if (cur) PA.store.put(LIST, {...cur, ...norm({...r, title: ttl}), due: s.day, time: hm(s.start), estimate: parseEst(r.est) || mins, eventId: String(res?.id || res?.eventId || res?.event?.id || 'created')});
+        PA.toast('Added to Google Calendar.');
+      } catch (e) { PA.toast(PA.mcp.errText(e, 'Google Calendar')); editTask(id, r); }
+    }
+
+    // Break it down: Claude suggests up to 6 steps; the user ticks which to add as tasks with the same tag and due
+    const stepBox = h('div', {attrs: {'aria-live': 'polite'}});
+    const stepBtn = h('button', {type: 'button', text: 'Break it down', hidden: true, onclick: async () => {
+      const ttl = title.value.trim(); if (!ttl) { PA.toast('Add a title first.'); title.focus(); return; }
+      stepBtn.disabled = true;
+      stepBox.replaceChildren(h('p', {class: 'small muted', text: 'Claude is thinking...'}));
+      try {
+        const steps = validSteps(await PA.ai.json(stepsPrompt(ttl, notes.value)));
+        if (!stepBox.isConnected) return;
+        if (!steps.length) { stepBox.replaceChildren(h('p', {class: 'err', text: 'Claude gave no usable steps. Try again.'})); }
+        else {
+          const boxes = steps.map(() => h('input', {type: 'checkbox', checked: true}));
+          stepBox.replaceChildren(
+            h('ul', {class: 'list'}, steps.map((x, i) => h('li', {}, h('label', {style: 'display:flex;gap:8px;align-items:center;min-height:44px'}, boxes[i], h('span', {text: x, style: 'overflow-wrap:anywhere'}))))),
+            h('button', {type: 'button', class: 'primary', text: 'Add selected as tasks', onclick: e => {
+              const pickd = steps.filter((_, i) => boxes[i].checked);
+              if (!pickd.length) { PA.toast('Tick at least one step.'); return; }
+              const base = norm(raw());
+              pickd.forEach(x => PA.store.put(LIST, {title: x, notes: '', due: base.due, time: '', priority: 'normal', done: false, doneAt: 0, repeat: '', tag: base.tag, estimate: 0, eventId: ''}));
+              e.target.disabled = true;
+              stepBox.replaceChildren(h('p', {class: 'small', text: 'Added ' + pickd.length + (pickd.length === 1 ? ' task.' : ' tasks.')}));
+            }}));
+        }
+      } catch (e) { if (stepBox.isConnected) stepBox.replaceChildren(h('p', {class: 'err', text: PA.ai.errText(e)})); }
+      stepBtn.disabled = false;
+    }});
+    PA.ai.available().then(ok => { stepBtn.hidden = !ok; }, () => {});
+
     m = PA.modal(
       h('h3', {text: 'Edit task', style: 'margin-bottom:14px'}),
       h('form', {onsubmit: e => { e.preventDefault(); save(); }},
         f('Title', title), f('Notes', notes),
         h('div', {class: 'row', style: 'align-items:end'}, f('Due date', due), f('Time', time)),
         h('div', {class: 'row', style: 'align-items:end'}, f('Priority', pri), f('Repeat', rep)),
-        f('Tag', tag),
+        h('div', {class: 'row', style: 'align-items:end'}, f('Tag', tag), f('Estimate', est)),
+        t.eventId ? h('p', {class: 'small muted', text: 'On your Google Calendar.'}) : null,
+        h('div', {class: 'row', style: 'margin-bottom:8px'}, schedBtn, stepBtn), slotBox, stepBox,
         h('div', {class: 'row', style: 'margin-top:8px'},
           h('button', {class: 'primary', type: 'submit', text: 'Save'}),
           h('button', {type: 'button', text: 'Cancel', onclick: () => m.close()}),
@@ -241,21 +342,47 @@
   }
 
   /* ---------- quick add ---------- */
+  // each parsed field is a removable chip; removing it keeps its words in the title and drops that field
   function updateChip() {
-    const raw = input.value, p = parseQuick(raw), kids = [];
-    if (p.due || p.time) kids.push(h('span', {class: 'tag', text: 'Due ' + dueLabel(p)}));
-    if (p.repeat) kids.push(h('span', {class: 'tag', text: 'Repeats ' + p.repeat}));
-    if (p.priority !== 'normal') kids.push(h('span', {class: 'tag' + (p.priority === 'high' ? ' red' : ''), text: p.priority === 'high' ? 'High priority' : 'Low priority'}));
-    if (p.tag) kids.push(h('span', {class: 'tag', text: '#' + p.tag}));
-    if (!kids.length && raw.trim()) kids.push(h('span', {class: 'muted', text: 'No date. Try "tomorrow", "fri", "at 5pm", "!" or "#tag".'}));
+    const raw = input.value, p = parseQuick(raw, new Date(), skipped), kids = [];
+    if (!raw.trim()) skipped = new Set();
+    const chip = (field, label, what) => h('button', {type: 'button', class: 'chip', text: label + ' \u00d7',
+      attrs: {'aria-label': 'Remove ' + what + ' (' + label + ') and keep the words in the title'},
+      onclick: () => { skipped.add(field); updateChip(); input.focus(); }});
+    if (p.due) kids.push(chip('due', 'Due ' + dueLabel({due: p.due}), 'date'));
+    if (p.time) kids.push(chip('time', 'At ' + fmtHM(p.time), 'time'));
+    if (p.repeat) kids.push(chip('repeat', 'Repeats ' + p.repeat, 'repeat'));
+    if (p.priority !== 'normal') kids.push(chip('priority', p.priority === 'high' ? 'High priority' : 'Low priority', 'priority'));
+    if (p.tag) kids.push(chip('tag', '#' + p.tag, 'tag'));
+    if (p.estimate) kids.push(chip('estimate', '~' + fmtEst(p.estimate), 'estimate'));
+    if (!kids.length && raw.trim()) kids.push(h('span', {class: 'muted', text: 'No date. Try "tomorrow", "fri", "at 5pm", "~30m", "!" or "#tag".'}));
     chipEl.replaceChildren(...kids);
   }
   function quickAdd(e) {
     e.preventDefault();
-    const p = parseQuick(input.value), title = (p.title || input.value.trim()).slice(0, 200);
+    const p = parseQuick(input.value, new Date(), skipped), title = (p.title || input.value.trim()).slice(0, 200);
     if (!title) { input.focus(); return; }
-    PA.store.put(LIST, {title, notes: '', due: p.due, time: p.time, priority: p.priority, done: false, doneAt: 0, repeat: p.repeat, tag: p.tag});
-    input.value = ''; updateChip(); input.focus();
+    PA.store.put(LIST, {title, notes: '', due: p.due, time: p.time, priority: p.priority, done: false, doneAt: 0, repeat: p.repeat, tag: p.tag, estimate: p.estimate, eventId: ''});
+    input.value = ''; skipped = new Set(); updateChip(); input.focus();
+  }
+
+  /* ---------- overcommit: today's estimates vs free calendar time (calendar read only on click) ---------- */
+  function renderLoad() {
+    const today = PA.today(), mine = PA.store.all(LIST).filter(t => !t.done && t.due === today && t.estimate > 0);
+    const sum = mine.reduce((a, t) => a + t.estimate, 0);
+    if (!sum) { loadEl.replaceChildren(); return; }
+    const known = calCheck && calCheck.date === today ? calCheck : null, over = known && sum > known.free;
+    loadEl.replaceChildren(h('div', {class: 'row small', style: 'gap:8px;margin-top:6px' + (over ? ';background:var(--red);color:#fff;padding:6px 12px' : ''), role: over ? 'alert' : 'status'},
+      h('span', {text: known ? (over ? 'Too much for today: ' + fmtEst(sum) + ' of tasks, only ' + fmtEst(known.free) + ' free on your calendar.' : fmtEst(sum) + ' of tasks fits in ' + fmtEst(known.free) + ' free today.')
+        : fmtEst(sum) + ' of estimated tasks due today.'}),
+      typeof PA.freeSlots === 'function' && typeof PA.calendarEvents === 'function' ? h('button', {class: 'ghost', type: 'button', text: known ? 'Check again' : 'Check against calendar', attrs: {'data-k': 'load:check'},
+        style: over ? 'color:#fff' : '', onclick: async e => {
+          e.target.disabled = true; e.target.textContent = 'Checking...';
+          const events = await PA.calendarEvents();
+          calCheck = {date: today, free: PA.freeSlots(events, today, 5, {from: '08:00', to: '21:00', after: new Date()}).reduce((a, g) => a + Math.round((g.end - g.start) / 60000), 0)};
+          renderLoad();
+          loadEl.querySelector('[data-k="load:check"]')?.focus();
+        }}) : null));
   }
 
   /* ---------- reminder strip (reads only, never writes) ---------- */
@@ -314,6 +441,7 @@
         pushUndo('Cleared ' + gone.length + ' done', () => gone.forEach(t => PA.store.put(LIST, t)));
       }})));
     listEl.replaceChildren(...kids);
+    renderLoad();
     if (focusKey) viewEl.querySelector('[data-k="' + focusKey.replace(/"/g, '') + '"]')?.focus();
 
     const overdue = all.filter(t => !t.done && t.due && t.due < today).length, n = dueNow().length;
@@ -328,16 +456,22 @@
       viewEl = el;
       input = h('input', {type: 'text', placeholder: 'Add a task, e.g. call mom tomorrow at 5pm', maxLength: 200, autocomplete: 'off',
         attrs: {'aria-label': 'New task', 'aria-describedby': 'tasks-chip'}, oninput: updateChip});
+      const mic = h('button', {type: 'button', text: 'Mic', hidden: true});
+      if (typeof PA.dictation?.attach === 'function') {
+        PA.dictation.attach(mic, {
+          onPartial: text => chipEl.replaceChildren(h('span', {class: 'muted', text: String(text).slice(0, 200)})),
+          onFinal: text => { input.value = (input.value + ' ' + text).trim().slice(0, 200); updateChip(); input.focus(); }});
+      }
       chipEl = h('div', {id: 'tasks-chip', class: 'row small', style: 'min-height:26px;gap:6px;margin:6px 0 12px', attrs: {'aria-live': 'polite'}});
       stripEl = h('div'); undoEl = h('div', {attrs: {'aria-live': 'polite'}});
-      subEl = h('p');
+      subEl = h('p'); loadEl = h('div');
       moveBtn = h('button', {text: 'Move overdue to today', hidden: true, onclick: moveOverdue});
       tagEl = h('div', {class: 'row', style: 'gap:6px;margin-top:8px'});
       listEl = h('div');
       el.append(
-        h('div', {class: 'head'}, h('div', {}, h('h2', {text: 'Tasks'}), subEl), h('div', {class: 'row'}, moveBtn)),
+        h('div', {class: 'head'}, h('div', {}, h('h2', {text: 'Tasks'}), subEl, loadEl), h('div', {class: 'row'}, moveBtn)),
         stripEl,
-        h('form', {class: 'row', onsubmit: quickAdd}, input, h('button', {class: 'primary', type: 'submit', text: 'Add'})),
+        h('form', {class: 'row', onsubmit: quickAdd}, input, mic, h('button', {class: 'primary', type: 'submit', text: 'Add'})),
         chipEl, undoEl,
         h('div', {style: 'margin-bottom:16px'},
           h('input', {type: 'search', placeholder: 'Search tasks', attrs: {'aria-label': 'Search tasks'}, style: 'width:100%', oninput: e => { search = e.target.value; render(); }}),
@@ -360,6 +494,6 @@
         list.length > 5 ? h('p', {class: 'small muted', text: '+' + (list.length - 5) + ' more'}) : null,
         h('button', {class: 'ghost', text: 'All tasks', style: 'padding:0', onclick: () => PA.go('tasks')})].filter(Boolean));
     },
-    _test: {parseQuick, nextDue, addMonths},
+    _test: {parseQuick, nextDue, addMonths, parseEst, fmtEst, validSteps},
   });
 }

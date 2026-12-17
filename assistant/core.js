@@ -75,7 +75,15 @@ window.PA = (() => {
     const m = $('#modal'), body = $('#modal-body'), sheet = $('.sheet', m);
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const openerKey = opener ? (opener.getAttribute('data-k') ? ['k', opener.getAttribute('data-k')] : opener.id ? ['i', opener.id] : null) : null;
-    body.replaceChildren(...content.flat(Infinity).filter(c => c != null && c !== false).map(c => c instanceof Node ? c : document.createTextNode(String(c))));
+    const nodes = content.flat(Infinity).filter(c => c != null && c !== false).map(c => c instanceof Node ? c : document.createTextNode(String(c)));
+    const heading = /^H[23]$/.test(nodes[0]?.nodeName) ? nodes[0] : null;
+    if (heading) {
+      heading.id ||= 'sheet-title-' + PA.uid();
+      nodes[0] = PA.h('div', {class: 'sheet-head'}, heading,
+        PA.h('button', {type: 'button', class: 'ghost', text: 'Close', attrs: {'aria-label': 'Close'}, onclick: () => close()}));
+      sheet.setAttribute('aria-labelledby', heading.id); sheet.removeAttribute('aria-label');
+    }
+    body.replaceChildren(...nodes);
     m.hidden = false; setInert(true);
     const api = {body};
     const onKey = e => {
@@ -94,6 +102,7 @@ window.PA = (() => {
       document.removeEventListener('keydown', onKey, true);
       m.removeEventListener('click', onClick);
       m.hidden = true; body.replaceChildren(); setInert(false);
+      sheet.removeAttribute('aria-labelledby'); sheet.setAttribute('aria-label', 'Dialog');
       let back = opener;
       if (back && !back.isConnected) { // the list re-rendered behind the modal: focus the replacement with the same key or id
         const k = openerKey && document.querySelector(openerKey[0] === 'k' ? `[data-k="${CSS.escape(openerKey[1])}"]` : '#' + CSS.escape(openerKey[1]));
@@ -106,7 +115,7 @@ window.PA = (() => {
     openModal = api;
     document.addEventListener('keydown', onKey, true);
     m.addEventListener('click', onClick);
-    queueMicrotask(() => { if (openModal === api) (body.querySelector('input,textarea,select,button') || sheet).focus(); });
+    queueMicrotask(() => { if (openModal === api) (body.querySelector('input,textarea,select,button:not(.sheet-head button)') || sheet).focus(); });
     return api;
   };
   // resolves true on OK, false on Cancel / Escape / outside click
@@ -126,6 +135,30 @@ window.PA = (() => {
     return {now: () => val, ready: ms => within(p, ms).then(() => val)};
   };
 
+  /* ---------- free slots (pure, local time) ---------- */
+  // events: [{start: Date, end: Date, allDay}] -> gaps >= minutes between opts.from and opts.to ('HH:MM') on dayStr
+  PA.freeSlots = (events, dayStr, minutes, opts = {}) => {
+    const at = hm => { const [h, m] = String(hm).split(':').map(Number), d = PA.parseDate(dayStr); d.setHours(h || 0, m || 0, 0, 0); return d; };
+    let lo = at(opts.from || '08:00'); const hi = at(opts.to || '21:00');
+    if (opts.after instanceof Date && opts.after > lo) lo = opts.after;
+    const busy = (events || []).filter(e => e && !e.allDay && e.start instanceof Date && e.end instanceof Date && e.end > lo && e.start < hi)
+      .map(e => [Math.max(+e.start, +lo), Math.min(+e.end, +hi)]).sort((a, b) => a[0] - b[0]);
+    const out = [], need = minutes * 60000;
+    let cur = +lo;
+    for (const [s, e] of [...busy, [+hi, +hi]]) {
+      if (s - cur >= need) out.push({start: new Date(cur), end: new Date(s)});
+      cur = Math.max(cur, e);
+    }
+    return out;
+  };
+
+  // latest normalized calendar events; asks the calendar module, gives up with [] after 8 s
+  PA.calendarEvents = () => new Promise(res => {
+    let off = () => {}; const t = setTimeout(() => { off(); res([]); }, 8000);
+    off = PA.on('calendar:events', ev => { clearTimeout(t); off(); res(Array.isArray(ev) ? ev : []); });
+    PA.emit('calendar:need');
+  });
+
   /* ---------- store: private lists, cloud-synced when possible ----------
      Cloud: db at data/users/<id>/lists/<name>/<itemId>. Local mirror: localStorage 'pa:<name>'.
      Items written before the cloud's first real snapshot stay `_dirty` and are pushed after it. */
@@ -144,8 +177,8 @@ window.PA = (() => {
   // Saved data is untrusted (another device, an older version): coerce known fields to their types on read.
   const S = 's', N = 'n', B = 'b';
   const SCHEMA = {
-    tasks: {title: [S, ''], notes: [S, ''], due: [S, ''], time: [S, ''], priority: [S, 'normal'], done: [B, false], doneAt: [N, 0], repeat: [S, ''], tag: [S, '']},
-    money: {kind: [S, 'expense'], amount: [N, 0], date: [S, ''], category: [S, 'Other'], note: [S, ''], name: [S, ''], dayOfMonth: [N, 1], active: [B, true]},
+    tasks: {title: [S, ''], notes: [S, ''], due: [S, ''], time: [S, ''], priority: [S, 'normal'], done: [B, false], doneAt: [N, 0], repeat: [S, ''], tag: [S, ''], estimate: [N, 0], eventId: [S, '']},
+    money: {kind: [S, 'expense'], amount: [N, 0], date: [S, ''], category: [S, 'Other'], note: [S, ''], name: [S, ''], dayOfMonth: [N, 1], active: [B, true], vendor: [S, ''], cycle: [S, 'monthly'], source: [S, 'manual'], nextDate: [S, '']},
   };
   const fix = (n, c) => {
     const sc = SCHEMA[n]; if (!sc) return c;
@@ -307,6 +340,43 @@ window.PA = (() => {
       if (e?.code === 'rate_limited') return 'Claude is busy. Wait a minute and try again.';
       if (e?.code === 'not_granted') return 'Claude is not available in this view.';
       return 'Claude could not answer. Try again.';
+    },
+  };
+
+  /* ---------- dictation: one shared recogniser, events go to the active attachment only ---------- */
+  const dictCap = cap('dictation');
+  let dictActive = null, dictWired = false, dictDenied = false;
+  PA.dictation = {
+    available: () => dictCap.ready(15000).then(d => !!d && !dictDenied),
+    attach(btn, h = {}) {
+      const set = on => { btn.setAttribute('aria-pressed', String(on)); btn.setAttribute('aria-label', on ? 'Stop dictation' : 'Start dictation'); };
+      const me = {h, set};
+      btn.hidden = true; btn.type = 'button'; btn.setAttribute('data-dictation', ''); set(false);
+      dictCap.ready(15000).then(d => {
+        if (!d || dictDenied) return;
+        if (!dictWired) {
+          dictWired = true;
+          try {
+            const txt = e => String((e && typeof e === 'object' ? e.text : e) ?? '').slice(0, 2000);
+            d.onPartial(e => dictActive?.h.onPartial?.(txt(e)));
+            d.onFinal(e => dictActive?.h.onFinal?.(txt(e)));
+            d.onState(e => { const s = e && typeof e === 'object' ? e.state : e; if (dictActive && s !== 'listening' && s !== 'starting') { dictActive.set(false); dictActive = null; } });
+          } catch {}
+        }
+        btn.hidden = false;
+      });
+      btn.addEventListener('click', () => {
+        const d = dictCap.now(); if (!d) return;
+        if (dictActive === me) { dictActive = null; set(false); try { d.stop?.(); } catch {} return; }
+        if (dictActive) { dictActive.set(false); try { d.stop?.(); } catch {} }
+        dictActive = me; set(true);
+        let r; try { r = d.start(); } catch (e) { r = Promise.reject(e); }
+        Promise.resolve(r).catch(e => {
+          if (dictActive === me) dictActive = null;
+          set(false);
+          if (e?.code === 'not_granted') { dictDenied = true; document.querySelectorAll('[data-dictation]').forEach(b => { b.hidden = true; }); btn.hidden = true; }
+        });
+      });
     },
   };
 
