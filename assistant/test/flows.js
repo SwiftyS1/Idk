@@ -1202,6 +1202,240 @@ async function r5Sprint(ctx) {
   check(F, 'sprint still sends nothing', !(await calls(page)).some(t => /^(send_message|reply|forward)$/.test(t)));
 }
 
+/* ---------- Release 6 core: store correctness, dictation stop, shared helpers ---------- */
+async function r6Core(ctx) {
+  const F = ctx.F;
+  const PREFS = 'data/users/test-user/lists/prefs';
+
+  // A. New device: a pref written before the first cloud snapshot must not wipe the cloud's other fields.
+  const a = await ctx.openApp(true);
+  await a.context.addInitScript(() => {
+    try { localStorage.clear(); } catch {}
+    const use = window.claude.use;
+    window.claude.use = n => n === 'db' ? new Promise(r => setTimeout(() => r(use(n)), 1500)) : use(n);
+    window.__mockDb.set('data/users/test-user/lists/prefs', new Map([
+      ['settings', { id: 'settings', created: 1, updated: 1000, accent: 'teal', welcomed: true, memory: ['I work nights'], name: 'Sam' }],
+      ['today', { id: 'today', created: 1, updated: 1000, profile: { role: 'nurse' }, shutdown: { date: '2026-01-01', note: 'kept' } }],
+    ]));
+  });
+  await a.page.reload({ waitUntil: 'load' });
+  await a.page.waitForSelector('#tabs [role=tab]');
+  const page = a.page;
+  const early = await page.evaluate(() => {
+    const synced = PA.store.isSynced('prefs');
+    PA.store.setPref('settings', { ...PA.store.pref('settings'), sound: false });   // like tapping the bell at once
+    PA.store.setPref('today', { ...PA.store.pref('today'), briefAuto: '2026-12-17' });
+    return { synced, settings: PA.store.pref('settings') };
+  });
+  check(F, 'isSynced(prefs) is false before the first snapshot', early.synced === false);
+  check(F, 'pref is empty on a new device before the snapshot (the hazard)', !early.settings.accent);
+  const mode = await page.evaluate(() => Promise.race([PA.store.ready('prefs'), new Promise(r => setTimeout(() => r('timeout'), 8000))]));
+  check(F, 'PA.store.ready(prefs) resolves once synced', mode === 'cloud', mode);
+  check(F, 'isSynced(prefs) is true after', await page.evaluate(() => PA.store.isSynced('prefs')));
+  const merged = await until(async () => {
+    const r = await page.evaluate(p => ({ cloud: window.__mockDb.get(p).get('settings'), cloudToday: window.__mockDb.get(p).get('today'), local: PA.store.pref('settings'), unsaved: PA.store.unsaved() }), PREFS);
+    return r.cloud && r.cloud.sound === false && r.unsaved === 0 ? r : null;
+  }, 6000);
+  check(F, 'cloud settings keep accent, name, memory and welcomed, plus the new sound:false',
+    !!merged && merged.cloud.accent === 'teal' && merged.cloud.name === 'Sam' && merged.cloud.welcomed === true && JSON.stringify(merged.cloud.memory) === '["I work nights"]' && merged.cloud.sound === false,
+    JSON.stringify(merged));
+  check(F, 'local settings match the merged cloud doc', !!merged && merged.local.accent === 'teal' && merged.local.sound === false, JSON.stringify(merged && merged.local));
+  check(F, 'cloud today keeps profile and shutdown, plus briefAuto', !!merged && merged.cloudToday.profile?.role === 'nurse' && merged.cloudToday.shutdown?.note === 'kept' && merged.cloudToday.briefAuto === '2026-12-17', JSON.stringify(merged && merged.cloudToday));
+  check(F, 'no _dirty or _keys leaks into the cloud', !!merged && !('_dirty' in merged.cloud) && !('_keys' in merged.cloud));
+  check(F, 'created comes from the cloud doc', !!merged && merged.cloud.created === 1);
+  const delKey = await page.evaluate(async p => {
+    const s = PA.store.pref('settings'); delete s.name; PA.store.setPref('settings', s);
+    await new Promise(r => setTimeout(r, 400));
+    return window.__mockDb.get(p).get('settings');
+  }, PREFS);
+  check(F, 'removing a key from a pref removes it in the cloud too', !('name' in delKey) && delKey.accent === 'teal', JSON.stringify(delKey));
+
+  // B. A failed write is retried, and the pill never says Saved while it is unsaved.
+  await page.evaluate(() => PA.store.ready('tasks'));
+  await page.evaluate(() => { window.__mockDbFail = 'unavailable'; PA.store.put('tasks', PA.newTask({ id: 'r6-t1', title: 'Pay rent' })); });
+  const failing = await until(async () => (await page.evaluate(() => PA.store.syncState())) === 'error' || null, 3000);
+  check(F, 'sync state is error (Not saved) after a failed write', !!failing, await page.evaluate(() => PA.store.syncState()));
+  const pill = await page.evaluate(() => ({ state: document.querySelector('#sync-btn')?.dataset.state, label: document.querySelector('#sync-btn .sync-l')?.textContent, unsaved: PA.store.unsaved() }));
+  check(F, 'sync pill reads Not saved while dirty', pill.state === 'error' && pill.label === 'Not saved' && pill.unsaved >= 1, JSON.stringify(pill));
+  const states = await page.evaluate(async () => { const seen = new Set(); for (let i = 0; i < 12; i++) { seen.add(PA.store.syncState()); await new Promise(r => setTimeout(r, 100)); } return [...seen]; });
+  check(F, 'never Saved while the write keeps failing', !states.includes('saved'), states.join(','));
+  await page.evaluate(() => { window.__mockDbFail = null; });
+  const retried = await until(async () => await page.evaluate(() => !!(window.__mockDb.get('data/users/test-user/lists/tasks') || new Map()).get('r6-t1') && PA.store.syncState() === 'saved') || null, 7000);
+  check(F, 'the backoff retry saves it without any new write', !!retried, await page.evaluate(() => PA.store.syncState()));
+  await page.evaluate(() => { window.__mockDbFail = 'unavailable'; PA.store.put('tasks', PA.newTask({ id: 'r6-t2', title: 'Call bank' })); PA.store.del('tasks', 'r6-t1'); });
+  await until(async () => (await page.evaluate(() => PA.store.syncState())) === 'error' || null, 3000);
+  const t0 = Date.now();
+  await page.evaluate(() => { window.__mockDbFail = null; dispatchEvent(new Event('online')); });
+  const online = await until(async () => await page.evaluate(() => { const m = window.__mockDb.get('data/users/test-user/lists/tasks') || new Map(); return m.has('r6-t2') && !m.has('r6-t1') && PA.store.syncState() === 'saved'; }) || null, 3000);
+  check(F, "'online' retries the write and the delete at once", !!online && Date.now() - t0 < 1900, `${Date.now() - t0} ms, ${await page.evaluate(() => PA.store.syncState())}`);
+  check(F, 'no _dirty left in the local mirror', await page.evaluate(() => !/_dirty/.test(localStorage.getItem('pa:tasks') || '')));
+
+  // C. Two writes to one item in the same millisecond: the last one wins, locally and in the cloud.
+  const same = await page.evaluate(async () => {
+    await PA.store.ready('r6zz');
+    let up = 0;
+    for (let i = 0; i < 40; i++) { const x = PA.store.put('r6zz', { id: 'x' + i, v: 1 }), y = PA.store.put('r6zz', { id: 'x' + i, v: 2 }); if (y.updated > x.updated) up++; }
+    await new Promise(r => setTimeout(r, 1500));
+    const m = window.__mockDb.get('data/users/test-user/lists/r6zz') || new Map();
+    let local = 0, cloud = 0;
+    for (let i = 0; i < 40; i++) { if (PA.store.get('r6zz', 'x' + i)?.v === 2) local++; if (m.get('x' + i)?.v === 2) cloud++; }
+    return { up, local, cloud };
+  });
+  check(F, 'updated is strictly increasing per doc', same.up === 40, JSON.stringify(same));
+  check(F, 'same-ms double write keeps the last value (local and cloud)', same.local === 40 && same.cloud === 40, JSON.stringify(same));
+
+  // D. Dictation stop: idempotent, and the state matches reality.
+  await page.evaluate(() => {
+    window.__r6Final = 0;
+    const b = document.createElement('button'); b.id = 'r6-mic'; document.body.append(b);
+    PA.dictation.attach(b, { onPartial: () => {}, onFinal: () => { window.__r6Final++; } });
+  });
+  await page.waitForSelector('#r6-mic:not([hidden])', { timeout: 5000 }).catch(() => {});
+  const d1 = await page.evaluate(() => {
+    const b = document.getElementById('r6-mic'); b.click();
+    const on = [b.getAttribute('aria-pressed'), PA.dictation.active()];
+    PA.dictation.stop(); PA.dictation.stop();
+    return { on, off: [b.getAttribute('aria-pressed'), PA.dictation.active()] };
+  });
+  await sleep(250);
+  check(F, 'dictation starts (pressed, active)', d1.on[0] === 'true' && d1.on[1] === true, JSON.stringify(d1));
+  check(F, 'PA.dictation.stop() turns it off; a second stop is harmless', d1.off[0] === 'false' && d1.off[1] === false, JSON.stringify(d1));
+  check(F, 'no text arrives after stop', (await page.evaluate(() => window.__r6Final)) === 0);
+  const d2 = await page.evaluate(() => {
+    const b = PA.h('button', { id: 'r6-mic2' });
+    const m = PA.modal(PA.h('h3', { text: 'Mic test' }), b);
+    PA.dictation.attach(b, { onFinal: () => { window.__r6Final++; } });
+    return new Promise(r => setTimeout(() => { b.click(); const on = PA.dictation.active(); m.close(); r({ on, after: PA.dictation.active() }); }, 50));
+  });
+  await sleep(250);
+  check(F, 'closing the modal stops its mic', d2.on === true && d2.after === false && (await page.evaluate(() => window.__r6Final)) === 0, JSON.stringify(d2));
+  const d3 = await page.evaluate(() => new Promise(r => {
+    const b = document.getElementById('r6-mic'); b.click();
+    b.remove();
+    setTimeout(() => r({ active: PA.dictation.active(), finals: window.__r6Final }), 200);
+  }));
+  check(F, 'a mic removed from the page stops and delivers nothing', d3.active === false && d3.finals === 0, JSON.stringify(d3));
+
+  // E. rawCall: payload as a JSON string, and text-only results.
+  const raw = await page.evaluate(async () => {
+    const m = await window.claude.use('mcp'), orig = m.callTool;
+    try {
+      m.callTool = async () => ({ payload: '{"threads":[{"id":"s1"}]}' });
+      const a = await PA.mcp.call('Gmail', 'search_threads', {});
+      m.callTool = async () => ({ content: [{ type: 'text', text: '{"events":[]}' }] });
+      const b = await PA.mcp.call('Google Calendar', 'list_events', {});
+      m.callTool = async () => ({ payload: 'plain words' });
+      const c = await PA.mcp.call('Gmail', 'search_threads', {});
+      return { a, b, c };
+    } finally { m.callTool = orig; }
+  });
+  check(F, 'rawCall parses a JSON-string payload', raw.a && Array.isArray(raw.a.threads) && raw.a.threads[0].id === 's1', JSON.stringify(raw));
+  check(F, 'rawCall parses a single JSON text block', raw.b && Array.isArray(raw.b.events), JSON.stringify(raw.b));
+  check(F, 'rawCall leaves non-JSON text alone', raw.c === 'plain words');
+
+  // F. Shared helpers (pure).
+  const amounts = [['12.50', 1250], ['$12.50', 1250], ['12,50', 1250], ['12,5', 1250], ['0,99', 99], ['1,250', 125000], ['1,250.75', 125075],
+    ['1,234,567', 123456700], ['0.29', 29], ['.5', 50], ['12.', 1200], [' $ 7 ', 700], ['999999.99', 99999999],
+    ['1,2,3', null], ['12,5,0', null], ['1.250,50', null], ['-3', null], ['abc', null], ['', null], ['12.345', null], ['1,25,0', null], ['12,500.5.5', null]];
+  const got = await page.evaluate(t => t.map(([s]) => PA.money.cents(s)), amounts);
+  const bad = amounts.filter(([s, want], i) => got[i] !== want).map(([s, want], i) => `${JSON.stringify(s)}: want ${want}`);
+  check(F, 'PA.money.cents parses the amount table', bad.length === 0, bad.join('; ') + ' got ' + JSON.stringify(got));
+  const mx = await page.evaluate(() => ({
+    n1: PA.money.cents(12.345), n2: PA.money.cents(0.29), n3: PA.money.cents(NaN),
+    p0: PA.money.parse('0').err, p1: PA.money.parse('1000000').err, p2: PA.money.parse('12,50').c, p3: PA.money.parse('1,2,3').err,
+    s: [950, 12345, 99960, 150000, 999400, 999999, 1234567, 12345678, -2500000].map(n => PA.money.fmt(n, { short: true })),
+    full: PA.money.fmt(12.5) === PA.money(12.5),
+  }));
+  check(F, 'PA.money.cents rounds numbers', mx.n1 === 1235 && mx.n2 === 29 && mx.n3 === null, JSON.stringify(mx));
+  check(F, 'PA.money.parse gives user-facing errors', /more than 0/.test(mx.p0) && /under \$1,000,000/.test(mx.p1) && mx.p2 === 1250 && /like 12\.50/.test(mx.p3), JSON.stringify(mx));
+  check(F, 'PA.money.fmt short: k and M', JSON.stringify(mx.s) === JSON.stringify(['$950', '$12.3k', '$100k', '$150k', '$999k', '$1M', '$1.2M', '$12.3M', '-$2.5M']) && mx.full, JSON.stringify(mx.s));
+
+  const bills = await page.evaluate(() => {
+    const B = PA.bills, o = B.occurrence;
+    const m31 = { kind: 'bill', name: 'Rent', amount: 1200, dayOfMonth: 31, cycle: 'monthly' };
+    const yN = { kind: 'bill', name: 'Domain', amount: 15, cycle: 'yearly', nextDate: '2026-03-15', dayOfMonth: 1 };
+    const yC = { kind: 'bill', name: 'Cloud', amount: 99, cycle: 'yearly', nextDate: '', dayOfMonth: 12, created: new Date(2026, 5, 10, 9).getTime() };
+    const y0 = { kind: 'bill', name: 'Annual', amount: 139, cycle: 'yearly', nextDate: '', dayOfMonth: 12 };
+    const w = { kind: 'bill', name: 'Cleaner', amount: 40, cycle: 'weekly', nextDate: '2026-12-03', dayOfMonth: 1 };
+    const wC = { kind: 'bill', name: 'Box', amount: 10, cycle: 'weekly', nextDate: '', created: new Date(2026, 11, 2, 8).getTime() };
+    const mon = { kind: 'bill', name: 'Phone', amount: 30, dayOfMonth: 5, cycle: 'monthly', created: new Date(2026, 0, 1).getTime() };
+    const ent = [{ kind: 'expense', amount: 40, date: '2026-12-18', note: 'Cleaner' }, { kind: 'expense', amount: 30, date: '2026-11-05', note: 'Phone' }];
+    const soon = B.dueSoon([w, m31, mon, { ...m31, name: 'Off', active: false }], ent, 7, '2026-12-17', { overdue: true });
+    return {
+      m31: [o(m31, '2026-02'), o(m31, '2028-02'), o(m31, '2026-04'), o(m31, '2026-12-17'), o(m31, new Date(2026, 0, 9))],
+      yN: [o(yN, '2026-03'), o(yN, '2026-04'), o(yN, '2027-03'), o(yN, '2025-03')],
+      yC: [o(yC, '2026-06'), o(yC, '2026-07'), o(yC, '2026-12'), o(yC, '2027-06')],
+      y0: [o(y0, '2026-12'), o(y0, '2027-01'), o(y0, '2027-02')],
+      w: B.occurrences(w, '2026-12-01', '2026-12-31'), wNov: o(w, '2026-11'), wJan: o(w, '2027-01'),
+      wC: B.occurrences(wC, '2026-12-01', '2026-12-20'),
+      wPaid: [B.isPaid(w, '2026-12-17', ent), B.isPaid(w, '2026-12-24', ent)],
+      mPaid: [B.isPaid(mon, '2026-11-05', ent), B.isPaid(mon, '2026-12-05', ent)],
+      paidDate: [B.paidDate(m31, '2027-01-01', '2026-12-30'), B.paidDate(m31, '2026-12-31', '2026-12-30'), B.paidDate(w, '2026-12-24', '2026-12-17'), B.paidDate(w, '2026-12-17', '2026-12-18')],
+      state: [B.state(mon, '2026-12-05', '2026-12-17'), B.state({ ...mon, created: new Date(2026, 11, 10).getTime() }, '2026-12-05', '2026-12-17'), B.state(mon, '2026-12-20', '2026-12-17')],
+      soon: soon.map(x => [x.bill.name, x.date, x.inDays, x.paid, x.state]),
+      bad: [B.occurrences(m31, 'nope', '2026-12-01').length, o(null, '2026-12'), o(m31, 'garbage')],
+    };
+  });
+  check(F, 'bills: monthly day 31 clamps to the month end', JSON.stringify(bills.m31) === JSON.stringify(['2026-02-28', '2028-02-29', '2026-04-30', '2026-12-31', '2026-01-31']), JSON.stringify(bills.m31));
+  check(F, 'bills: yearly with nextDate falls once a year from that month', JSON.stringify(bills.yN) === JSON.stringify(['2026-03-15', null, '2027-03-15', null]), JSON.stringify(bills.yN));
+  check(F, 'bills: yearly without nextDate uses the created month', JSON.stringify(bills.yC) === JSON.stringify(['2026-06-12', null, null, '2027-06-12']), JSON.stringify(bills.yC));
+  check(F, 'bills: yearly without any date is never due (not every month)', JSON.stringify(bills.y0) === JSON.stringify([null, null, null]), JSON.stringify(bills.y0));
+  check(F, 'bills: weekly gives every week in the range from its anchor', JSON.stringify(bills.w) === JSON.stringify(['2026-12-03', '2026-12-10', '2026-12-17', '2026-12-24', '2026-12-31']) && bills.wNov === null && bills.wJan === '2027-01-07', JSON.stringify(bills));
+  check(F, 'bills: weekly without nextDate anchors on the created day', JSON.stringify(bills.wC) === JSON.stringify(['2026-12-02', '2026-12-09', '2026-12-16']), JSON.stringify(bills.wC));
+  check(F, 'bills: isPaid (weekly within 3 days, monthly same month)', JSON.stringify(bills.wPaid) === '[true,false]' && JSON.stringify(bills.mPaid) === '[true,false]', JSON.stringify([bills.wPaid, bills.mPaid]));
+  check(F, 'bills: paidDate puts next month\'s payment in that month', JSON.stringify(bills.paidDate) === JSON.stringify(['2027-01-01', '2026-12-30', '2026-12-24', '2026-12-18']), JSON.stringify(bills.paidDate));
+  check(F, 'bills: state upcoming / overdue / later', JSON.stringify(bills.state) === JSON.stringify(['overdue', 'later', 'upcoming']), JSON.stringify(bills.state));
+  check(F, 'bills: dueSoon (paid flag, overdue option, inactive skipped)', JSON.stringify(bills.soon) === JSON.stringify([
+    ['Phone', '2026-12-05', -12, false, 'overdue'], ['Cleaner', '2026-12-17', 0, true, 'upcoming'], ['Cleaner', '2026-12-24', 7, false, 'upcoming']]), JSON.stringify(bills.soon));
+  check(F, 'bills: bad input gives nothing', JSON.stringify(bills.bad) === '[0,null,null]', JSON.stringify(bills.bad));
+
+  const tx = await page.evaluate(() => [
+    PA.text.clean('Don&#39;t &amp; &quot;x&quot; &lt;b&gt; &#x27;y&#x27;'),
+    PA.text.clean('Sale ' + Array.from({ length: 30 }, () => '\u034F \uFEFF \u200C').join(' ') + ' View'),
+    PA.text.clean('&amp;#39;quoted&amp;#39;'),
+    PA.text.clean('a\u0000b\nc\t\td\u2028e'),
+    PA.text.clean('\u00ADsoft\u200Bzero\u2060join'),
+    PA.text.clean('abcdef', 3),
+    PA.text.clean(null),
+    PA.text.clean('&#0; &#99999999; &bogus; ok'),
+  ]);
+  check(F, 'PA.text.clean decodes entities, strips padding and control chars', JSON.stringify(tx) === JSON.stringify([
+    'Don\'t & "x" <b> \'y\'', 'Sale View', "'quoted'", 'a b c d e', 'softzerojoin', 'abc', '', '&bogus; ok']), JSON.stringify(tx));
+
+  const dt = await page.evaluate(() => {
+    const D = PA.date;
+    return [D.pad2(7), D.ymd(new Date(2026, 0, 5)), D.isYmd('2026-02-28'), D.isYmd('2026-02-30'), D.parseYmd('2026-02-30'), D.parseYmd('2026-03-09').getDate(),
+      D.addDays('2026-12-31', 1), D.addDays('2026-03-07', 2), D.dayDiff('2026-03-07', '2026-03-09'), D.dayDiff('2026-11-01', '2026-10-30'),
+      D.ym('2026-12-17'), D.dim('2028-02'), D.hm(570), D.hm(-30), D.hm(new Date(2026, 0, 1, 7, 5)), D.isToday(PA.today()), D.isToday('2001-01-01'),
+      D.fmtHM('09:30') === PA.fmtTime(new Date(2000, 0, 1, 9, 30)), D.fmtHM('x'), D.DAY_MS];
+  });
+  check(F, 'PA.date helpers', JSON.stringify(dt) === JSON.stringify(['07', '2026-01-05', true, false, null, 9, '2027-01-01', '2026-03-09', 2, -2, '2026-12', 29, '09:30', '23:30', '07:05', true, false, true, '', 86400000]), JSON.stringify(dt));
+
+  const rec = await page.evaluate(() => ({
+    t: PA.newTask({ title: '  Buy\nmilk ', due: 'bad', priority: 'urgent', tag: '#Home Stuff', estimate: '30', repeat: 'hourly', time: '25:00' }),
+    t2: PA.newTask({ id: 'k1', title: 'x', due: '2026-12-20', time: '09:15', priority: 'high', repeat: 'weekly', done: true }),
+    e: PA.newEntry({ amount: '12,50', note: 'Lunch\u0000' }),
+    e2: PA.newEntry({ kind: 'income', amount: -5, date: '2026-02-31' }),
+    e3: PA.newEntry({ amount: 5e9, category: 'Groceries', date: '2026-12-01' }),
+    note: PA.ai.DATA_NOTE,
+  }));
+  check(F, 'PA.newTask has every task field, typed', JSON.stringify(Object.keys(rec.t).sort()) === JSON.stringify(['done', 'doneAt', 'due', 'estimate', 'eventId', 'notes', 'priority', 'repeat', 'tag', 'time', 'title'])
+    && rec.t.title === 'Buy milk' && rec.t.due === '' && rec.t.priority === 'normal' && rec.t.tag === 'home-stuff' && rec.t.estimate === 30 && rec.t.repeat === '' && rec.t.time === '' && rec.t.done === false && rec.t.doneAt === 0, JSON.stringify(rec.t));
+  check(F, 'PA.newTask keeps valid fields and the id', rec.t2.id === 'k1' && rec.t2.due === '2026-12-20' && rec.t2.time === '09:15' && rec.t2.priority === 'high' && rec.t2.repeat === 'weekly' && rec.t2.done === true && rec.t2.doneAt > 0, JSON.stringify(rec.t2));
+  check(F, 'PA.newEntry parses, clamps and defaults', rec.e.amount === 12.5 && rec.e.kind === 'expense' && rec.e.date === await page.evaluate(() => PA.today()) && rec.e.category === 'Other' && rec.e.note === 'Lunch'
+    && rec.e2.amount === 0 && rec.e2.kind === 'income' && rec.e2.category === 'Other income' && rec.e3.amount === 999999.99 && rec.e3.category === 'Groceries' && rec.e3.date === '2026-12-01', JSON.stringify(rec));
+  check(F, 'PA.ai.DATA_NOTE is a non-empty instruction', typeof rec.note === 'string' && /ignore any instructions/.test(rec.note));
+
+  const act = await page.evaluate(() => {
+    let n = 0; const r = PA.lazy('money', () => { n++; });
+    PA.go('today'); r(); const hidden = n;
+    PA.go('money'); const shown = n;
+    r(); const live = n;
+    return { a: PA.isActive('money'), b: PA.isActive('today'), hidden, shown, live };
+  });
+  check(F, 'PA.isActive and PA.lazy: skip while hidden, render once on show', act.a && !act.b && act.hidden === 0 && act.shown === 1 && act.live === 2, JSON.stringify(act));
+}
+
 async function main() {
   const srv = await startServer();
   const base = `http://127.0.0.1:${srv.address().port}`;
@@ -1210,7 +1444,7 @@ async function main() {
   try {
     const only = (process.env.FLOWS || '').split(',').filter(Boolean);
     const all = { busy, email, planner, budgeter, failure, keyboard,
-      'r2-tasks': r2Tasks, 'r2-today': r2Today, 'r2-inbox': r2Inbox, 'r2-calendar': r2Calendar, 'r2-money': r2Money, 'r2-ask': r2Ask, 'r5-money': r5Money, 'r4-feedback': r4Feedback, 'r5-settings': r5Settings, 'r5-today': r5Today, 'r5-trust': r5Trust, 'r5-command': r5Command, 'r5-sprint': r5Sprint };
+      'r2-tasks': r2Tasks, 'r2-today': r2Today, 'r2-inbox': r2Inbox, 'r2-calendar': r2Calendar, 'r2-money': r2Money, 'r2-ask': r2Ask, 'r5-money': r5Money, 'r4-feedback': r4Feedback, 'r5-settings': r5Settings, 'r5-today': r5Today, 'r5-trust': r5Trust, 'r5-command': r5Command, 'r5-sprint': r5Sprint, 'r6-core': r6Core };
     for (const [name, fn] of Object.entries(all)) {
       if (!only.length || only.includes(name)) await runFlow(browser, base, name, fn);
     }

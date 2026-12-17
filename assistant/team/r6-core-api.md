@@ -1,0 +1,10 @@
+# R6 core API (phase 1 output; use these, don't re-implement)
+Store: PA.store.ready(name?) -> Promise ('cloud'|'local'), resolves after that list's first cloud snapshot; PA.store.isSynced(name); PA.store.unsaved(); event 'store:synced'; syncState() may be 'error' (label "Not saved").
+Dictation: PA.dictation.stop() (idempotent), PA.dictation.active(). Core already stops it when the mic's modal closes.
+Routing: PA.isActive(id); PA.lazy(id, render) -> fn (renders now if tab showing, else once on next show; fn.now() forces). Wrap store-listener renders in it.
+PA.date: pad2, ymd(d), today(), isYmd, parseYmd(s)->Date|null, addDays(s,n), dayDiff(a,b), ym(s|Date), dim(ym), hm(min|Date)->'HH:MM', fmtHM('HH:MM'), isToday, DAY_MS.
+PA.money(n) still formats. PA.money.cents(str|num)->int cents|null ('12,50'->1250, '1,250'->125000, ambiguous->null); PA.money.parse(str)->{c}|{err}; PA.money.fmt(dollars,{short}) ('$12.3k','$1.2M'); PA.money.MAX_CENTS.
+PA.bills: occurrences(bill, fromYmd, toYmd)->[ymd]; occurrence(bill,'YYYY-MM'|ymd|Date)->ymd|null; isPaid(bill, dueYmd, entries); paidDate(bill, dueYmd, today?) (date to write on the expense); state(bill,dueYmd,today?)->'upcoming'|'overdue'|'later'; dueSoon(bills, entries, days, from=today, {overdue})->[{bill,date,inDays,paid,state}]. NOTE arg orders differ from money.js's old copies; money.js short() took cents, PA.money.fmt takes dollars.
+Records: PA.newTask(fields) -> {title,notes,due,time,priority,done,doneAt,repeat,tag,estimate,eventId} (+id/created kept); PA.newEntry(fields) -> {kind,amount,date,category,note}.
+Text: PA.text.clean(str,max=2000) (control chars, HTML entities, invisible padding). PA.ai.DATA_NOTE string.
+Mock (test/mock-claude.js): real shapes now. Drive read_file_content {fileContent,title,viewUrl}; Gmail IMPORTANT+PROMOTIONS/UPDATES rows with &#39; and padding; mock-thread-9 markdown-table body; mock-thread-10 quoted reply; calendar has transparent + declined events, timeZone fields; unsubscribe sent thread behind window.__mockStrict; one-shot __mockJsonNext / __mockTextNext; __mockCalls entries carry t.
