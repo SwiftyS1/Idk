@@ -26,7 +26,7 @@
   let viewId = 'unread', mailId = 'unread';   // mailId: last non-follow-ups view (feeds badge, Today card)
   const cache = {};          // viewId -> {threads, token, at}
   let busy = false, err = '', noMcp = false, bundled = false;
-  let root, headP, listEl, viewsEl, groupBtn;
+  let root, headP, listEl, viewsEl, groupBtn, toggleRow;
   const myTally = {};        // address -> times seen as a recipient of inbox mail
   const sentTally = {};      // address -> times seen as the sender of a sent-mail thread
 
@@ -127,26 +127,34 @@
   }
 
   /* ---------- list view ---------- */
-  function row(t, extra) {
+  function row(t) {
     const text = h('div', {class: 'grow', style: 'min-width:0'},
-      h('div', {class: 'small muted', text: extra ? 'To: ' + (t.to.join(', ') || 'unknown') : t.sender, style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}),
+      h('div', {class: 'small muted', text: t.sender, style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}),
       h('button', {class: 'ghost', style: `padding:0;${BTN44}border:0;text-align:left;max-width:100%;font-weight:${t.unread ? 800 : 400}`,
         attrs: {'aria-label': `Open: ${t.subject} from ${t.sender}`}, onclick: () => openReader(t)},
         h('span', {text: t.subject, style: 'display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%'})),
       h('div', {class: 'small muted', text: t.snippet, style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}));
     return h('li', {}, text,
-      h('div', {class: 'small muted', style: 'text-align:right;flex:none'}, h('div', {text: ago(t.date)}), gmailLink(t),
-        extra ? h('div', {class: 'row', style: 'justify-content:flex-end'}, extra) : null));
+      h('div', {class: 'small muted', style: 'text-align:right;flex:none'}, h('div', {text: ago(t.date)}), gmailLink(t)));
   }
 
+  // Follow-ups: recipient and subject (up to 2 lines) on top, all actions on their own row below.
   function followupRow(t) {
-    return row(t, [
-      h('button', {text: 'Draft nudge', style: BTN44, attrs: {'aria-label': 'Draft nudge: ' + t.subject}, onclick: () => nudge(t)}),
-      h('button', {class: 'ghost', text: 'Dismiss', style: BTN44, attrs: {'aria-label': 'Dismiss: ' + t.subject}, onclick: () => {
-        PA.store.setPref('inbox', {...PA.store.pref('inbox'), followupsDismissed: [...new Set([...dismissed(), t.id])].slice(-300)});
-        PA.toast('Dismissed.'); render();
-      }}),
-    ]);
+    const subject = h('button', {class: 'ghost', style: `padding:0;${BTN44}border:0;text-align:left;max-width:100%;width:100%;font-weight:${t.unread ? 800 : 400}`,
+      attrs: {'aria-label': `Open: ${t.subject} from ${t.sender}`}, onclick: () => openReader(t)},
+      h('span', {text: t.subject, style: 'display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;max-width:100%'}));
+    return h('li', {style: 'flex-wrap:wrap'},
+      h('div', {class: 'grow', style: 'min-width:0;flex:1 1 100%'},
+        h('div', {class: 'small muted', text: 'To: ' + (t.to.join(', ') || 'unknown') + ' · ' + ago(t.date), style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}),
+        subject,
+        h('div', {class: 'small muted', text: t.snippet, style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'})),
+      h('div', {class: 'row', style: 'flex:1 1 100%;margin-top:6px'},
+        h('button', {text: 'Draft nudge', style: BTN44, attrs: {'aria-label': 'Draft nudge: ' + t.subject}, onclick: () => nudge(t)}),
+        h('button', {class: 'ghost', text: 'Dismiss', style: BTN44, attrs: {'aria-label': 'Dismiss: ' + t.subject}, onclick: () => {
+          PA.store.setPref('inbox', {...PA.store.pref('inbox'), followupsDismissed: [...new Set([...dismissed(), t.id])].slice(-300)});
+          PA.toast('Dismissed.'); render();
+        }}),
+        link(t.viewUrl, 'Open in Gmail', {style: LINK_STYLE + 'margin-left:auto'})));
   }
 
   // One paragraph per bundle, from subjects and snippets only, streamed into the .ai box.
@@ -162,11 +170,14 @@
     btn.disabled = false;
   }
 
+  // Same layout in every bundle: heading on the left (wraps if long), Summarize button on the right, space above.
   function bundleSection(b, items, hasAI) {
     const ai = h('div', {class: 'ai', hidden: true, attrs: {'aria-live': 'polite'}});
-    const btn = h('button', {text: 'Summarize bundle', style: BTN44, attrs: {'aria-label': `Summarize bundle: ${b.title}`}, onclick: () => summarizeBundle(b, items, btn, ai)});
-    return h('section', {}, h('div', {class: 'row', style: 'justify-content:space-between;align-items:center'},
-      h('h3', {text: `${b.title} (${items.length})`}), hasAI ? btn : null), ai, h('ul', {class: 'list'}, items.map(t => row(t))));
+    const btn = h('button', {text: 'Summarize bundle', disabled: !hasAI, style: BTN44 + 'flex:none', attrs: {'aria-label': `Summarize bundle: ${b.title}`}, onclick: () => summarizeBundle(b, items, btn, ai)});
+    return h('section', {style: 'margin-top:24px'},
+      h('div', {class: 'row', style: 'flex-wrap:nowrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px'},
+        h('h3', {text: `${b.title} (${items.length})`, style: 'flex:1 1 0;min-width:0;overflow-wrap:anywhere'}), btn),
+      ai, h('ul', {class: 'list'}, items.map(t => row(t))));
   }
 
   let aiOk = false;
@@ -177,7 +188,7 @@
     const d = cache[viewId], fu = viewId === 'followups';
     headP.textContent = busy ? 'Loading…' : d ? 'Updated ' + PA.fmtTime(d.at) : 'Not loaded yet';
     for (const b of viewsEl.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', b.dataset.view === viewId);
-    groupBtn.hidden = fu; groupBtn.setAttribute('aria-pressed', bundled); groupBtn.textContent = bundled ? 'Bundles: on' : 'Bundles: off';
+    toggleRow.hidden = fu; groupBtn.setAttribute('aria-pressed', String(bundled)); groupBtn.textContent = bundled ? 'Bundles: on' : 'Bundles: off';
     const kids = [];
     if (noMcp) kids.push(h('p', {class: 'empty', text: NO_MCP}));
     if (err) kids.push(h('div', {class: 'err'}, err, ' ', h('button', {text: 'Try again', onclick: () => load(!!d)})));
@@ -406,6 +417,7 @@
       headP = h('p', {text: 'Not loaded yet'});
       listEl = h('div', {attrs: {'aria-live': 'polite'}});
       groupBtn = h('button', {text: 'Bundles: off', style: BTN44, attrs: {'aria-pressed': 'false'}, onclick: () => { bundled = !bundled; render(); }});
+      toggleRow = h('div', {class: 'seg', style: 'margin:8px 0'}, groupBtn);
       viewsEl = h('div', {class: 'row seg', role: 'group', attrs: {'aria-label': 'Inbox view'}},
         VIEWS.map(v => h('button', {text: v.label, attrs: {'data-view': v.id, 'aria-pressed': v.id === viewId}, onclick: () => {
           viewId = v.id; if (v.id !== 'followups') mailId = v.id; err = ''; render(); if (!cache[v.id]) load();
@@ -413,7 +425,7 @@
       el.append(
         h('div', {class: 'head'}, h('div', {}, h('h2', {text: 'Inbox'}), headP),
           h('div', {class: 'row'}, h('button', {text: 'Refresh', onclick: () => load()}))),
-        viewsEl, h('div', {class: 'row', style: 'margin:8px 0'}, groupBtn), listEl);
+        viewsEl, toggleRow, listEl);
       render();
     },
     show() { if (!cache[viewId] && !busy && !err && !noMcp) load(); },

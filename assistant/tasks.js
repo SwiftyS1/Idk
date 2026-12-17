@@ -73,7 +73,9 @@
     };
     const setDue = d => d ? (out.due = d, true) : false;
 
-    on('priority') && take('!(high|low|normal)?!*', m => { out.priority = (m[2] || 'high').toLowerCase(); });
+    on('priority') && (take('!(high|low|normal)?!*', m => { out.priority = (m[2] || 'high').toLowerCase(); }) ||
+      take('urgent|high\\s+priority', () => { out.priority = 'high'; }) ||
+      take('low\\s+priority', () => { out.priority = 'low'; }));
     if (on('tag')) s = s.replace(/(^|\s)#([\w-]+)/g, (_, p, tag) => { out.tag ||= tag.toLowerCase().slice(0, 20); return ' '; });
     on('repeat') && take('every\\s+(day|weekday|week|month)|(daily|weekdays|weekly|monthly)', m => {
       const w = (m[2] || m[3]).toLowerCase();
@@ -329,12 +331,13 @@
         t.eventId ? h('p', {class: 'small muted', text: 'On your Google Calendar.'}) : null,
         h('div', {class: 'row', style: 'margin-bottom:8px'}, schedBtn, stepBtn), slotBox, stepBox,
         h('div', {class: 'row', style: 'margin-top:8px'},
-          h('button', {class: 'primary', type: 'submit', text: 'Save'}),
-          h('button', {type: 'button', text: 'Cancel', onclick: () => m.close()}),
           h('button', {class: 'danger', type: 'button', text: 'Delete', style: 'margin-left:auto', onclick: async () => {
             if (!await PA.confirm('Delete "' + t.title + '"?', 'Delete')) return;
             const cur = PA.store.get(LIST, id); if (cur) remove(cur);
-          }}))));
+          }})),
+        // sticky footer (same style as the budget modal in money.js); Close in the sheet head covers Cancel
+        h('div', {class: 'row', style: 'position:sticky;bottom:-20px;background:var(--bg);border-top:2px solid var(--ink);margin:12px -20px -20px;padding:12px 20px'},
+          h('button', {class: 'primary', type: 'submit', text: 'Save'}))));
   }
 
   /* ---------- quick add ---------- */

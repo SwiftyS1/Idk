@@ -58,11 +58,17 @@ window.PA = (() => {
   PA.emit = (ev, data) => [...(subs[ev] || [])].forEach(fn => { try { fn(data); } catch (e) { console.error(e); } });
 
   /* ---------- toast ---------- */
+  // PA.toast(msg, {action?: {label, onClick}}): auto-hides after 2.5 s (5 s when it has an action).
+  // Hidden on every tab change (route). Non-blocking: only its own action button takes clicks.
   let toastT;
-  PA.toast = msg => {
+  const hideToast = () => { clearTimeout(toastT); const t = $('#toast'); if (t) t.classList.remove('on'); };
+  PA.toast = (msg, opts) => {
     const t = $('#toast'); if (!t) return;
-    t.textContent = msg; t.classList.add('on');
-    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3200);
+    const act = opts && opts.action;
+    t.replaceChildren(String(msg));
+    if (act) t.append(PA.h('button', {type: 'button', class: 'toast-act', text: String(act.label || 'OK'), onclick: () => { hideToast(); try { act.onClick?.(); } catch (e) { console.error(e); } }}));
+    t.classList.add('on');
+    clearTimeout(toastT); toastT = setTimeout(hideToast, act ? 5000 : 2500);
   };
 
   /* ---------- modal: one at a time ---------- */
@@ -400,6 +406,7 @@ window.PA = (() => {
     }
     if (current !== m) {
       current = m;
+      hideToast();
       try { m._tab.scrollIntoView({block: 'nearest', inline: 'nearest'}); } catch {}
       try { m.show?.(); } catch (e) { console.error(m.id, e); }
       window.scrollTo(0, 0);

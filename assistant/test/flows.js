@@ -414,7 +414,7 @@ async function budgeter(ctx) {
     await view.getByRole('button', { name: 'Add bill', exact: true }).click();
     await dlg.getByLabel('Name', { exact: true }).fill('Phone');
     await dlg.getByLabel('Amount', { exact: true }).fill('40');
-    await dlg.getByLabel(/^Day of month/).fill('31');
+    await dlg.getByLabel('Due day', { exact: true }).fill('31');
     await dlg.getByRole('button', { name: 'Save', exact: true }).click();
   });
   const phoneRow = view.locator('li').filter({ hasText: 'Phone' }).filter({ hasText: 'Due the 31st' });
@@ -708,9 +708,8 @@ async function r2Money(ctx) {
   check(F, 'both items ticked by default', (await dlg.locator('ul.list input[type=checkbox]:checked').count()) === 2);
 
   await step(F, 'Add selected', () => dlg.getByRole('button', { name: 'Add selected', exact: true }).click());
-  const askAdd = await until(async () => (await dlg.textContent()).includes('Add 2 bills from Gmail'), 3000);
-  check(F, 'confirm asks to add 2 bills', !!askAdd);
-  await step(F, 'confirm Add', () => dlg.getByRole('button', { name: 'Add', exact: true }).click());
+  const noAsk = !(await dlg.textContent().catch(() => '')).includes('from Gmail?');
+  check(F, 'no second confirm after Add selected', noAsk);
   const saved = await until(async () => (await store(page, 'money')).filter(x => x.kind === 'bill' && x.source === 'gmail').length === 2, 4000);
   check(F, 'two bills saved with source gmail', !!saved, JSON.stringify(await store(page, 'money')));
   const bills = (await store(page, 'money')).filter(x => x.kind === 'bill' && x.source === 'gmail');

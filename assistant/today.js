@@ -77,11 +77,32 @@
     const els = [];
     for (const m of PA.modules().filter(m => m.todayCard && m.id !== 'today')) {
       const c = cards[m.id] ||= h('div', {class: 'card'});
-      try { m.todayCard(c); }
+      try { m.todayCard(c); tweakCard(m.id, c); }
       catch (e) { console.error(m.id, e); c.replaceChildren(h('h3', {text: m.label}), h('p', {class: 'err', text: 'This card failed to load.'})); }
       els.push(c);
     }
     gridEl.replaceChildren(...els);
+  }
+  // Presentation tweaks applied to cards that other modules build (DOM only, no connector calls).
+  function tweakCard(id, c) {
+    const empty = [...c.querySelectorAll('p.muted')].find(p => /^Nothing due/.test(p.textContent));
+    if (id === 'tasks') {
+      const open = openTasks(), today = PA.today();
+      if (empty && open.length) {
+        const next = open.filter(t => !t.due || t.due > today).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999')).slice(0, 3);
+        empty.textContent = 'Nothing due today \u00b7 ' + open.length + ' open';
+        empty.after(h('h4', {text: 'Up next', style: 'margin:8px 0 2px'}), h('ul', {class: 'list'}, next.map(t => h('li', {},
+          h('div', {class: 'grow', text: str(t.title, 80), style: 'overflow-wrap:anywhere'}),
+          h('span', {class: 'small muted', text: t.due ? PA.fmtDate(t.due) : 'No date'})))));
+      }
+      for (const b of c.querySelectorAll('button.ghost')) { b.classList.remove('ghost'); b.style.padding = ''; }
+    } else if (id === 'inbox') {
+      const p = [...c.querySelectorAll('p.muted')].find(x => /^Not checked yet/.test(x.textContent));
+      if (p) p.textContent = 'Tap Check email to see unread mail.';
+    } else if (id === 'calendar') {
+      const p = [...c.querySelectorAll('p.muted')].find(x => /^Not loaded yet/.test(x.textContent));
+      if (p) p.textContent = 'Tap Load calendar to see today\'s events.';
+    }
   }
   function refresh() {
     clearTimeout(timer);
@@ -119,7 +140,7 @@
       h('div', {class: 'row', style: 'margin-top:10px'},
         p.top3.length ? h('button', {text: 'Add top 3 as tasks', onclick: addTop3}) : null,
         h('button', {text: 'Redo plan', disabled: planning, onclick: planMyDay}),
-        h('button', {class: 'ghost', text: 'Clear plan', onclick: () => { savePlan(null, ''); renderPlan(); }}))));
+        h('button', {text: 'Clear plan', onclick: () => { savePlan(null, ''); renderPlan(); }}))));
     planBox.replaceChildren(...kids);
   }
   function addTop3() {
@@ -243,9 +264,10 @@
         h('div', {class: 'grow', style: 'min-width:140px'}, h('div', {text: t.title, style: 'font-weight:600'}),
           t.due < PA.today() ? h('span', {class: 'tag red', text: 'Overdue'}) : null, t.repeat ? h('span', {class: 'small muted', text: ' repeats: finish it in Tasks'}) : null),
         h('div', {class: 'row'},
-          t.repeat ? null : h('button', {text: 'Done', attrs: {'aria-label': 'Done: ' + t.title}, onclick: () => shutAct(t, {done: true, doneAt: Date.now()}, 'Done')}),
-          h('button', {text: 'Tomorrow', attrs: {'aria-label': 'Move to tomorrow: ' + t.title}, onclick: () => shutAct(t, {due: tomorrow}, 'Moved to tomorrow')}),
-          h('button', {text: 'Someday', attrs: {'aria-label': 'Someday: ' + t.title}, onclick: () => shutAct(t, {due: ''}, 'Someday')}))))) 
+          h('div', {class: 'seg', attrs: {role: 'group', 'aria-label': 'Actions for ' + t.title}, style: 'flex-wrap:nowrap'},
+          t.repeat ? null : h('button', {text: 'Done', attrs: {'aria-label': 'Done: ' + t.title, 'aria-pressed': 'false'}, style: 'min-height:44px;padding:0 12px', onclick: () => shutAct(t, {done: true, doneAt: Date.now()}, 'Done')}),
+          h('button', {text: 'Tomorrow', attrs: {'aria-label': 'Move to tomorrow: ' + t.title, 'aria-pressed': 'false'}, style: 'min-height:44px;padding:0 12px', onclick: () => shutAct(t, {due: tomorrow}, 'Moved to tomorrow')}),
+          h('button', {text: 'Someday', attrs: {'aria-label': 'Someday: ' + t.title, 'aria-pressed': 'false'}, style: 'min-height:44px;padding:0 12px', onclick: () => shutAct(t, {due: ''}, 'Someday')}))))))  
         : h('p', {class: 'muted', text: 'Nothing left open for today.'}),
       h('form', {style: 'margin-top:12px', onsubmit: ev => { ev.preventDefault(); saveShutdown(); }},
         h('label', {}, 'Highlight of the day', h('div', {}, shutNote)),
@@ -352,8 +374,8 @@
       hours: h('input', {type: 'text', maxLength: 80, placeholder: 'e.g. 9:00 to 17:00 weekdays', style: 'width:100%'}),
       goals: h('textarea', {maxLength: 600, placeholder: 'What are you working toward?'}),
     };
-    f.root = h('details', {style: 'margin-top:28px;border-top:3px solid var(--line);padding-top:8px'},
-      h('summary', {text: 'About me', style: 'font-weight:800;cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:18px'}),
+    f.root = h('details', {style: 'margin-top:20px'},
+      h('summary', {text: 'About me (helps Claude plan)', style: 'font-weight:700;cursor:pointer;min-height:44px;display:flex;align-items:center;border:2px solid var(--line);padding:0 12px'}),
       h('form', {onsubmit: saveProfile, style: 'max-width:520px'},
         h('p', {class: 'small muted', text: 'Used in the greeting and when Claude plans your day.'}),
         field('Name', f.name),

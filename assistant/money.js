@@ -172,11 +172,19 @@
   function billModal(b) {
     b = b || { name: '', amount: '', dayOfMonth: 1, category: 'Bills & utilities', active: true };
     const name = h('input', { type: 'text', value: b.name, maxLength: 60 });
-    const amount = h('input', { type: 'text', value: b.amount === '' ? '' : (cents(b.amount) / 100).toFixed(2), attrs: { inputmode: 'decimal' } });
-    const day = h('input', { type: 'number', value: b.dayOfMonth, min: 1, max: 31, step: 1 });
+    const amount = h('input', { type: 'text', value: b.amount === '' ? '' : (cents(b.amount) / 100).toFixed(2), attrs: { inputmode: 'decimal', placeholder: '0.00' } });
+    const day = h('input', { type: 'number', value: b.dayOfMonth, min: 1, max: 31, step: 1, attrs: { title: '31 uses the last day of shorter months' } });
+    const vendor = h('input', { type: 'text', value: b.vendor || '', maxLength: 60, attrs: { placeholder: 'Optional' } });
+    const cycle = h('select');
+    setOptions(cycle, ['Monthly', 'Yearly', 'Weekly'], CYCLES.includes(b.cycle) ? b.cycle[0].toUpperCase() + b.cycle.slice(1) : 'Monthly');
+    const nextDate = h('input', { type: 'date', value: validDate(b.nextDate || '') ? b.nextDate : '' });
+    const dayField = field('Due day', day), nextField = field('Next date', nextDate);
+    const syncCycle = () => { const c = cycle.value; dayField.hidden = c !== 'Monthly'; nextField.hidden = c !== 'Yearly'; };
+    cycle.addEventListener('change', syncCycle);
     const cat = catSelect(EXP, b.category);
     const active = h('input', { type: 'checkbox', checked: b.active !== false });
     const err = errBox();
+    syncCycle();
     const m = PA.modal(h('h3', { text: b.id ? 'Edit bill' : 'Add bill' }), h('form', { style: 'display:grid;gap:12px', onsubmit: ev => {
       ev.preventDefault();
       if (!name.value.trim()) { showErr(err, name, 'Give the bill a name.'); return name.focus(); }
@@ -184,11 +192,17 @@
       const p = parseAmount(amount.value);
       showErr(err, amount, p.err);
       if (p.err) return amount.focus();
-      const d = Math.floor(+day.value);
-      if (!(d >= 1 && d <= 31)) { showErr(err, day, 'Day must be 1 to 31.'); return day.focus(); }
-      putEntry({ ...b, kind: 'bill', name: name.value.trim(), amount: p.c / 100, dayOfMonth: d, category: cat.value, active: active.checked });
+      const cy = cycle.value.toLowerCase();
+      let d = Math.floor(+day.value) || 1, nd = '';
+      if (cy === 'monthly' && !(d >= 1 && d <= 31)) { showErr(err, day, 'Due day must be 1 to 31.'); return day.focus(); }
+      if (cy === 'yearly') {
+        if (!validDate(nextDate.value)) { showErr(err, nextDate, 'Pick the next date.'); return nextDate.focus(); }
+        nd = nextDate.value; d = Number(nd.slice(8));
+      }
+      showErr(err, nextDate, '');
+      putEntry({ ...b, kind: 'bill', name: name.value.trim(), vendor: vendor.value.trim(), amount: p.c / 100, dayOfMonth: d, cycle: cy, nextDate: nd, category: cat.value, active: active.checked });
       m.close();
-    } }, field('Name', name), field('Amount', amount), field('Day of month (31 uses the last day of shorter months)', day), err, field('Category', cat),
+    } }, field('Name', name), field('Vendor', vendor), field('Amount', amount), field('Cycle', cycle), dayField, nextField, err, field('Category', cat),
       h('div', { class: 'row' }, active, h('label', { htmlFor: (active.id = 'mn' + (++uidn)), text: 'Active' })),
       h('div', { class: 'row' },
         h('button', { class: 'primary', type: 'submit', text: 'Save' }),
@@ -244,7 +258,7 @@
   }
 
   /* ---------- the view ---------- */
-  let ym = PA.today().slice(0, 7), query = '', showAll = false;
+  let ym = PA.today().slice(0, 7), query = '', showAll = false, aiOk = false;
   const R = {}; // data regions
 
   function renderHero(S) {
@@ -350,14 +364,13 @@
     }
     return lines;
   }
-  function reviewModal(items, on = items.map(() => true)) {
-    const boxes = items.map((it, i) => h('input', { type: 'checkbox', checked: on[i], id: 'mn' + (++uidn) }));
+  function reviewModal(items) {
+    const boxes = items.map((it, i) => h('input', { type: 'checkbox', checked: true, id: 'mn' + (++uidn) }));
     const count = h('span', { class: 'muted small' });
     const upd = () => { count.textContent = boxes.filter(b => b.checked).length + ' selected'; addBtn.disabled = !boxes.some(b => b.checked); };
-    const addBtn = h('button', { class: 'primary', type: 'button', text: 'Add selected', onclick: async () => {
-      const picked = items.filter((_, i) => boxes[i].checked), state = boxes.map(b => b.checked);
+    const addBtn = h('button', { class: 'primary', type: 'button', text: 'Add selected', onclick: () => {
+      const picked = items.filter((_, i) => boxes[i].checked);
       m.close();
-      if (!(await PA.confirm(`Add ${picked.length} ${picked.length === 1 ? 'bill' : 'bills'} from Gmail?`, 'Add'))) return reviewModal(items, state);
       const today = PA.today();
       for (const it of picked) PA.store.put('money', { kind: 'bill', name: it.vendor, vendor: it.vendor, amount: it.amount,
         dayOfMonth: Number((it.nextDate || today).slice(8)), cycle: it.cycle, nextDate: it.nextDate, category: it.category, active: true, source: 'gmail' });
@@ -411,6 +424,9 @@
     const { entries, bills, budgets } = load(), S = summarize(entries, budgets, ym, PA.today());
     R.month.textContent = monthName(ym);
     R.status.textContent = S.budgetTotal ? (S.left < 0 ? `Over budget by ${$c(-S.left)}` : `${$c(S.left)} left to spend`) : 'Track spending against monthly budgets';
+    const empty = !entries.length && !bills.length && !Object.keys(budgets).length;
+    for (const x of R.sections) x.hidden = empty || (x === R.aiCard && !aiOk);
+    R.start.hidden = !empty; R.emptyNote.hidden = !empty; R.hero.hidden = empty;
     renderHero(S); renderCats(S); renderIvs(S); renderHist(entries); renderBills(bills, entries); renderSubs(bills); renderList(entries);
   }
 
@@ -456,6 +472,16 @@
       h('div', { style: gridStyle }, field('Amount', amount), field('Category', cat), field('Date', date), field('Note', note)), err,
       h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit', text: 'Add' })));
 
+    const focusAdd = () => { amount.scrollIntoView({ block: 'center' }); amount.focus(); };
+    const scanOut2 = h('p', { class: 'small muted', hidden: true, attrs: { 'aria-live': 'polite', role: 'status' } });
+    const scanBtn2 = h('button', { text: 'Scan Gmail for bills', attrs: { 'aria-label': 'Scan Gmail for bills & subscriptions' } });
+    scanBtn2.onclick = () => scanGmail(scanBtn2, scanOut2);
+    R.sections = [];
+    R.start = h('div', { class: 'card' }, h('h3', { text: 'Get started' }),
+      h('p', { class: 'muted', style: 'margin:0 0 10px', text: 'Add your first entry, set a starter budget, or let Claude find bills in Gmail.' }),
+      h('div', { class: 'row' }, h('button', { class: 'primary', text: 'Add entry', onclick: focusAdd }), h('button', { text: 'Starter budget', onclick: budgetsModal }), scanBtn2),
+      scanOut2);
+    R.emptyNote = h('p', { class: 'empty', text: 'Spending, bills and subscriptions will show up here once you add something.' });
     const search = h('input', { type: 'search', attrs: { placeholder: 'Search all entries' }, oninput: e => { query = e.target.value; showAll = false; render(); } });
     R.hero = h('div', { class: 'card' }); R.cats = h('div'); R.ivs = h('div'); R.hist = h('div'); R.bills = h('div'); R.subs = h('div'); R.list = h('div');
     const card = (title, ...kids) => h('div', { class: 'card' }, h('h3', { text: title }), ...kids);
@@ -469,26 +495,24 @@
     const aiBtn = h('button', { text: 'Get 3 suggestions' });
     aiBtn.onclick = checkin(aiOut, aiBtn);
     const aiCard = card('Budget check-in', h('p', { class: 'muted small', text: 'Claude sees only totals per category, never your notes.' }), aiBtn, aiOut, h('p', { class: 'note', style: 'margin:8px 0 0', text: 'Not financial advice.' }));
-    aiCard.hidden = true;
-    PA.ai.available().then(ok => { aiCard.hidden = !ok; });
+    R.sections.push(aiCard); R.aiCard = aiCard; aiCard.hidden = true;
+    PA.ai.available().then(ok => { aiOk = ok; render(); });
 
+    const catsCard = card('Spending by category', R.cats), ivsCard = card('Income vs spending', R.ivs), histCard = card('Last 6 months', R.hist);
+    const billsCard = card('Bills this month', R.bills, h('div', { style: 'margin-top:8px' }, h('button', { text: 'Add bill', onclick: () => billModal() })));
+    const entriesCard = h('div', { class: 'card', style: 'margin-top:16px' }, h('h3', { text: 'Entries' }),
+      h('div', { style: 'margin-bottom:8px' }, field('Search (shows all months while searching)', search)), R.list);
+    R.sections.push(catsCard, ivsCard, histCard, billsCard, subsCard, entriesCard);
     el.append(
       h('div', { class: 'head' }, h('div', {}, h('h2', { text: 'Money' }), R.status),
         h('div', { class: 'row' },
           h('button', { class: 'icon', text: '\u2039', attrs: { 'aria-label': 'Previous month' }, onclick: () => go(-1) }), R.month,
           h('button', { class: 'icon', text: '\u203A', attrs: { 'aria-label': 'Next month' }, onclick: () => go(1) }),
           h('button', { text: 'Edit budgets', onclick: budgetsModal }), h('button', { text: 'Copy as CSV', onclick: copyCsv }))),
-      R.hero,
+      R.start, R.hero,
       h('div', { class: 'grid', style: 'margin-top:16px' },
-        card('Add entry', form),
-        card('Spending by category', R.cats),
-        card('Income vs spending', R.ivs),
-        card('Last 6 months', R.hist),
-        card('Bills this month', R.bills, h('div', { style: 'margin-top:8px' }, h('button', { text: 'Add bill', onclick: () => billModal() }))),
-        subsCard,
-        aiCard),
-      h('div', { class: 'card', style: 'margin-top:16px' }, h('h3', { text: 'Entries' }),
-        h('div', { style: 'margin-bottom:8px' }, field('Search (shows all months while searching)', search)), R.list));
+        card('Add entry', form), catsCard, ivsCard, histCard, billsCard, subsCard, aiCard),
+      R.emptyNote, entriesCard);
 
     PA.store.on('money', () => { render(); PA.refreshBadges(); });
     PA.store.on('prefs', render);

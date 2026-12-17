@@ -190,11 +190,13 @@
 
   /* ---------- add event ---------- */
   function addEvent() {
-    const now = new Date(), startD = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() + 1, 0);
+    const now = new Date(), isToday = dayStr === PA.today();
+    const startHr = isToday ? Math.min(21, Math.max(7, now.getHours() + 1)) : 9;
+    const startD = new Date(now.getFullYear(), now.getMonth(), now.getDate(), startHr, 0);
     const hhmm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
     const f = (id, label, props) => [h('label', {for: id, text: label}), h('input', {id, style: 'width:100%', ...props})];
     const title = f('ev-title', 'Title', {type: 'text', maxLength: 200, required: true});
-    const date = f('ev-date', 'Date', {type: 'date', value: dayStr === PA.today() ? PA.dateStr(startD) : dayStr, required: true});
+    const date = f('ev-date', 'Date', {type: 'date', value: dayStr, required: true});
     const st = f('ev-start', 'Start', {type: 'time', value: hhmm(startD)});
     const en = f('ev-end', 'End', {type: 'time', value: hhmm(new Date(+startD + 3600e3))});
     const allDay = h('input', {type: 'checkbox', id: 'ev-all', onchange: () => { st[1].disabled = en[1].disabled = allDay.checked; }});
@@ -311,13 +313,13 @@
     cands.sort((x, y) => ((x.start.getHours() >= 12) - (y.start.getHours() >= 12)) || x.s.localeCompare(y.s) || x.start - y.start);
     return cands;
   }
-  const slotText = sl => `${PA.fmtDate(sl.s)}, ${hm(sl.start)} to ${hm(sl.end)}`;
+  const slotText = sl => `${PA.fmtDate(sl.s)}, ${hm(sl.start)} to ${hm(sl.end)} (${Math.round((sl.end - sl.start) / 60000)} min)`;
 
   /* ---------- focus time ---------- */
   async function openFocus() {
     if (!events) await load();
     if (!events) { PA.toast('Load the calendar first.'); return; }
-    focusModal({minutes: 90, blocks: 2, picked: null, msg: ''});
+    focusModal({minutes: 60, blocks: 2, picked: null, msg: ''});
   }
   function focusModal(st) {
     const cands = focusSlots(st.minutes), shown = cands.slice(0, 10).sort((a, b) => a.start - b.start);
@@ -327,14 +329,14 @@
     let m;
     const again = () => { m = focusModal(st); };
     const seg = h('div', {class: 'seg row', role: 'group', attrs: {'aria-label': 'Block length'}},
-      [60, 90, 120].map(v => h('button', {type: 'button', text: `${v} min`, attrs: {'aria-pressed': v === st.minutes},
-        onclick: () => { st.minutes = v; st.picked = null; again(); }})));
+      [60, 90, 120].map(v => h('button', {type: 'button', text: `${v} min`, attrs: {'aria-pressed': String(v === st.minutes)},
+        onclick: () => { st.minutes = v; st.picked = null; st.msg = ''; again(); }})));
     const count = h('input', {id: 'fc-n', type: 'number', min: 1, max: 5, value: st.blocks, style: 'width:90px',
-      onchange: e => { st.blocks = Math.min(5, Math.max(1, parseInt(e.target.value, 10) || 1)); st.picked = null; again(); }});
+      onchange: e => { st.blocks = Math.min(5, Math.max(1, parseInt(e.target.value, 10) || 1)); st.picked = null; st.msg = ''; again(); }});
     const doBook = async () => {
       const chosen = shown.filter(c => picked.has(+c.start));
       if (!chosen.length) return;
-      const yes = await PA.confirm(`Add ${chosen.length} Focus block${chosen.length > 1 ? 's' : ''} to your Google Calendar? ${chosen.map(slotText).join('; ')}`, 'Add to calendar');
+      const yes = await PA.confirm(`Add ${chosen.length} Focus block${chosen.length > 1 ? 's' : ''} of ${st.minutes} min to your Google Calendar? ${chosen.map(slotText).join('; ')}`, 'Add to calendar');
       if (!yes) { st.msg = ''; again(); return; }
       PA.toast('Adding…');
       let done = 0, fail = '';
