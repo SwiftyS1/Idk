@@ -2,10 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Personal assistant</title>
-<meta name="claude:search" content="A personal assistant app with a Today plan, a task and reminder list, an email inbox triage view with drafted replies, a weekly calendar agenda, and a money tracker for budget and side-hustle income goals. Bold black-and-white Swiss style with red accents, tabs along the top.">
+<meta name="claude:search" content="A personal assistant app with a Today plan, a task list with reminders, an email inbox triage view with drafted replies, a weekly calendar agenda, and a monthly budget tracker. Bold black-and-white Swiss style with red accents and tabs along the top.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
 </head>
@@ -15,11 +16,11 @@
     <h1 id="brand">Assistant</h1>
     <p id="clock"></p>
   </div>
-  <nav id="tabs" class="scroll" aria-label="Sections"></nav>
+  <nav id="tabs" aria-label="Sections"></nav>
 </header>
 <main id="views"></main>
 <div id="toast" role="status" aria-live="polite"></div>
-<div id="modal" hidden><div class="sheet" role="dialog" aria-modal="true"><div id="modal-body"></div></div></div>
+<div id="modal" hidden><div class="sheet" role="dialog" aria-modal="true" aria-label="Dialog" tabindex="-1"><div id="modal-body"></div></div></div>
 <script src="core.js"></script>
 <script src="today.js"></script>
 <script src="tasks.js"></script>

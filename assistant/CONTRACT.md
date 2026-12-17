@@ -1,7 +1,10 @@
 # Personal assistant: build contract
 
 A private claude.ai artifact published from the files in `assistant/`. Plain HTML/CSS/JS, no build step,
-no frameworks. Every module is a classic script loaded by `index.html` in this order:
+no frameworks.
+
+**Scope (owner's decision): Today, Tasks & reminders, Inbox (Gmail), Calendar, Money (personal budget).
+No side-hustle features anywhere: no hustle goal, no income-by-platform, no resale/Depop/eBay, no "hustle" tags or prompts.** Every module is a classic script loaded by `index.html` in this order:
 `core.js, today.js, tasks.js, inbox.js, calendar.js, money.js`, then `PA.start()` runs.
 
 **Do not edit `core.js`, `app.css` or `index.html`.** If you need something from them, say so in your
