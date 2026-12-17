@@ -155,8 +155,77 @@
   const dueNow = () => { const today = PA.today(); return PA.store.all(LIST).filter(t => !t.done && t.due && t.due <= today); };
   const dueMs = t => PA.parseDate(t.due).setHours(...t.time.split(':').map(Number));
 
+
+  const TK_CSS = `
+.tk-head{align-items:center;flex-wrap:nowrap}.tk-ht{flex:1 1 auto}.tk-head p{margin:4px 0 0}
+.tk-ring{flex:none}.tk-ring .ring-l{font-size:15px;font-weight:800}
+.tk-add{display:flex;align-items:center;gap:4px;margin:0 0 6px;padding:4px 4px 4px 16px;background:var(--card);border-radius:999px;color:var(--cx);box-shadow:var(--sh1),var(--sh1b);transition:box-shadow .16s var(--ease)}
+.tk-add:focus-within{box-shadow:0 0 0 2px var(--c),0 0 0 6px var(--ct)}
+.tk-add>svg{flex:none}
+.tk-add input{flex:1 1 0;min-width:0;background:none;box-shadow:none;outline:none;padding:0 6px;min-height:48px;border-radius:0;color:var(--ink)}
+.tk-add input:focus,.tk-add input:focus-visible{outline:none;box-shadow:none}
+.tk-add .tk-mic{background:none;color:var(--muted);border-radius:50%;padding:0}
+.tk-add .tk-mic[aria-pressed=true]{background:var(--ct);color:var(--cx)}
+.tk-add button.primary{min-height:44px;padding:0 20px}
+.tk-chips{min-height:26px;gap:6px;margin:8px 2px 10px}
+.tk-pchip{min-height:36px;padding:0 10px 0 12px;gap:6px}
+.tk-pchip svg:last-child{opacity:.6}
+.tk-hint{font-size:13px}
+.tk-mv:not(:has(button:not([hidden]))){display:none}.tk-mv{margin:0 0 12px}
+.tk-filter{display:flex;flex-direction:column;gap:8px;margin:6px 0 16px}
+.tk-filter input[type=search]{width:100%;border-radius:999px;padding:8px 18px;background:var(--card);box-shadow:var(--sh1),var(--sh1b)}
+.tk-tags{gap:6px}.tk-tags:empty{display:none}
+.tk-tagbtn{min-height:36px;padding:0 14px;font-size:14px}
+.tk-list{display:grid;gap:14px}
+.tk-group{padding:14px 18px 4px}
+.tk-group h3,.tk-done summary{display:flex;align-items:center;gap:10px;margin:0 0 4px;font-size:16px;font-weight:700}
+.tk-group h3 .chip-ic,.tk-done summary .chip-ic{width:28px;height:28px}
+.tk-n{color:var(--muted);font-size:14px;font-weight:600}
+.tk-group.accent h3{color:var(--dangerx)}.tk-group.accent h3 .chip-ic{background:var(--dangert);color:var(--dangerx)}
+.tk-done summary{cursor:pointer;min-height:44px;list-style:none}.tk-done summary::-webkit-details-marker{display:none}
+.tk-done summary>svg:last-child{margin-left:auto;color:var(--muted);transition:transform .2s var(--ease)}
+.tk-done[open] summary>svg:last-child{transform:rotate(180deg)}
+.tk-row{flex-wrap:nowrap!important;align-items:flex-start;max-height:400px;transition:opacity .28s var(--ease),transform .28s var(--ease),max-height .3s var(--ease) .1s,padding .3s var(--ease) .1s,min-height .3s var(--ease) .1s;overflow:hidden}
+.tk-row.tk-out{opacity:0;transform:translateX(28px);max-height:0!important;min-height:0!important;padding-top:0!important;padding-bottom:0!important}
+.tk-cb{display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;margin:-10px 0 -10px -10px;cursor:pointer}
+.tk-cb input.p-high:not(:checked){box-shadow:inset 0 0 0 2.5px var(--danger)}
+.tk-cb input.p-low:not(:checked){box-shadow:inset 0 0 0 2px var(--muted)}
+.tk-cb input.p-normal:not(:checked){box-shadow:inset 0 0 0 2px var(--cx)}
+.tk-row .tk-title{padding:0;min-height:44px;text-align:left;font-weight:600;font-size:16px;overflow-wrap:anywhere;color:var(--ink);justify-content:flex-start;border-radius:var(--r1)}
+.tk-row .tk-title:hover{background:none;box-shadow:none}
+.tk-row.is-done .tk-title{text-decoration:line-through;color:var(--muted);font-weight:500}
+.tk-title-s{font-weight:600;overflow-wrap:anywhere}
+.tk-notes{overflow-wrap:anywhere;margin-top:-8px}.tk-notes+.tk-meta{margin-top:4px}
+.tk-meta{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin:-8px 0 2px}
+.tk-cardlist .tk-meta{margin:2px 0 0}
+.tk-c,.tk-due{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:600;line-height:1.2}
+.tk-c{padding:3px 9px;border-radius:999px;background:var(--card2);color:var(--muted)}
+.tk-c.tg{background:var(--ct);color:var(--cx)}
+.tk-c.pri-high{background:var(--dangert);color:var(--dangerx)}
+.tk-c.pri-low{color:var(--muted)}
+.tk-due{color:var(--muted)}.tk-due.over{color:var(--dangerx)}.tk-due.today{color:var(--sun-x)}
+.tk-empty{padding:30px 20px}.tk-empty h3{display:block;font-size:20px;margin-top:4px}.tk-empty p{margin:0 0 6px;max-width:30ch}
+.tk-undo{position:fixed;z-index:10;left:50%;bottom:calc(var(--bar) + 16px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:10px;
+  max-width:calc(100vw - 32px);width:max-content;padding:4px 6px 4px 16px;border-radius:999px;background:light-dark(#17181c,#2a2f3a);color:#fff;font-size:15px;font-weight:600;box-shadow:var(--sh2);animation:tkup .24s var(--ease)}
+.tk-undo>svg{flex:none;color:#7fe0a8}
+.tk-undo-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.tk-undo button{color:#ffb27a;flex:none}.tk-undo button:hover{background:rgba(255,255,255,.12);box-shadow:none}
+@keyframes tkup{from{opacity:0;transform:translate(-50%,12px)}}
+@media (min-width:760px){.tk-undo{bottom:28px}.tk-list{max-width:760px}.tk-add,.tk-filter,.tk-chips{max-width:760px}}
+.tk-strip{background:var(--dangert);color:var(--dangerx);border-radius:var(--r2);padding:12px 16px 6px;margin:0 0 14px}
+.tk-strip-h{display:flex;align-items:center;gap:8px}
+.tk-strip .list>li{padding:6px 0;min-height:0;border:0;gap:8px;align-items:center;color:var(--ink)}
+.tk-when{color:var(--dangerx);font-weight:600;flex:none}
+.tk-load{gap:8px;margin-top:8px;color:var(--muted);align-items:center}
+.tk-load.over{background:var(--dangert);color:var(--dangerx);padding:6px 12px;border-radius:var(--r2)}
+.tk-load button.ghost{min-height:44px;padding:0 10px}
+.tk-load.over button.ghost{color:var(--dangerx)}
+.tk-cardtop{display:flex;align-items:center;gap:16px;margin:2px 0 8px}
+.tk-cardtop .big{font-size:34px}
+`;
+
   /* ---------- state ---------- */
-  let viewEl, listEl, stripEl, undoEl, tagEl, chipEl, input, subEl, moveBtn, loadEl;
+  let ringEl, viewEl, listEl, stripEl, undoEl, tagEl, chipEl, input, subEl, moveBtn, loadEl;
   let skipped = new Set(), calCheck = null; // calCheck: {date, free (minutes)} from the last click on "Check against calendar"
   let tagFilter = '', search = '', doneOpen = false, undo = null, undoTimer = 0;
 
@@ -168,9 +237,10 @@
     if (viewEl.hidden) PA.toast(label);
   }
   function renderUndo() {
-    undoEl.replaceChildren(...(undo ? [h('div', {class: 'row small', style: 'background:var(--soft);padding:2px 2px 2px 12px;margin-bottom:12px;justify-content:space-between'},
-      h('span', {text: undo.label}),
-      h('button', {class: 'ghost', text: 'Undo', onclick: () => { const u = undo; undo = null; clearTimeout(undoTimer); renderUndo(); u.fn(); }}))] : []));
+    undoEl.replaceChildren(...(undo ? [h('div', {class: 'tk-undo', role: 'status'},
+      icon('check-circle', 18),
+      h('span', {class: 'tk-undo-t', text: undo.label}),
+      h('button', {class: 'ghost', type: 'button', text: 'Undo', onclick: () => { const u = undo; undo = null; clearTimeout(undoTimer); renderUndo(); u.fn(); }}))] : []));
   }
 
   /* ---------- actions ---------- */
@@ -199,27 +269,39 @@
   }
 
   /* ---------- rows ---------- */
+  const icon = (n, sz) => (typeof PA.icon === 'function' ? PA.icon(n, sz) : null);
+  const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
   function chips(t) {
-    const out = [], lbl = dueLabel(t);
-    if (lbl) out.push(h('span', {class: 'tag' + (isOverdue(t) ? ' red' : ''), text: lbl}));
-    if (t.repeat) out.push(h('span', {class: 'tag muted', text: t.repeat}));
-    if (t.priority === 'high') out.push(h('span', {class: 'tag red', text: 'High'}));
-    else if (t.priority === 'low') out.push(h('span', {class: 'tag muted', text: 'Low'}));
-    if (t.tag) out.push(h('span', {class: 'tag muted', text: '#' + t.tag}));
-    if (t.estimate > 0) out.push(h('span', {class: 'tag muted', text: '~' + fmtEst(t.estimate)}));
+    const out = [], lbl = dueLabel(t), over = isOverdue(t), isToday = t.due === PA.today() && !t.done;
+    if (lbl) out.push(h('span', {class: 'tk-due' + (over ? ' over' : isToday ? ' today' : '')}, icon(t.due ? 'calendar' : 'clock', 14), h('span', {text: lbl})));
+    if (t.repeat) out.push(h('span', {class: 'tk-c'}, icon('repeat', 14), h('span', {text: t.repeat})));
+    if (t.priority === 'high') out.push(h('span', {class: 'tk-c pri-high'}, icon('flag', 14), h('span', {text: 'High'})));
+    else if (t.priority === 'low') out.push(h('span', {class: 'tk-c pri-low'}, icon('flag', 14), h('span', {text: 'Low'})));
+    if (t.tag) out.push(h('span', {class: 'tk-c tg', text: '#' + t.tag}));
+    if (t.estimate > 0) out.push(h('span', {class: 'tk-c'}, icon('clock', 14), h('span', {text: '~' + fmtEst(t.estimate)})));
     return out;
   }
-  const checkbox = (t, onchange, key) => h('label', {style: 'display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;margin:-10px 0 -10px -10px'},
-    h('input', {type: 'checkbox', checked: !!t.done, onchange, attrs: {'aria-label': (t.done ? 'Reopen: ' : 'Complete: ') + t.title, 'data-k': key}}));
+  // Things-style completion: tick pops (CSS on :checked), row fades and slides out (~400ms), then the real change re-renders the list.
+  const finishing = new Set();
+  function finish(e, id, fn) {
+    const li = e.target.closest && e.target.closest('li');
+    if (!li || reduced()) return fn();
+    if (finishing.has(id)) return;
+    finishing.add(id);
+    li.style.maxHeight = li.offsetHeight + 'px';
+    void li.offsetHeight;
+    li.classList.add('tk-out');
+    setTimeout(() => { finishing.delete(id); fn(); }, 400);
+  }
+  const checkbox = (t, onchange, key) => h('label', {class: 'tk-cb'},
+    h('input', {type: 'checkbox', checked: !!t.done, class: t.done ? '' : 'p-' + (t.priority || 'normal'), onchange, attrs: {'aria-label': (t.done ? 'Reopen: ' : 'Complete: ') + t.title, 'data-k': key}}));
   function row(t) {
-    return h('li', {attrs: {'data-k': t.id + ':li'}},
-      checkbox(t, () => t.done ? reopen(t.id) : complete(t.id), t.id + ':cb'),
+    return h('li', {class: 'tk-row' + (t.done ? ' is-done' : ''), attrs: {'data-k': t.id + ':li'}},
+      checkbox(t, e => t.done ? reopen(t.id) : finish(e, t.id, () => complete(t.id)), t.id + ':cb'),
       h('div', {class: 'grow'},
-        h('button', {class: 'ghost', text: t.title, attrs: {'data-k': t.id + ':t'},
-          style: 'padding:0;min-height:44px;text-align:left;font-weight:600;font-size:16px;overflow-wrap:anywhere' + (t.done ? ';text-decoration:line-through;color:var(--grey)' : ''),
-          onclick: () => editTask(t.id)}),
-        t.notes ? h('div', {class: 'small muted', text: t.notes.slice(0, 120), style: 'overflow-wrap:anywhere'}) : null,
-        h('div', {class: 'row', style: 'gap:6px;margin-top:2px'}, chips(t))));
+        h('button', {class: 'ghost tk-title', text: t.title, attrs: {'data-k': t.id + ':t'}, onclick: () => editTask(t.id)}),
+        t.notes ? h('div', {class: 'small muted tk-notes', text: t.notes.slice(0, 120)}) : null,
+        chips(t).length ? h('div', {class: 'tk-meta'}, chips(t)) : null));
   }
 
   /* ---------- edit modal ---------- */
@@ -336,25 +418,25 @@
             const cur = PA.store.get(LIST, id); if (cur) remove(cur);
           }})),
         // sticky footer (same style as the budget modal in money.js); Close in the sheet head covers Cancel
-        h('div', {class: 'row', style: 'position:sticky;bottom:-20px;background:var(--bg);border-top:2px solid var(--ink);margin:12px -20px -20px;padding:12px 20px'},
+        h('div', {class: 'row', style: 'position:sticky;bottom:-20px;background:var(--card);border-top:1px solid var(--line);margin:12px -20px -20px;padding:12px 20px'},
           h('button', {class: 'primary', type: 'submit', text: 'Save'}))));
   }
 
   /* ---------- quick add ---------- */
   // each parsed field is a removable chip; removing it keeps its words in the title and drops that field
+  const CHIP_IC = {due: 'calendar', time: 'clock', repeat: 'repeat', priority: 'flag', tag: 'tag', estimate: 'clock'};
   function updateChip() {
     const raw = input.value, p = parseQuick(raw, new Date(), skipped), kids = [];
     if (!raw.trim()) skipped = new Set();
-    const chip = (field, label, what) => h('button', {type: 'button', class: 'chip', text: label + ' \u00d7',
-      attrs: {'aria-label': 'Remove ' + what + ' (' + label + ') and keep the words in the title'},
-      onclick: () => { skipped.add(field); updateChip(); input.focus(); }});
+    const chip = (field, label, what) => h('button', {type: 'button', class: 'chip tk-pchip', attrs: {'aria-label': 'Remove ' + what + ' (' + label + ') and keep the words in the title'},
+      onclick: () => { skipped.add(field); updateChip(); input.focus(); }}, icon(CHIP_IC[field], 15), h('span', {text: label}), icon('x', 13));
     if (p.due) kids.push(chip('due', 'Due ' + dueLabel({due: p.due}), 'date'));
     if (p.time) kids.push(chip('time', 'At ' + fmtHM(p.time), 'time'));
     if (p.repeat) kids.push(chip('repeat', 'Repeats ' + p.repeat, 'repeat'));
     if (p.priority !== 'normal') kids.push(chip('priority', p.priority === 'high' ? 'High priority' : 'Low priority', 'priority'));
     if (p.tag) kids.push(chip('tag', '#' + p.tag, 'tag'));
     if (p.estimate) kids.push(chip('estimate', '~' + fmtEst(p.estimate), 'estimate'));
-    if (!kids.length && raw.trim()) kids.push(h('span', {class: 'muted', text: 'No date. Try "tomorrow", "fri", "at 5pm", "~30m", "!" or "#tag".'}));
+    if (!kids.length && raw.trim()) kids.push(h('span', {class: 'muted tk-hint', text: 'No date. Try "tomorrow", "fri", "at 5pm", "~30m", "!" or "#tag".'}));
     chipEl.replaceChildren(...kids);
   }
   function quickAdd(e) {
@@ -371,11 +453,12 @@
     const sum = mine.reduce((a, t) => a + t.estimate, 0);
     if (!sum) { loadEl.replaceChildren(); return; }
     const known = calCheck && calCheck.date === today ? calCheck : null, over = known && sum > known.free;
-    loadEl.replaceChildren(h('div', {class: 'row small', style: 'gap:8px;margin-top:6px' + (over ? ';background:var(--red);color:#fff;padding:6px 12px' : ''), role: over ? 'alert' : 'status'},
+    loadEl.replaceChildren(h('div', {class: 'row small tk-load' + (over ? ' over' : ''), role: over ? 'alert' : 'status'},
+      icon(over ? 'alert' : 'clock', 16),
       h('span', {text: known ? (over ? 'Too much for today: ' + fmtEst(sum) + ' of tasks, only ' + fmtEst(known.free) + ' free on your calendar.' : fmtEst(sum) + ' of tasks fits in ' + fmtEst(known.free) + ' free today.')
         : fmtEst(sum) + ' of estimated tasks due today.'}),
       typeof PA.freeSlots === 'function' && typeof PA.calendarEvents === 'function' ? h('button', {class: 'ghost', type: 'button', text: known ? 'Check again' : 'Check against calendar', attrs: {'data-k': 'load:check'},
-        style: over ? 'color:#fff' : '', onclick: async e => {
+        onclick: async e => {
           e.target.disabled = true; e.target.textContent = 'Checking...';
           const events = await PA.calendarEvents();
           calCheck = {date: today, free: PA.freeSlots(events, today, 5, {from: '08:00', to: '21:00', after: new Date()}).reduce((a, g) => a + Math.round((g.end - g.start) / 60000), 0)};
@@ -392,28 +475,43 @@
       if (t.due < today) return true;
       return t.due === today && !!t.time && dueMs(t) - now <= 60 * 60000;
     }).sort(cmpDate).slice(0, 6);
-    stripEl.replaceChildren(...(soon.length ? [h('div', {role: 'status', style: 'background:var(--red);color:#fff;padding:10px 14px;margin-bottom:14px'},
-      h('strong', {text: 'Needs attention now'}),
-      h('ul', {class: 'list', style: 'margin-top:4px'}, soon.map(t => {
+    stripEl.replaceChildren(...(soon.length ? [h('div', {role: 'status', class: 'tk-strip'},
+      h('strong', {class: 'tk-strip-h'}, icon('bell', 16), h('span', {text: 'Needs attention now'})),
+      h('ul', {class: 'list'}, soon.map(t => {
         let when;
         if (t.due < today) when = 'overdue since ' + PA.fmtDate(t.due);
         else { const mins = Math.round((dueMs(t) - now) / 60000); when = mins <= 0 ? 'was due ' + fmtHM(t.time) : 'due in ' + mins + ' min'; }
-        return h('li', {style: 'padding:4px 0;border:0;gap:8px'}, h('span', {class: 'grow', text: t.title, style: 'overflow-wrap:anywhere'}), h('span', {class: 'small', text: when}));
+        return h('li', {}, h('span', {class: 'grow', text: t.title}), h('span', {class: 'small tk-when', text: when}));
       })))] : []));
   }
 
   /* ---------- list region ---------- */
-  const section = (title, items, cls) => h('section', {style: 'margin-bottom:18px'},
-    h('h3', {class: cls || '', text: title + ' (' + items.length + ')', style: 'margin-bottom:2px'}),
+  const GROUP_IC = {Overdue: 'alert', Today: 'sun', Tomorrow: 'sunrise', 'This week': 'calendar', Later: 'calendar-plus', 'No date': 'list'};
+  const section = (title, items, cls) => h('section', {class: 'card tk-group' + (cls ? ' ' + cls : '')},
+    h('h3', {}, h('span', {class: 'chip-ic'}, icon(GROUP_IC[title] || 'list', 16)), h('span', {text: title}), h('span', {class: 'tk-n', text: ' (' + items.length + ')'})),
     h('ul', {class: 'list'}, items.map(row)));
+  const svgEl = (tag, a) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in a) e.setAttribute(k, a[k]); return e; };
+  function art() {
+    const s = svgEl('svg', {viewBox: '0 0 96 96', width: 96, height: 96, 'aria-hidden': 'true', fill: 'none'});
+    s.append(svgEl('circle', {cx: 48, cy: 52, r: 34, fill: 'var(--ct)'}),
+      svgEl('circle', {cx: 48, cy: 52, r: 24, fill: 'var(--c)', opacity: '.9'}),
+      svgEl('path', {d: 'm37 52 8 8 15-17', stroke: 'var(--con)', 'stroke-width': 5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}),
+      svgEl('path', {d: 'M80 16v10M75 21h10', stroke: 'var(--cx)', 'stroke-width': 3, 'stroke-linecap': 'round'}),
+      svgEl('path', {d: 'M14 30v6M11 33h6', stroke: 'var(--cx)', 'stroke-width': 2.5, 'stroke-linecap': 'round'}),
+      svgEl('circle', {cx: 84, cy: 70, r: 3, fill: 'var(--cx)', opacity: '.6'}),
+      svgEl('circle', {cx: 12, cy: 70, r: 2.5, fill: 'var(--cx)', opacity: '.5'}));
+    return s;
+  }
+  const emptyState = (title, sub, withBtn) => h('div', {class: 'empty card tk-empty'}, art(), h('h3', {text: title}), h('p', {text: sub}),
+    withBtn ? h('button', {class: 'primary', type: 'button', text: 'Add a task', onclick: () => input.focus()}) : null);
 
   function render() {
     const focusKey = viewEl.contains(document.activeElement) ? document.activeElement.getAttribute('data-k') : null;
     const all = PA.store.all(LIST), today = PA.today();
     const tags = [...new Set(all.map(t => t.tag).filter(Boolean))].sort();
     if (tagFilter && !tags.includes(tagFilter)) tagFilter = '';
-    const mk = (val, label) => h('button', {class: tagFilter === val ? 'primary' : '', text: label, attrs: {'aria-pressed': tagFilter === val, 'data-k': 'tag:' + val},
-      style: 'min-height:44px;padding:0 12px', onclick: () => { tagFilter = val; render(); }});
+    const mk = (val, label) => h('button', {class: 'tk-tagbtn' + (tagFilter === val ? ' primary' : ''), text: label, attrs: {'aria-pressed': tagFilter === val, 'data-k': 'tag:' + val},
+      onclick: () => { tagFilter = val; render(); }});
     tagEl.replaceChildren(...(tags.length ? [mk('', 'All'), ...tags.map(x => mk(x, '#' + x))] : []));
 
     const q = search.trim().toLowerCase();
@@ -429,11 +527,13 @@
     ].filter(g => g[1].length);
     const doneAll = all.filter(t => t.done), done = vis.filter(t => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 30);
     const kids = groups.map(g => section(...g));
-    if (!groups.length) kids.push(h('p', {class: 'empty', text: all.length ? (open.length || !doneAll.length ? 'Nothing matches.' : 'All done.') : 'No tasks yet. Type one above and press Add.'}));
-    if (done.length) kids.push(h('details', {open: doneOpen, ontoggle: e => { doneOpen = e.target.open; }},
-      h('summary', {text: 'Done (' + done.length + ')', style: 'font-weight:700;cursor:pointer;min-height:44px;display:flex;align-items:center'}),
+    if (!groups.length) kids.push(!all.length ? emptyState('All clear', 'Nothing on your plate. Type a task above and press Add.', true)
+      : (open.length || !doneAll.length) ? emptyState('Nothing matches', 'Try a different search or tag.', false)
+      : emptyState('All clear', 'Everything is done. Enjoy the quiet.', true));
+    if (done.length) kids.push(h('details', {class: 'card tk-group tk-done', open: doneOpen, ontoggle: e => { doneOpen = e.target.open; }},
+      h('summary', {}, h('span', {class: 'chip-ic'}, icon('check-circle', 16)), h('span', {text: 'Done'}), h('span', {class: 'tk-n', text: ' (' + done.length + ')'}), icon('chevron-down', 18)),
       h('ul', {class: 'list'}, done.map(row)),
-      h('button', {class: 'danger', text: 'Clear done', style: 'margin-top:8px', onclick: async () => {
+      h('button', {class: 'danger', text: 'Clear done', style: 'margin:4px 0 12px', onclick: async () => {
         if (!await PA.confirm('Delete all ' + doneAll.length + ' completed tasks?', 'Clear done')) return;
         const gone = PA.store.all(LIST).filter(t => t.done);
         gone.forEach(t => PA.store.del(LIST, t.id));
@@ -445,7 +545,9 @@
 
     const overdue = all.filter(t => !t.done && t.due && t.due < today).length, n = dueNow().length;
     moveBtn.hidden = !overdue;
-    subEl.textContent = n ? n + ' due today or overdue' : 'Nothing due today.';
+    const doneToday = all.filter(t => t.done && t.doneAt && PA.dateStr(new Date(t.doneAt)) === today).length, total = doneToday + n;
+    subEl.textContent = n ? n + ' due today or overdue' : doneToday ? 'All clear. Nice work.' : 'Nothing due today.';
+    ringEl.replaceChildren(PA.ring(total ? doneToday / total : 0, {size: 72, label: total ? doneToday + '/' + total : '0'}));
     renderStrip();
   }
 
@@ -453,27 +555,28 @@
     id: 'tasks', label: 'Tasks', order: 20,
     mount(el) {
       viewEl = el;
+      if (!document.getElementById('tk-style')) document.head.append(h('style', {id: 'tk-style', text: TK_CSS}));
       input = h('input', {type: 'text', placeholder: 'Add a task, e.g. call mom tomorrow at 5pm', maxLength: 200, autocomplete: 'off',
         attrs: {'aria-label': 'New task', 'aria-describedby': 'tasks-chip'}, oninput: updateChip});
-      const mic = h('button', {type: 'button', text: 'Mic', hidden: true});
+      const mic = h('button', {type: 'button', class: 'icon tk-mic', hidden: true}, icon('mic', 20));
       if (typeof PA.dictation?.attach === 'function') {
         PA.dictation.attach(mic, {
           onPartial: text => chipEl.replaceChildren(h('span', {class: 'muted', text: String(text).slice(0, 200)})),
           onFinal: text => { input.value = (input.value + ' ' + text).trim().slice(0, 200); updateChip(); input.focus(); }});
       }
-      chipEl = h('div', {id: 'tasks-chip', class: 'row small', style: 'min-height:26px;gap:6px;margin:6px 0 12px', attrs: {'aria-live': 'polite'}});
+      chipEl = h('div', {id: 'tasks-chip', class: 'row small tk-chips', attrs: {'aria-live': 'polite'}});
       stripEl = h('div'); undoEl = h('div', {attrs: {'aria-live': 'polite'}});
-      subEl = h('p'); loadEl = h('div');
+      subEl = h('p'); loadEl = h('div'); ringEl = h('div', {class: 'tk-ring'});
       moveBtn = h('button', {text: 'Move overdue to today', hidden: true, onclick: moveOverdue});
-      tagEl = h('div', {class: 'row', style: 'gap:6px;margin-top:8px'});
-      listEl = h('div');
+      tagEl = h('div', {class: 'row tk-tags'});
+      listEl = h('div', {class: 'tk-list'});
       el.append(
-        h('div', {class: 'head'}, h('div', {}, h('h2', {text: 'Tasks'}), subEl, loadEl), h('div', {class: 'row'}, moveBtn)),
+        h('div', {class: 'head tk-head'}, h('div', {class: 'tk-ht'}, h('h2', {text: 'Tasks'}), subEl, loadEl), ringEl),
         stripEl,
-        h('form', {class: 'row', onsubmit: quickAdd}, input, mic, h('button', {class: 'primary', type: 'submit', text: 'Add'})),
-        chipEl, undoEl,
-        h('div', {style: 'margin-bottom:16px'},
-          h('input', {type: 'search', placeholder: 'Search tasks', attrs: {'aria-label': 'Search tasks'}, style: 'width:100%', oninput: e => { search = e.target.value; render(); }}),
+        h('form', {class: 'tk-add', onsubmit: quickAdd}, icon('plus', 22), input, mic, h('button', {class: 'primary', type: 'submit', text: 'Add'})),
+        chipEl, h('div', {class: 'row tk-mv'}, moveBtn), undoEl,
+        h('div', {class: 'tk-filter'},
+          h('input', {type: 'search', placeholder: 'Search tasks', attrs: {'aria-label': 'Search tasks'}, oninput: e => { search = e.target.value; render(); }}),
           tagEl),
         listEl);
       PA.store.on(LIST, () => { render(); PA.refreshBadges(); PA.emit('tasks:changed'); }); // fires on every change incl. first cloud load
@@ -483,13 +586,18 @@
     show() { render(); },
     badge() { return dueNow().length || null; },
     todayCard(el) {
+      if (!document.getElementById('tk-style')) document.head.append(h('style', {id: 'tk-style', text: TK_CSS}));
       const list = dueNow().sort((a, b) => (isOverdue(b) - isOverdue(a)) || cmpDate(a, b) || ((b.priority === 'high') - (a.priority === 'high')));
+      const today = PA.today(), doneToday = PA.store.all(LIST).filter(t => t.done && t.doneAt && PA.dateStr(new Date(t.doneAt)) === today).length, total = doneToday + list.length;
       el.replaceChildren(...[
-        h('h3', {text: 'Tasks today'}),
-        h('div', {class: 'big' + (list.some(isOverdue) ? ' accent' : ''), text: String(list.length)}),
-        list.length ? h('ul', {class: 'list'}, list.slice(0, 5).map(t => h('li', {},
-          checkbox(t, () => complete(t.id), 'card:' + t.id),
-          h('div', {class: 'grow'}, h('span', {text: t.title, style: 'overflow-wrap:anywhere'}), h('div', {class: 'row', style: 'gap:6px;margin-top:2px'}, chips(t)))))) : h('p', {class: 'muted', text: 'Nothing due. Enjoy it.'}),
+        h('h3', {}, h('span', {class: 'chip-ic'}, icon('list-checks', 16)), h('span', {text: 'Tasks today'})),
+        h('div', {class: 'tk-cardtop'},
+          PA.ring(total ? doneToday / total : 0, {size: 64, label: total ? doneToday + '/' + total : '0'}),
+          h('div', {}, h('div', {class: 'big' + (list.some(isOverdue) ? ' accent' : ''), text: String(list.length)}),
+            h('div', {class: 'small muted', text: list.length ? (list.some(isOverdue) ? 'due or overdue' : 'due today') : doneToday ? 'all clear' : 'nothing due'}))),
+        list.length ? h('ul', {class: 'list tk-cardlist'}, list.slice(0, 5).map(t => h('li', {class: 'tk-row'},
+          checkbox(t, e => finish(e, 'card:' + t.id, () => complete(t.id)), 'card:' + t.id),
+          h('div', {class: 'grow'}, h('span', {class: 'tk-title-s', text: t.title}), chips(t).length ? h('div', {class: 'tk-meta'}, chips(t)) : null)))) : h('p', {class: 'muted', text: 'Nothing due. Enjoy it.'}),
         list.length > 5 ? h('p', {class: 'small muted', text: '+' + (list.length - 5) + ' more'}) : null,
         h('button', {class: 'ghost', text: 'All tasks', style: 'padding:0', onclick: () => PA.go('tasks')})].filter(Boolean));
     },

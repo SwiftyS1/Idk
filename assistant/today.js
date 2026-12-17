@@ -10,7 +10,7 @@
   let events = null;        // latest normalized calendar events (null = not loaded yet)
   let inbox = null;         // latest {unread, important}
   let planning = false, aiOk = false;
-  let greetEl, dateEl, statusEl, noteEl, planBtn, planBox, gridEl, form;
+  let greetEl, dateEl, statusEl, noteEl, planBtn, planBox, gridEl, form, heroEl, skyEl, tilesEl, skyKey = '', ringShown = false;
   let routineEl, briefBtn, shutBtn, reviewBtn, briefBox, shutBox, reviewBox;
   let viewEl = null, briefBusy = false, shutOpen = false, review = null, reviewBusy = false, reflecting = false, reflection = '', reviewErr = '';
   let shutNote, reviewNote;   // persistent textareas so typing survives re-renders
@@ -58,18 +58,155 @@
     return out.sort((a, b) => a.due.localeCompare(b.due)).slice(0, 10);
   }
 
+
+  /* ---------- look: scoped styles (td-*), motion off under prefers-reduced-motion by app.css ---------- */
+  const STYLE = `
+.td-hero{position:relative;height:240px;border-radius:22px;overflow:hidden;margin:6px 0 0;isolation:isolate;color:var(--td-ink,#17181c)}
+.td-hero svg.td-sky{position:absolute;inset:0;width:100%;height:100%;z-index:-1;display:block}
+.td-hero .td-txt{padding:22px 22px 60px;max-width:min(560px,78%)}
+.td-hero h2{font-size:clamp(26px,6.4vw,38px);color:inherit;text-wrap:balance}
+.td-hero p{margin:6px 0 0;color:inherit}
+.td-date{font-size:14px;font-weight:600;opacity:.88}
+.td-status{font-size:15px;font-weight:700;margin-top:10px!important}
+.td-glow{transform-box:fill-box;transform-origin:center;animation:tdglow 5s ease-in-out infinite alternate}
+@keyframes tdglow{from{transform:scale(.94);opacity:.8}to{transform:scale(1.08);opacity:1}}
+.td-over{position:relative;z-index:1;margin:-44px 10px 0;display:grid;gap:12px}
+.td-over>div:empty{display:none}
+.td-over .card{box-shadow:var(--sh2)}
+.td-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.td-tile{background:var(--card);border-radius:var(--r3);padding:12px 10px 12px;box-shadow:var(--sh1),var(--sh1b);display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-height:112px}
+.td-tile .td-k{font-size:12px;font-weight:700;color:var(--muted)}
+.td-tile .td-v{font-size:15px;font-weight:800;line-height:1.2;letter-spacing:-.01em;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.td-tile .td-s{font-size:12px;color:var(--muted);line-height:1.25}
+.td-tile .ic{width:36px;height:36px}
+@media(min-width:760px){.td-tile{padding:16px;min-height:124px}.td-tile .td-v{font-size:19px}.td-tile .td-k,.td-tile .td-s{font-size:13px}.td-over{margin:-44px 24px 0}}
+.td-pills{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 16px}
+.td-pill{background:var(--card);box-shadow:var(--sh1),var(--sh1b);padding:0 16px 0 12px;color:var(--ink)}
+.td-pill svg{color:var(--cx)}
+.td-pill.primary{background:var(--c);color:var(--con)}
+.td-pill.primary svg{color:inherit}
+.td-card h3 .chip-ic{width:32px;height:32px;border-radius:50%;background:var(--ct);color:var(--cx);display:inline-grid;place-items:center}
+.td-tl{list-style:none;margin:6px 0 4px;padding:0}
+.td-tl>li{display:grid;grid-template-columns:48px 20px 1fr;column-gap:8px;align-items:start;min-height:56px;border:0;padding:0}
+.td-tl .tm{font-weight:700;font-size:14px;padding-top:1px;text-align:right;color:var(--ink)}
+.td-tl .rail{position:relative;align-self:stretch;display:flex;justify-content:center}
+.td-tl .rail::before{content:"";position:absolute;top:0;bottom:0;width:2px;background:var(--line)}
+.td-tl>li:first-child .rail::before{top:7px}
+.td-tl>li:last-child .rail::before{bottom:calc(100% - 17px)}
+.td-tl .dt{position:relative;margin-top:5px;width:14px;height:14px;border-radius:50%;background:var(--dc,var(--blue));box-shadow:0 0 0 4px var(--card)}
+.td-tl .bd{padding:0 0 14px}
+.td-tl .bd .t{font-weight:600;line-height:1.3}
+.td-tl li.now .tm{color:var(--dangerx)}
+.td-tl li.now .dt{background:var(--danger);box-shadow:0 0 0 4px var(--card),0 0 0 7px var(--dangert)}
+.td-tl li.now .bd{padding-bottom:8px}
+.td-tl li.now .bd .t{color:var(--dangerx);font-size:13px;font-weight:700}
+.td-top3{margin:6px 0 10px;padding:0;list-style:none;display:grid;gap:8px}
+.td-top3 li{display:flex;gap:10px;align-items:flex-start;background:var(--ct);border-radius:var(--r2);padding:10px 12px;font-weight:600}
+.td-top3 .n{flex:none;width:24px;height:24px;border-radius:50%;background:var(--c);color:var(--con);display:grid;place-items:center;font-size:13px;font-weight:800}
+.td-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:4px 0 8px}
+.td-stats div{background:var(--card2);border-radius:var(--r2);padding:10px 12px;display:flex;flex-direction:column}
+.td-stats .sn{font-size:24px;font-weight:800;line-height:1.1}
+.td-stats span{font-size:12px;font-weight:600;color:var(--muted)}
+.td-card h4{display:flex;align-items:center;gap:8px;font-size:15px}
+.td-card h4 svg{color:var(--cx)}
+.td-done{display:flex;align-items:center;gap:12px}
+`;
+  const NS = 'http://www.w3.org/2000/svg';
+  const sv = (tag, a, ...kids) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); for (const c of kids) if (c) e.append(c); return e; };
+  const chipIc = (name, tone) => h('span', {class: 'chip-ic', style: tone ? '--ct:var(--' + tone + '-t);--cx:var(--' + tone + '-x)' : ''}, PA.icon(name, 18));
+  const PHASES = {
+    dawn:  {top: '#ffc9a8', bot: '#fff0e0', ink: '#2b1a14', hills: ['#f7b79c', '#ee9d8f', '#d98285']},
+    day:   {top: '#4f9bf0', bot: '#d3ecff', ink: '#0d1b2e', hills: ['#9bdcab', '#69c58f', '#43aa75']},
+    dusk:  {top: '#3b2460', mid: '#93407a', bot: '#ff9677', ink: '#ffffff', hills: ['#8d3f69', '#6a2f60', '#4a2350']},
+    night: {top: '#0a1432', bot: '#27386f', ink: '#ffffff', hills: ['#2a3866', '#1c2650', '#121a3a']},
+  };
+  const phaseOf = hr => hr >= 21 || hr < 5 ? 'night' : hr < 11 ? 'dawn' : hr < 17 ? 'day' : 'dusk';
+  function buildSky(phase, hr) {
+    const P = PHASES[phase], night = phase === 'night';
+    const t = phase === 'night' ? ((hr + 3) % 24) / 8 : phase === 'dawn' ? (hr - 5) / 6 : phase === 'day' ? (hr - 11) / 6 : (hr - 17) / 4;
+    const x = 480 + Math.max(0, Math.min(1, t)) * 110;
+    const y = phase === 'day' ? 112 : phase === 'dusk' ? 150 : phase === 'dawn' ? 150 - Math.min(1, t) * 40 : 104;
+    const stops = [['0', P.top], ...(P.mid ? [['.55', P.mid]] : []), ['1', P.bot]];
+    const grad = sv('linearGradient', {id: 'tdsky', x1: 0, y1: 0, x2: 0, y2: 1}, ...stops.map(([o, c]) => sv('stop', {offset: o, 'stop-color': c})));
+    const gl = night ? '#dfe8ff' : phase === 'dusk' ? '#ffd0a0' : '#fff3c4';
+    const glow = sv('radialGradient', {id: 'tdglow'}, sv('stop', {offset: 0, 'stop-color': gl, 'stop-opacity': .95}), sv('stop', {offset: 1, 'stop-color': gl, 'stop-opacity': 0}));
+    const svg = sv('svg', {class: 'td-sky', viewBox: '0 0 800 240', preserveAspectRatio: 'xMidYMax slice', 'aria-hidden': 'true', focusable: 'false'},
+      sv('defs', {}, grad, glow), sv('rect', {width: 800, height: 240, fill: 'url(#tdsky)'}));
+    if (night) for (const [sx, sy, r] of [[420, 40, 1.6], [520, 70, 1.2], [610, 36, 1.8], [700, 78, 1.3], [340, 66, 1.2], [760, 30, 1.4], [460, 118, 1.1], [680, 130, 1.5]]) svg.append(sv('circle', {cx: sx, cy: sy, r, fill: '#fff', opacity: .8}));
+    if (phase === 'day' || phase === 'dawn') for (const [cx, cy, w] of [[380, 70, 54], [640, 56, 40]]) svg.append(sv('g', {fill: '#fff', opacity: phase === 'day' ? .85 : .6},
+      sv('ellipse', {cx, cy, rx: w, ry: w / 4}), sv('ellipse', {cx: cx + w * .4, cy: cy - w / 6, rx: w * .5, ry: w / 4}), sv('ellipse', {cx: cx - w * .45, cy: cy - w / 8, rx: w * .4, ry: w / 5})));
+    svg.append(sv('circle', {class: 'td-glow', cx: x, cy: y, r: 62, fill: 'url(#tdglow)'}));
+    if (night) svg.append(sv('circle', {cx: x, cy: y, r: 20, fill: '#f3f0e2'}), sv('circle', {cx: x + 9, cy: y - 5, r: 17, fill: P.top, opacity: .9}));
+    else svg.append(sv('circle', {cx: x, cy: y, r: 22, fill: phase === 'dusk' ? '#ffd9a8' : '#fff1b8'}));
+    svg.append(
+      sv('path', {d: 'M0 178 C110 140 230 146 340 176 S600 206 800 160 L800 240 L0 240Z', fill: P.hills[0]}),
+      sv('path', {d: 'M0 200 C140 168 250 176 380 202 S640 214 800 188 L800 240 L0 240Z', fill: P.hills[1]}),
+      sv('path', {d: 'M0 222 C120 206 260 214 400 224 S680 230 800 214 L800 240 L0 240Z', fill: P.hills[2]}));
+    return svg;
+  }
+  function renderSky(hr) {
+    const phase = phaseOf(hr), key = phase + (phase === 'night' ? '' : hr);
+    if (key === skyKey && skyEl.firstChild) return;
+    skyKey = key;
+    skyEl.replaceChildren(buildSky(phase, hr));
+    heroEl.style.setProperty('--td-ink', PHASES[phase].ink);
+  }
+  const doneToday = () => { const t0 = PA.parseDate(PA.today()).getTime(); return PA.store.all('tasks').filter(t => t.done && t.doneAt >= t0).length; };
+  const dueOpen = () => { const today = PA.today(); return openTasks().filter(t => t.due && t.due <= today); };
+  // Money left this month: budgets minus spending in budgeted categories (same idea as Money); falls back to total spent.
+  function moneyLeft() {
+    const ym = PA.today().slice(0, 7), budgets = PA.store.pref('money').budgets || {};
+    let spent = 0, budgeted = 0, spentB = 0;
+    for (const k of Object.keys(budgets)) budgeted += cents(budgets[k]);
+    for (const e of PA.store.all('money')) if (e.kind === 'expense' && typeof e.date === 'string' && e.date.slice(0, 7) === ym) {
+      const c = cents(e.amount); spent += c; if (budgets[e.category] != null) spentB += c;
+    }
+    return budgeted > 0 ? {left: (budgeted - spentB) / 100, budgeted: true} : {left: spent / 100, budgeted: false};
+  }
+  const whole = n => PA.money(Math.round(n)).replace(/\.\d\d$/, '');
+  function nextEvent() {
+    if (!Array.isArray(events)) return null;
+    const now = Date.now();
+    return todaysEvents().filter(e => !e.allDay && e.start instanceof Date && (e.end instanceof Date ? e.end.getTime() : e.start.getTime()) > now)
+      .sort((a, b) => a.start - b.start)[0] || false;
+  }
+  function inText(ms) {
+    const m = Math.round(ms / 60000);
+    return m <= 0 ? 'now' : m < 60 ? 'in ' + m + ' min' : 'in ' + Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '');
+  }
+  function renderTiles() {
+    const due = dueOpen().length, done = doneToday(), total = done + due;
+    const tile = (tone, icon, k, v, sub, lead) => h('div', {class: 'td-tile', style: '--c:var(--' + tone + ');--ct:var(--' + tone + '-t);--cx:var(--' + tone + '-x);--con:var(--' + tone + '-on)'},
+      lead || h('span', {class: 'ic'}, PA.icon(icon, 20)), h('span', {class: 'td-k', text: k}), h('span', {class: 'td-v', text: v}), sub ? h('span', {class: 's td-s', text: sub}) : null);
+    const ring = PA.ring(total ? done / total : 1, {size: 44, label: total ? done + '/' + total : '0'});
+    if (!ringShown) {
+      const f = ring.querySelector('.ring-fill'), target = f.getAttribute('stroke-dashoffset');
+      f.setAttribute('stroke-dashoffset', f.getAttribute('stroke-dasharray'));
+      requestAnimationFrame(() => requestAnimationFrame(() => f.setAttribute('stroke-dashoffset', target)));
+      ringShown = true;
+    }
+    const ne = nextEvent(), ml = moneyLeft();
+    tilesEl.replaceChildren(
+      tile('blue', 'check-circle', 'Tasks', total ? (due ? plural(due, 'task') + ' left' : 'All done') : 'Nothing due', total ? done + ' done today' : '', ring),
+      ne ? tile('rose', 'calendar', 'Next event', str(ne.title, 60) || 'Event', inText(ne.start.getTime() - Date.now()) + ' \u00b7 ' + PA.fmtTime(ne.start))
+        : tile('rose', 'calendar', 'Next event', events ? 'Nothing more today' : 'Not loaded', events ? 'Enjoy the room' : 'Open Calendar'),
+      tile('green', 'wallet', ml.budgeted ? 'Left this month' : 'Spent this month', whole(ml.left), ml.budgeted ? (ml.left < 0 ? 'Over budget' : 'in your budgets') : 'No budget set'));
+  }
+
   /* ---------- header ---------- */
   function renderHead() {
     const d = new Date(), hr = d.getHours(), name = str(profile().name, 40);
-    greetEl.textContent = (hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + (name ? ', ' + name : '') + '.';
+    renderSky(hr);
+    greetEl.textContent = (hr < 5 ? 'Still up' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + (name ? ', ' + name : '') + '.';
     dateEl.textContent = d.toLocaleDateString(undefined, {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'});
-    const today = PA.today(), open = openTasks(), undated = open.filter(t => !t.due).length;
-    const parts = [plural(open.filter(t => t.due && t.due <= today).length, 'task') + ' today'];
+    const today = PA.today(), open = openTasks(), undated = open.filter(t => !t.due).length, due = dueOpen().length;
+    const parts = [plural(due, 'task') + ' today'];
     if (undated) parts.push(undated + ' open, no date');
     if (events) parts.push(plural(todaysEvents().length, 'event'));
     if (inbox && typeof inbox.unread === 'number') parts.push(inbox.unread + ' unread');
-    statusEl.textContent = parts.join(' · ');
+    statusEl.textContent = hr >= 17 && !due && doneToday() ? 'All clear. Enjoy the evening.' : parts.join(' \u00b7 ');
     noteEl.hidden = PA.store.mode !== 'local';
+    renderTiles();
   }
 
   /* ---------- cards from other modules ---------- */
@@ -128,19 +265,29 @@
   function renderPlan(msg) {
     const p = savedPlan(), kids = [];
     planBtn.hidden = !aiOk || !!p || planning;
-    if (planning) kids.push(h('p', {}, h('span', {class: 'spin'}), ' Planning your day...'));
+    if (planning) kids.push(h('div', {class: 'card td-card'}, h('p', {}, h('span', {class: 'spin'}), ' Planning your day...'), h('div', {class: 'skeleton', style: 'height:14px;margin:8px 0'}), h('div', {class: 'skeleton', style: 'height:14px;width:70%;margin-bottom:12px'})));
     if (msg) kids.push(h('p', {class: 'err', text: msg}));
-    if (p) kids.push(h('div', {class: 'card'},
-      h('h3', {text: 'Your plan'}),
-      p.summary ? h('p', {text: p.summary, style: 'margin-top:8px'}) : null,
-      p.top3.length ? h('div', {}, h('strong', {text: 'Top 3'}), h('ol', {style: 'margin:4px 0 12px;padding-left:22px'}, p.top3.map(x => h('li', {text: x})))) : null,
-      p.blocks.length ? h('ul', {class: 'list'}, p.blocks.map(b => h('li', {},
-        h('strong', {text: b.time, style: 'min-width:52px;font-variant-numeric:tabular-nums'}),
-        h('div', {class: 'grow'}, h('div', {text: b.title, style: 'font-weight:600'}), b.why ? h('div', {class: 'small muted', text: b.why}) : null)))) : null,
-      h('div', {class: 'row', style: 'margin-top:10px'},
-        p.top3.length ? h('button', {text: 'Add top 3 as tasks', onclick: addTop3}) : null,
-        h('button', {text: 'Redo plan', disabled: planning, onclick: planMyDay}),
-        h('button', {text: 'Clear plan', onclick: () => { savePlan(null, ''); renderPlan(); }}))));
+    if (p) {
+      const nowHm = hm(new Date()), tone = b => /lunch|dinner|breakfast|meal|eat|coffee/i.test(b.title) ? 'sun' : /break|walk|rest|stretch|gym|exercise|run\b/i.test(b.title) ? 'green'
+        : /meeting|call|standup|sync|review|interview/i.test(b.title) ? 'rose' : /wind|sleep|bed|reflect|read/i.test(b.title) ? 'indigo' : 'blue';
+      const rows = []; let marked = false;
+      const nowRow = () => h('li', {class: 'now'}, h('div', {class: 'tm', text: nowHm}), h('div', {class: 'rail'}, h('span', {class: 'dt'})), h('div', {class: 'bd'}, h('div', {class: 't', text: 'Now'})));
+      p.blocks.forEach((b, i) => {
+        if (!marked && b.time > nowHm) { rows.push(nowRow()); marked = true; }
+        rows.push(h('li', {}, h('div', {class: 'tm', text: b.time}), h('div', {class: 'rail'}, h('span', {class: 'dt', style: '--dc:var(--' + tone(b) + ')'})),
+          h('div', {class: 'bd'}, h('div', {class: 't', text: b.title}), b.why ? h('div', {class: 'small muted', text: b.why}) : null)));
+      });
+      if (!marked && p.blocks.length && nowHm < '23:59') rows.push(nowRow());
+      kids.push(h('div', {class: 'card td-card'},
+        h('h3', {}, chipIc('list-checks', 'sun'), 'Your plan'),
+        p.summary ? h('p', {text: p.summary}) : null,
+        p.top3.length ? h('div', {}, h('strong', {text: 'Top 3'}), h('ol', {class: 'td-top3'}, p.top3.map((x, i) => h('li', {}, h('span', {class: 'n', text: i + 1, attrs: {'aria-hidden': 'true'}}), h('span', {text: x}))))) : null,
+        rows.length ? h('ul', {class: 'td-tl'}, rows) : null,
+        h('div', {class: 'row', style: 'margin:6px 0 12px'},
+          p.top3.length ? h('button', {text: 'Add top 3 as tasks', onclick: addTop3}) : null,
+          h('button', {text: 'Redo plan', disabled: planning, onclick: planMyDay}),
+          h('button', {text: 'Clear plan', onclick: () => { savePlan(null, ''); renderPlan(); }}))));
+    }
     planBox.replaceChildren(...kids);
   }
   function addTop3() {
@@ -198,8 +345,8 @@
     const hr = new Date().getHours(), p = PA.store.pref(PREF), sunday = new Date().getDay() === 0;
     const shutDone = p.shutdown && p.shutdown.date === PA.today();
     briefBtn.hidden = !aiOk;
-    shutBtn.className = hr >= 16 && !shutDone ? 'primary' : '';
-    reviewBtn.className = sunday ? 'primary' : '';
+    shutBtn.className = 'td-pill' + (hr >= 16 && !shutDone ? ' primary' : '');
+    reviewBtn.className = 'td-pill' + (sunday ? ' primary' : '');
     renderBrief(); renderShutdown(); renderReview();
   }
 
@@ -211,8 +358,9 @@
   function renderBrief(msg, live) {
     const text = live != null ? live : savedBrief();
     if (!briefBusy && !text && !msg) return briefBox.replaceChildren();
-    briefBox.replaceChildren(h('div', {class: 'card'}, h('h3', {text: 'Morning brief'}),
-      briefBusy && !text ? h('p', {}, h('span', {class: 'spin'}), ' Writing your brief...') : null,
+    briefBox.replaceChildren(h('div', {class: 'card td-card'}, h('h3', {}, chipIc('sunrise', 'sun'), 'Morning brief'),
+      briefBusy && !text ? h('div', {}, h('p', {}, h('span', {class: 'spin'}), ' Writing your brief...'),
+        h('div', {class: 'skeleton', style: 'height:14px;margin:8px 0'}), h('div', {class: 'skeleton', style: 'height:14px;width:80%;margin:8px 0'}), h('div', {class: 'skeleton', style: 'height:14px;width:60%;margin:8px 0 12px'})) : null,
       text ? aiBox(text) : null, errBox(msg),
       h('div', {class: 'row', style: 'margin-top:10px'},
         h('button', {text: 'Redo brief', disabled: briefBusy, onclick: () => morningBrief(true)}),
@@ -262,13 +410,13 @@
     const p = PA.store.pref(PREF), done = p.shutdown && p.shutdown.date === PA.today();
     if (!shutOpen) {
       const offer = new Date().getHours() >= 16 && !done;
-      return shutBox.replaceChildren(...(offer ? [h('div', {class: 'card'}, h('h3', {text: 'Wrap up the day'}),
+      return shutBox.replaceChildren(...(offer ? [h('div', {class: 'card td-card'}, h('h3', {}, chipIc('sunset', 'indigo'), 'Wrap up the day'),
         h('p', {class: 'small muted', text: 'Close out today\'s tasks and note your highlight.'}),
         h('button', {class: 'primary', text: 'Start evening shutdown', onclick: openShutdown}))]
-        : done && p.shutdown.note ? [h('div', {class: 'card'}, h('h3', {text: 'Today\'s highlight'}), h('p', {text: str(p.shutdown.note, 300)}))] : []));
+        : done && p.shutdown.note ? [h('div', {class: 'card td-card'}, h('h3', {}, chipIc('star', 'sun'), 'Today\'s highlight'), h('p', {text: str(p.shutdown.note, 300)}))] : []));
     }
     const rows = shutRows(), tomorrow = PA.addDays(PA.today(), 1);
-    shutBox.replaceChildren(h('div', {class: 'card'}, h('h3', {text: 'Evening shutdown'}),
+    shutBox.replaceChildren(h('div', {class: 'card td-card'}, h('h3', {}, chipIc('moon', 'indigo'), 'Evening shutdown'),
       rows.length ? h('ul', {class: 'list'}, rows.map(t => h('li', {style: 'flex-wrap:wrap'},
         h('div', {class: 'grow', style: 'min-width:140px'}, h('div', {text: t.title, style: 'font-weight:600'}),
           t.due < PA.today() ? h('span', {class: 'tag red', text: 'Overdue'}) : null, t.repeat ? h('span', {class: 'small muted', text: ' repeats: finish it in Tasks'}) : null),
@@ -277,7 +425,7 @@
           t.repeat ? null : h('button', {text: 'Done', attrs: {'aria-label': 'Done: ' + t.title, 'aria-pressed': 'false'}, style: 'min-height:44px;padding:0 12px', onclick: () => shutAct(t, {done: true, doneAt: Date.now()}, 'Done')}),
           h('button', {text: 'Tomorrow', attrs: {'aria-label': 'Move to tomorrow: ' + t.title, 'aria-pressed': 'false'}, style: 'min-height:44px;padding:0 12px', onclick: () => shutAct(t, {due: tomorrow}, 'Moved to tomorrow')}),
           h('button', {text: 'Someday', attrs: {'aria-label': 'Someday: ' + t.title, 'aria-pressed': 'false'}, style: 'min-height:44px;padding:0 12px', onclick: () => shutAct(t, {due: ''}, 'Someday')}))))))  
-        : h('p', {class: 'muted', text: 'Nothing left open for today.'}),
+        : h('div', {class: 'td-done'}, chipIc('check-circle', 'green'), h('p', {class: 'muted', style: 'margin:0', text: 'Nothing left open for today.'})),
       h('form', {style: 'margin-top:12px', onsubmit: ev => { ev.preventDefault(); saveShutdown(); }},
         h('label', {}, 'Highlight of the day', h('div', {}, shutNote)),
         h('div', {class: 'row', style: 'margin-top:10px'},
@@ -321,10 +469,12 @@
     renderReview();
   }
   function renderReview() {
-    if (reviewBusy) return reviewBox.replaceChildren(h('div', {class: 'card'}, h('h3', {text: 'Weekly review'}), h('p', {}, h('span', {class: 'spin'}), ' Gathering your week...')));
+    if (reviewBusy) return reviewBox.replaceChildren(h('div', {class: 'card td-card'}, h('h3', {}, chipIc('list-checks', 'blue'), 'Weekly review'), h('p', {}, h('span', {class: 'spin'}), ' Gathering your week...')));
     if (!review) return reviewBox.replaceChildren();
     const r = review, m = r.money, list = (items, empty, fn) => items.length ? h('ul', {class: 'list'}, items.slice(0, 12).map(fn)) : h('p', {class: 'muted small', text: empty});
-    reviewBox.replaceChildren(h('div', {class: 'card'}, h('h3', {text: 'Weekly review'}),
+    const stat = (n, l) => h('div', {}, h('strong', {class: 'sn', text: n}), h('span', {text: l}));
+    reviewBox.replaceChildren(h('div', {class: 'card td-card'}, h('h3', {}, chipIc('list-checks', 'blue'), 'Weekly review'),
+      h('div', {class: 'td-stats'}, stat(r.done.length, 'finished'), stat(r.slipped.length, 'slipped'), stat(r.upcoming.length, 'coming up')),
       h('h4', {text: 'Done in the last 7 days (' + r.done.length + ')', style: 'margin:12px 0 4px'}), list(r.done, 'Nothing completed yet.', x => h('li', {text: x})),
       h('h4', {text: 'Slipped (' + r.slipped.length + ')', style: 'margin:12px 0 4px'}),
       list(r.slipped, 'Nothing overdue.', x => h('li', {}, h('div', {class: 'grow', text: x.title}), h('span', {class: 'tag red', text: PA.fmtDate(x.due)}))),
@@ -384,7 +534,7 @@
       goals: h('textarea', {maxLength: 600, placeholder: 'What are you working toward?'}),
     };
     f.root = h('details', {style: 'margin-top:20px'},
-      h('summary', {text: 'About me (helps Claude plan)', style: 'font-weight:700;cursor:pointer;min-height:44px;display:flex;align-items:center;border:2px solid var(--line);padding:0 12px'}),
+      h('summary', {text: 'About me (helps Claude plan)', style: 'font-weight:700;cursor:pointer;min-height:44px;display:flex;align-items:center;background:var(--card);border-radius:var(--r2);box-shadow:var(--sh1);padding:0 16px'}),
       h('form', {onsubmit: saveProfile, style: 'max-width:520px'},
         h('p', {class: 'small muted', text: 'Used in the greeting and when Claude plans your day.'}),
         field('Name', f.name),
@@ -398,20 +548,23 @@
     id: 'today', label: 'Today', order: 10,
     mount(el) {
       viewEl = el;
-      greetEl = h('h2'); dateEl = h('p'); statusEl = h('p', {style: 'color:var(--ink);font-weight:700'});
+      greetEl = h('h2'); dateEl = h('p', {class: 'td-date'}); statusEl = h('p', {class: 'td-status'});
+      skyEl = h('div'); skyEl.style.display = 'contents';
+      heroEl = h('div', {class: 'td-hero'}, skyEl, h('div', {class: 'td-txt'}, greetEl, dateEl, statusEl));
+      tilesEl = h('div', {class: 'td-tiles'});
       noteEl = h('p', {class: 'note', text: 'Saved in this browser only.', hidden: true});
-      planBtn = h('button', {class: 'primary', text: 'Plan my day', hidden: true, onclick: planMyDay});
+      planBtn = h('button', {class: 'td-pill primary', hidden: true, onclick: planMyDay}, PA.icon('sparkle', 18), 'Plan my day');
       planBox = h('div', {attrs: {'aria-live': 'polite'}, style: 'margin-bottom:16px'});
-      briefBtn = h('button', {text: 'Morning brief', hidden: true, onclick: () => morningBrief(false)});
-      shutBtn = h('button', {text: 'Evening shutdown', onclick: openShutdown});
-      reviewBtn = h('button', {text: 'Weekly review', onclick: openReview});
-      routineEl = h('div', {class: 'row', style: 'margin-bottom:16px'}, briefBtn, shutBtn, reviewBtn);
+      briefBtn = h('button', {class: 'td-pill', hidden: true, onclick: () => morningBrief(false)}, PA.icon('sunrise', 18), 'Morning brief');
+      shutBtn = h('button', {class: 'td-pill', onclick: openShutdown}, PA.icon('moon', 18), 'Evening shutdown');
+      reviewBtn = h('button', {class: 'td-pill', onclick: openReview}, PA.icon('list-checks', 18), 'Weekly review');
+      routineEl = h('div', {class: 'td-pills'}, planBtn, briefBtn, shutBtn, reviewBtn);
       briefBox = h('div'); shutBox = h('div', {style: 'margin-bottom:16px'}); reviewBox = h('div', {style: 'margin-bottom:16px'});
       shutNote = h('input', {type: 'text', maxLength: 300, style: 'width:100%', placeholder: 'One line'});
       reviewNote = h('textarea', {maxLength: 600, placeholder: 'What do you want to remember about this week?'});
       gridEl = h('div', {class: 'grid'});
       form = buildForm();
-      el.append(h('div', {class: 'head'}, h('div', {}, greetEl, dateEl, statusEl), h('div', {class: 'row'}, planBtn)), noteEl, routineEl, planBox, briefBox, shutBox, reviewBox, gridEl, form.root);
+      el.append(h('style', {text: STYLE}), heroEl, h('div', {class: 'td-over'}, briefBox, tilesEl), noteEl, routineEl, planBox, shutBox, reviewBox, gridEl, form.root);
       PA.on('calendar:events', d => { events = Array.isArray(d) ? d : []; refresh(); });
       PA.on('inbox:summary', d => { inbox = d || null; refresh(); });
       PA.on('tasks:changed', refresh);

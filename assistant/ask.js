@@ -2,9 +2,72 @@
 {
   'use strict';
   const h = PA.h;
-  const EXAMPLES = ['When is my dentist appointment?', 'What did Maya say about the budget?', 'How much did I spend on groceries?', 'Find my lease'];
+  const EXAMPLES = [{q: 'When is my dentist appointment?', icon: 'calendar'}, {q: 'What did Maya say about the budget?', icon: 'mail'},
+    {q: 'How much did I spend on groceries?', icon: 'wallet'}, {q: 'Find my lease', icon: 'file'}];
   const GROUPS = [{id: 'drive', label: 'Drive', server: 'Google Drive'}, {id: 'mail', label: 'Email', server: 'Gmail'},
     {id: 'tasks', label: 'Tasks'}, {id: 'money', label: 'Money'}];
+  // Source type -> icon, section colour (tint + text colour from app.css tokens) and the tab to open.
+  const TYPE_LOOK = {
+    Drive: {icon: 'file', tt: 'var(--blue-t)', tx: 'var(--blue-x)'},
+    Email: {icon: 'mail', tt: 'var(--teal-t)', tx: 'var(--teal-x)'},
+    Task: {icon: 'list-checks', tt: 'var(--sun-t)', tx: 'var(--sun-x)', tab: 'tasks'},
+    Money: {icon: 'wallet', tt: 'var(--green-t)', tx: 'var(--green-x)', tab: 'money'},
+  };
+  const CSS = `
+.ask-hero{display:flex;flex-direction:column;align-items:center;text-align:center;padding:14px 8px 20px}
+.ask-hero-ic{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:var(--indigo-t);color:var(--indigo-x);margin-bottom:14px}
+.ask-hero h2{font-size:clamp(28px,6.4vw,36px);font-weight:800;letter-spacing:-.02em;margin:0 0 8px;color:var(--ink)}
+.ask-hero p{margin:0;color:var(--muted);font-size:15px;max-width:36ch}
+.ask-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 18px}
+.ask-field{flex:1 1 280px;min-width:0;display:flex;align-items:center;gap:10px;min-height:60px;padding:0 18px;border-radius:24px;background:var(--card);color:var(--muted);box-shadow:var(--sh1),var(--sh1b);transition:box-shadow .16s var(--ease)}
+.ask-field:focus-within{box-shadow:0 0 0 2px var(--indigo),0 0 0 6px var(--indigo-t)}
+.ask-field svg{flex:none}
+.ask-field input{flex:1 1 0;min-width:0;min-height:56px;padding:0;border:0;border-radius:0;background:transparent;color:var(--ink);font-size:17px;box-shadow:none;outline:none}
+.ask-field input::placeholder{color:var(--muted)}
+button.ask-mic{flex:none;width:56px;min-width:56px;height:56px;padding:0;border-radius:50%;background:var(--card);color:var(--indigo-x);box-shadow:var(--sh1),var(--sh1b)}
+button.ask-mic:hover{background:var(--card);box-shadow:var(--sh1),var(--sh1b)}
+button.ask-mic[aria-pressed=true]{background:var(--indigo);color:var(--indigo-on)}
+button.ask-go{min-height:56px;padding:0 28px;font-size:16px;font-weight:700;border-radius:999px}
+.ask-h{font-size:15px;font-weight:700;color:var(--ink);margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.ask-h .note{font-weight:500}
+.ask-sec{margin-top:22px}
+.ask-chips{display:flex;flex-wrap:wrap;gap:8px}
+.ask-chips .chip{padding:0 14px 0 12px}
+.ask-prompt-l{margin:0 0 10px;color:var(--muted);font-size:14px;font-weight:600}
+.ask-ans{background:var(--indigo-t);border-radius:var(--r3);padding:18px 18px 16px;box-shadow:var(--sh1),var(--sh1b)}
+.ask-ans-l{display:flex;align-items:center;gap:8px;color:var(--indigo-x);font-weight:700;font-size:14px;margin-bottom:8px}
+.ask-ans-l svg{flex:none}
+.ask-ans .ai{background:none;padding:0;border-radius:0;color:var(--ink);font-size:17px;line-height:1.6}
+.ask-ans .ai::before{content:none}
+.ask-cites{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.ask-cites:empty{display:none}
+button.ask-cite{min-width:44px;min-height:44px;padding:0 12px;border-radius:999px;background:var(--card);color:var(--indigo-x);font-size:14px;font-weight:700;box-shadow:var(--sh1)}
+button.ask-cite:hover{background:var(--card);box-shadow:inset 0 0 0 1.5px var(--indigo-x)}
+ul.list.ask-cards{display:grid;gap:10px}
+ul.list.ask-cards>li{display:flex;align-items:center;gap:12px;min-height:0;padding:12px 8px 12px 12px;border:0;border-radius:var(--r2);background:var(--card);box-shadow:var(--sh1),var(--sh1b)}
+.ask-tic{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;background:var(--tt);color:var(--tx)}
+.ask-src-n{flex:none;min-width:18px;font-size:12px;font-weight:700;color:var(--muted);text-align:center}
+.ask-src-body{flex:1 1 0;min-width:0}
+.ask-src-t{display:block;font-size:15px;font-weight:600;color:var(--ink);overflow-wrap:anywhere;line-height:1.3}
+.ask-src-m{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:3px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+a.ask-open,button.ask-open{flex:none;width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;background:var(--card2);color:var(--ink);display:inline-grid;place-items:center;box-shadow:none}
+button.ask-open:hover{background:var(--card2)}
+.ask-skel{display:grid;gap:10px}
+.ask-skel-row{display:flex;align-items:center;gap:12px;padding:12px;border-radius:var(--r2);background:var(--card);box-shadow:var(--sh1),var(--sh1b)}
+.ask-skel-row .skeleton{border-radius:999px}
+.ask-skel-c{width:40px;height:40px;flex:none;border-radius:50%!important}
+.ask-skel-l{flex:1 1 0;display:grid;gap:8px}
+.ask-skel-l span{height:12px}
+.ask-skel-l span:last-child{width:55%;height:10px}
+.ask-empty{padding:18px 8px}
+@media (max-width:519px){.ask-field{flex-basis:100%}button.ask-go{flex:1 1 0}}
+`;
+
+  function ic(name, size) { return PA.icon ? PA.icon(name, size) : null; }
+  function ensureCss() {
+    if (document.getElementById('ask-style')) return;
+    document.head.append(h('style', {id: 'ask-style', text: CSS}));
+  }
   const STOP = new Set(('a an the and or but if of to in on at by for with about from into over after before is are was were be been am do does did ' +
     'have has had i me my mine we our you your he she it its they them their this that these those what whats when where which who whom whose why how ' +
     'much many can could would should will shall may might must not no yes any some all find show tell give get got look please there here than then ' +
@@ -16,7 +79,7 @@
 
   const str = (v, n = 300) => (typeof v === 'string' ? v : '').slice(0, n);
   const recent = () => { const r = PA.store.pref('ask')?.recent; return Array.isArray(r) ? r.filter(x => typeof x === 'string') : []; };
-  const link = (url, text) => { const u = PA.safeUrl(url); return u ? h('a', {href: u, target: '_blank', rel: 'noopener', text}) : null; };
+  const link = (url, label) => { const u = PA.safeUrl(url); return u ? h('a', {href: u, target: '_blank', rel: 'noopener', class: 'ask-open', attrs: {'aria-label': 'Open ' + label}}, ic('arrow-up-right', 18)) : null; };
   const dateOf = v => { const d = new Date(v); return isNaN(d) ? '' : PA.fmtDate(PA.dateStr(d)); };
 
   /* ---------- key words (local) ---------- */
@@ -55,32 +118,52 @@
 
   /* ---------- render ---------- */
   function sourceBlock(g, st) {
-    const head = h('h3', {text: g.label});
-    if (st.pending) return h('section', {}, head, h('p', {class: 'muted small'}, h('span', {class: 'spin'}), ' Searching…'));
-    if (st.err) return h('section', {}, head, h('div', {class: 'err', text: st.err}));
-    if (!st.items.length) return h('section', {}, head, h('p', {class: 'muted small', text: 'Nothing found.'}));
-    return h('section', {}, head, h('ul', {class: 'list'}, st.items.map(s => {
-      const a = link(s.url, 'Open');
-      return h('li', {},
-        h('div', {class: 'grow', style: 'min-width:0'},
-          h('div', {}, h('span', {class: 'tag', text: `[${s.n}] ${s.type}`}), ' ', h('b', {text: s.title})),
-          h('div', {class: 'small muted', text: [s.date, s.text].filter(Boolean).join(' · '), style: 'overflow-wrap:anywhere'})),
-        a && h('div', {style: 'flex:none'}, a));
+    const head = h('h3', {class: 'ask-h', text: g.label});
+    if (st.pending) return h('section', {class: 'ask-sec'}, head, h('div', {class: 'ask-skel', attrs: {'aria-hidden': 'true'}},
+      [0, 1].map(() => h('div', {class: 'ask-skel-row'}, h('span', {class: 'skeleton ask-skel-c'}),
+        h('div', {class: 'ask-skel-l'}, h('span', {class: 'skeleton'}), h('span', {class: 'skeleton'}))))));
+    if (st.err) return h('section', {class: 'ask-sec'}, head, h('div', {class: 'err', text: st.err}));
+    if (!st.items.length) return h('section', {class: 'ask-sec'}, head, h('p', {class: 'muted small', text: 'Nothing found.'}));
+    return h('section', {class: 'ask-sec'}, head, h('ul', {class: 'list ask-cards'}, st.items.map(s => {
+      const look = TYPE_LOOK[s.type] || TYPE_LOOK.Task;
+      const a = link(s.url, s.title) || (look.tab ? h('button', {type: 'button', class: 'ask-open', attrs: {'aria-label': 'Open in ' + g.label},
+        onclick: () => PA.go(look.tab)}, ic('arrow-up-right', 18)) : null);
+      return h('li', {id: 'ask-src-' + s.n, style: `--tt:${look.tt};--tx:${look.tx}`},
+        h('span', {class: 'ask-tic', attrs: {'aria-hidden': 'true'}}, ic(look.icon, 20)),
+        h('div', {class: 'ask-src-body'},
+          h('b', {class: 'ask-src-t', text: s.title}),
+          h('div', {class: 'ask-src-m', text: [s.type, s.date, s.text].filter(Boolean).join(' · ')})),
+        a);
     })));
   }
   function renderSources(state) {
     let n = 0;
     for (const g of GROUPS) for (const s of state[g.id].items || []) s.n = ++n;
-    srcEl.replaceChildren(h('h3', {text: 'Sources'}), ...GROUPS.map(g => sourceBlock(g, state[g.id])));
+    const busy = GROUPS.some(g => state[g.id].pending);
+    srcEl.setAttribute('aria-busy', busy ? 'true' : 'false');
+    srcEl.replaceChildren(h('h3', {class: 'ask-h', text: 'Sources'}), ...GROUPS.map(g => sourceBlock(g, state[g.id])));
   }
 
   function renderChips() {
     const r = recent();
-    chipsEl.replaceChildren(...(r.length ? [] : [h('p', {class: 'muted small', text: 'Try one of these:'}),
-      h('div', {class: 'row'}, EXAMPLES.map(q => h('button', {type: 'button', text: q, onclick: () => ask(q)})))]));
-    recentEl.replaceChildren(...(r.length ? [h('h3', {text: 'Recent questions'}),
-      h('div', {class: 'row'}, r.map(q => h('button', {type: 'button', class: 'chip', text: q, onclick: () => ask(q)})),
+    chipsEl.replaceChildren(...(r.length ? [] : [h('p', {class: 'ask-prompt-l', text: 'Try one of these'}),
+      h('div', {class: 'ask-chips'}, EXAMPLES.map(x => h('button', {type: 'button', class: 'chip', onclick: () => ask(x.q)},
+        ic(x.icon, 16), h('span', {text: x.q}))))]));
+    recentEl.replaceChildren(...(r.length ? [h('h3', {class: 'ask-h', text: 'Recent questions'}),
+      h('div', {class: 'ask-chips'}, r.map(q => h('button', {type: 'button', class: 'chip', onclick: () => ask(q)},
+        ic('clock', 16), h('span', {text: q}))),
         h('button', {type: 'button', class: 'ghost', text: 'Clear', onclick: () => PA.store.setPref('ask', {recent: []})}))] : []));
+  }
+
+  // Numbered citation chips under the answer: only numbers that match a listed source; tap scrolls to that source.
+  function renderCites(cites, text, items) {
+    const nums = [...new Set([...String(text || '').matchAll(/\[(\d{1,2})\]/g)].map(m => +m[1]))]
+      .filter(n => items.some(s => s.n === n));
+    cites.replaceChildren(...nums.map(n => {
+      const s = items.find(x => x.n === n);
+      return h('button', {type: 'button', class: 'ask-cite', text: String(n), attrs: {'aria-label': `Source ${n}: ${s.title}`},
+        onclick: () => { const el = document.getElementById('ask-src-' + n); if (el) el.scrollIntoView({block: 'center', behavior: 'smooth'}); }});
+    }));
   }
 
   /* ---------- ask ---------- */
@@ -107,7 +190,7 @@
     ansEl.replaceChildren();
     if (!words.length) {
       srcEl.replaceChildren();
-      ansEl.replaceChildren(h('p', {class: 'empty', text: 'Add a few more words about what you are looking for.'}));
+      ansEl.replaceChildren(h('p', {class: 'empty ask-empty', text: 'Add a few more words about what you are looking for.'}));
       return;
     }
     const state = {};
@@ -120,10 +203,12 @@
       done(tasks, Promise.resolve(searchTasks(words))), done(money, Promise.resolve(searchMoney(words)))]);
     if (mine !== run) return;
     const items = GROUPS.flatMap(g => state[g.id].items);
-    if (!items.length) { ansEl.replaceChildren(h('p', {class: 'empty', text: "I couldn't find that in your Drive, email, tasks or money."})); return; }
+    if (!items.length) { ansEl.replaceChildren(h('p', {class: 'empty ask-empty', text: "I couldn't find that in your Drive, email, tasks or money."})); return; }
     if (!(await PA.ai.available().catch(() => false)) || mine !== run) return;
     const box = h('div', {class: 'ai', attrs: {'aria-live': 'polite'}, text: 'Thinking…'});
-    ansEl.replaceChildren(h('h3', {text: 'Answer'}), box);
+    const cites = h('div', {class: 'ask-cites'});
+    ansEl.replaceChildren(h('div', {class: 'ask-ans'},
+      h('div', {class: 'ask-ans-l'}, ic('sparkle', 18), h('span', {text: 'Claude'})), box, cites));
     try {
       let fileText = null;
       const top = state.drive.items[0];
@@ -136,7 +221,7 @@
       }
       if (mine !== run) return;
       const text = await PA.ai.ask(buildPrompt(question, items, fileText), {signal, onText: t => { if (mine === run) box.textContent = t; }});
-      if (mine === run) box.textContent = text || "I couldn't find that.";
+      if (mine === run) { box.textContent = text || "I couldn't find that."; renderCites(cites, text, items); }
     } catch (e) {
       if (mine === run && e?.code !== 'cancelled' && e?.name !== 'AbortError') box.replaceChildren(h('span', {class: 'accent', text: PA.ai.errText(e)}));
     }
@@ -145,14 +230,18 @@
   PA.register({
     id: 'ask', label: 'Ask', order: 60,
     mount(el) {
-      input = h('input', {type: 'text', maxLength: 300, placeholder: 'Ask about your stuff', attrs: {'aria-label': 'Your question', autocomplete: 'off'}, style: 'flex:1;min-width:0;font-size:1.1rem'});
-      const mic = h('button', {type: 'button', class: 'icon', hidden: true, text: 'Mic', attrs: {'aria-label': 'Dictate your question'}});
-      const form = h('form', {class: 'row', style: 'flex-wrap:wrap;margin-bottom:16px', onsubmit: e => { e.preventDefault(); ask(input.value); }},
-        input, mic, h('button', {type: 'submit', class: 'primary', text: 'Ask'}));
-      chipsEl = h('div'); recentEl = h('div', {style: 'margin-top:16px'});
-      srcEl = h('div', {style: 'margin-top:16px'}); ansEl = h('div', {style: 'margin-top:16px'});
-      el.append(h('div', {class: 'head'}, h('div', {}, h('h2', {text: 'Ask'}),
-        h('p', {text: 'Searches your Drive, email, tasks and money. Nothing is sent or changed.'}))),
+      ensureCss();
+      input = h('input', {type: 'text', maxLength: 300, placeholder: 'Ask about your stuff', attrs: {'aria-label': 'Your question', autocomplete: 'off'}});
+      const mic = h('button', {type: 'button', class: 'icon ask-mic', hidden: true, attrs: {'aria-label': 'Dictate your question'}}, ic('mic', 22));
+      const form = h('form', {class: 'ask-bar', onsubmit: e => { e.preventDefault(); ask(input.value); }},
+        h('label', {class: 'ask-field'}, ic('search', 22), input),
+        mic, h('button', {type: 'submit', class: 'primary ask-go', text: 'Ask'}));
+      chipsEl = h('div'); recentEl = h('div', {class: 'ask-sec'});
+      srcEl = h('div', {class: 'ask-sec'}); ansEl = h('div', {class: 'ask-sec'});
+      el.append(h('div', {class: 'ask-hero'},
+          h('span', {class: 'ask-hero-ic', attrs: {'aria-hidden': 'true'}}, ic('sparkle', 30)),
+          h('h2', {text: 'Ask anything about your stuff'}),
+          h('p', {text: 'Searches your Drive, email, tasks and money. Nothing is sent or changed.'})),
         form, chipsEl, ansEl, srcEl, recentEl);
       if (typeof PA.dictation?.attach === 'function') {
         let said = '';

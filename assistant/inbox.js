@@ -9,26 +9,100 @@
     {id: 'followups', label: 'Follow-ups', q: 'in:sent newer_than:14d older_than:3d'},
   ];
   const BUNDLES = [
-    {id: 'people', title: 'People'},
-    {id: 'bills', title: 'Bills & receipts'},
-    {id: 'updates', title: 'Updates'},
-    {id: 'promos', title: 'Newsletters & promos'},
+    {id: 'people', title: 'People', icon: 'mail'},
+    {id: 'bills', title: 'Bills & receipts', icon: 'receipt'},
+    {id: 'updates', title: 'Updates', icon: 'bundle'},
+    {id: 'promos', title: 'Newsletters & promos', icon: 'bundle'},
   ];
   const BILLS_RE = /receipt|invoice|bill|payment|statement|order|renewal/i;
   const BTN44 = 'min-height:44px;';
   const SECTIONS = [
-    {id: 'needs', title: 'Needs you', empty: 'Nothing needs you here.'},
-    {id: 'updates', title: 'Updates'},
-    {id: 'promos', title: 'Promotions & social', collapsed: true},
+    {id: 'needs', title: 'Needs you', icon: 'inbox', empty: 'Nothing needs you here.'},
+    {id: 'updates', title: 'Updates', icon: 'bundle'},
+    {id: 'promos', title: 'Promotions & social', icon: 'bundle', collapsed: true},
   ];
+  // Inbox section colour (teal). The reader and nudge sheets live outside #view-inbox, so they set it themselves.
+  const TEAL = '--c:var(--teal);--ct:var(--teal-t);--cx:var(--teal-x);--con:var(--teal-on)';
   const NO_MCP = 'Gmail is only available when this page is open on claude.ai with Gmail connected.';
+
+  // Avatar colours: a fixed palette, hashed from the sender name. Text on each colour is white or
+  // dark ink, whichever has the higher contrast (for any colour the better of the two is at least 4.5:1).
+  const PALETTE = ['#d9480f', '#2b8a3e', '#1c7ed6', '#7048e8', '#c2255c', '#0c8599', '#9c6b00', '#5c5fd6'];
+  const INK = '#17181c';
 
   let viewId = 'unread', mailId = 'unread';   // mailId: last non-follow-ups view (feeds badge, Today card)
   const cache = {};          // viewId -> {threads, token, at}
   let busy = false, err = '', noMcp = false, bundled = false;
-  let root, headP, listEl, viewsEl, groupBtn, toggleRow;
+  let root, headP, listEl, viewsEl, groupBtn, groupLbl, toggleRow;
   const myTally = {};        // address -> times seen as a recipient of inbox mail
   const sentTally = {};      // address -> times seen as the sender of a sent-mail thread
+
+  /* ---------- styles (scoped by the ix- class prefix; injected once) ---------- */
+  const CSS = `
+.ix-row{position:relative;display:flex;gap:12px;align-items:flex-start;padding:12px 16px;min-width:0}
+.ix-list{list-style:none;margin:0;padding:0}
+.ix-list>li+li{border-top:1px solid var(--line)}
+.ix-card{background:var(--card);border-radius:var(--r3);box-shadow:var(--sh1),var(--sh1b);overflow:hidden;margin:14px 0 0}
+.ix-sec{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0;padding:14px 14px 10px 16px;list-style:none;cursor:default}
+.ix-chip{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--ct);color:var(--cx);flex:none}
+.ix-title{flex:1 1 150px;min-width:0;margin:0;font-size:17px;font-weight:700;overflow-wrap:anywhere}
+.ix-av{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;flex:none;font-size:14px;font-weight:700;line-height:1;letter-spacing:.02em;user-select:none}
+.ix-av.lg{width:48px;height:48px;font-size:16px}
+.ix-av.sm{width:32px;height:32px;font-size:12px}
+.ix-body{flex:1 1 0;min-width:0}
+.ix-top{display:flex;align-items:center;gap:8px;min-width:0}
+.ix-from{flex:1 1 0;min-width:0;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ix-unread .ix-from{font-weight:800}
+.ix-dot{width:8px;height:8px;border-radius:50%;background:var(--c);flex:none}
+.ix-time{font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.ix-side{flex:none;display:flex;flex-direction:column;align-items:flex-end;position:relative;z-index:2}
+.ix-subj{display:block;width:100%;min-height:0;margin:2px 0 0;padding:0;border:0;border-radius:6px;background:none;box-shadow:none;color:var(--ink);font:500 15px/1.35 var(--font);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;justify-content:flex-start}
+.ix-subj::after{content:"";position:absolute;inset:0}
+.ix-subj:hover{background:none;box-shadow:none;text-decoration:underline;text-underline-offset:3px}
+.ix-subj.ix-clamp{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.ix-unread .ix-subj{font-weight:700}
+.ix-snip{margin-top:2px;font-size:14px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ix-gl{display:inline-flex;align-items:center;min-height:44px;padding:0 4px;font-size:13px;font-weight:600;color:var(--cx);text-decoration:none}
+.ix-gl:hover{text-decoration:underline}
+.ix-pill{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border:0;border-radius:999px;background:var(--ct);color:var(--cx);font:600 15px/1 var(--font);text-decoration:none;cursor:pointer;box-shadow:none}
+.ix-pill:hover{background:var(--ct);box-shadow:inset 0 0 0 1.5px var(--cx)}
+.ix-pill.pri{background:var(--c);color:var(--con)}
+.ix-pill.pri:hover{background:var(--c);filter:brightness(.95);box-shadow:none}
+.ix-pill.quiet{background:var(--card2);color:var(--ink)}
+.ix-pill.quiet:hover{background:var(--card2);box-shadow:inset 0 0 0 1.5px var(--line)}
+.ix-pill:disabled{opacity:.5;cursor:default}
+.ix-pill:active{transform:scale(.97)}
+.ix-ic{display:inline-grid;place-items:center;flex:none}
+.ix-seg{display:flex;width:100%;max-width:100%}
+.ix-seg>button{flex:1 1 auto;min-height:40px;padding:0 10px;font-size:14px;white-space:nowrap}
+.ix-tog{margin:12px 0 0}
+.ix-note{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0;padding:14px 16px;font-size:14px;color:var(--muted)}
+.ix-pad{padding:0 12px}
+.ix-acts{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.ix-rhead{display:flex;align-items:center;gap:12px;margin:0 0 4px}
+.ix-who{min-width:0}
+.ix-nm{font-size:16px;font-weight:700;overflow-wrap:anywhere}
+.ix-msg{border-top:1px solid var(--line);padding:14px 0}
+.ix-msg-h{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.ix-zero{padding:24px 16px 20px}
+.ix-zero-t{margin:6px 0 0;font-size:20px;font-weight:800;letter-spacing:-.01em;color:var(--ink)}
+.ix-sk{display:flex;gap:12px;align-items:flex-start;padding:14px 16px}
+.ix-sk-av{width:40px;height:40px;border-radius:50%;flex:none}
+.ix-sk-l{display:grid;gap:8px;flex:1 1 0}
+.ix-tr{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.ix-tr:first-child{border-top:0}
+.ix-more{display:flex;justify-content:center;padding:18px 0 6px}
+details.ix-card>summary{cursor:pointer}
+details.ix-card>summary::-webkit-details-marker{display:none}
+details.ix-card>summary::marker{content:""}
+.ix-chev{margin-left:auto;transition:transform .2s var(--ease)}
+details[open]>summary .ix-chev{transform:rotate(180deg)}
+.ix-fu-acts{position:relative;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+.ix-fu-acts .ix-gl{margin-left:auto}
+@media (max-width:420px){.ix-row{padding:12px 14px}.ix-sec{padding-left:14px}}
+@media (prefers-reduced-motion:reduce){.ix-chev{transition:none}}
+`;
+  if (!document.getElementById('ix-style')) document.head.append(h('style', {id: 'ix-style', text: CSS}));
 
   /* ---------- helpers ---------- */
   const str = (v, n = 4000) => (typeof v === 'string' ? v : '').slice(0, n);
@@ -59,8 +133,7 @@
     const u = PA.safeUrl(url);
     return u ? h('a', {href: u, target: '_blank', rel: 'noopener', text, ...extra}) : null;
   };
-  const LINK_STYLE = 'display:inline-flex;align-items:center;justify-content:flex-end;min-height:44px;padding:0 8px;';
-  const gmailLink = t => link(t.viewUrl, 'Open in Gmail', {style: LINK_STYLE});
+  const gmailLink = t => link(t.viewUrl, 'Open in Gmail', {class: 'ix-gl'});
   const toList = m => (Array.isArray(m?.toRecipients) ? m.toRecipients : []).map(emailOf).filter(Boolean);
   const isEmail = a => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(a);
   const dismissed = () => { const a = PA.store.pref('inbox')?.followupsDismissed; return Array.isArray(a) ? a : []; };
@@ -68,6 +141,51 @@
     if (BILLS_RE.test(t.subject + ' ' + t.snippet)) return 'bills';
     return t.section === 'needs' ? 'people' : t.section;
   }
+
+  // Avatar helpers: hashed colour, initials, and a decorative icon.
+  const hashStr = s => { let x = 0; for (const c of s) x = (x * 31 + c.codePointAt(0)) >>> 0; return x; };
+  const lum = hex => {
+    const v = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+  };
+  const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const avatarColours = name => {
+    const bg = PALETTE[hashStr(String(name || '').toLowerCase()) % PALETTE.length];
+    return {bg, fg: contrast(bg, '#ffffff') >= contrast(bg, INK) ? '#ffffff' : INK};
+  };
+  const initials = name => {
+    const words = String(name || '').replace(/[<>"@].*$/, '').split(/[\s._-]+/).filter(w => /[\p{L}\p{N}]/u.test(w));
+    const s = !words.length ? '?' : words.length === 1 ? words[0].slice(0, 1) : words[0].slice(0, 1) + words[words.length - 1].slice(0, 1);
+    return s.toUpperCase();
+  };
+  function avatar(name, size = '') {
+    const c = avatarColours(name);
+    return h('span', {class: 'ix-av' + (size ? ' ' + size : ''), text: initials(name), style: `background:${c.bg};color:${c.fg}`, attrs: {'aria-hidden': 'true'}});
+  }
+  const btnIcon = (name, size = 18) => h('span', {class: 'ix-ic', attrs: {'aria-hidden': 'true'}}, PA.icon(name, size));
+  const chip = name => h('span', {class: 'ix-chip', attrs: {'aria-hidden': 'true'}}, PA.icon(name, 18));
+
+  // Decorative "Inbox zero" illustration: an envelope with a tick, in the section colour.
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const svgEl = (tag, attrs, style) => {
+    const e = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, String(v));
+    if (style) e.setAttribute('style', style);
+    return e;
+  };
+  function zeroArt() {
+    const s = svgEl('svg', {viewBox: '0 0 120 96', width: 96, height: 96, 'aria-hidden': 'true', focusable: 'false'});
+    s.append(
+      svgEl('circle', {cx: 60, cy: 50, r: 38}, 'fill:var(--ct)'),
+      svgEl('rect', {x: 32, y: 36, width: 56, height: 38, rx: 10}, 'fill:var(--card);stroke:var(--c);stroke-width:2.2'),
+      svgEl('path', {d: 'M36 41 L60 58 L84 41', fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}, 'stroke:var(--c);stroke-width:2.6'),
+      svgEl('circle', {cx: 88, cy: 30, r: 12}, 'fill:var(--c)'),
+      svgEl('path', {d: 'M82.5 30.5 L86.5 34.5 L94 26.5', fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}, 'stroke:var(--con);stroke-width:2.8'),
+      svgEl('path', {d: 'M22 16 L24.2 22.8 L31 25 L24.2 27.2 L22 34 L19.8 27.2 L13 25 L19.8 22.8 Z'}, 'fill:var(--cx);opacity:.8'),
+      svgEl('circle', {cx: 104, cy: 72, r: 3.5}, 'fill:var(--c);opacity:.55'));
+    return s;
+  }
+  const zero = (title, text) => h('div', {class: 'empty ix-zero'}, zeroArt(), h('p', {class: 'ix-zero-t', text: title}), h('p', {class: 'small', text}));
 
   function normThread(t, sent) {
     const msgs = Array.isArray(t?.messages) ? t.messages.filter(Boolean) : [];
@@ -128,33 +246,34 @@
 
   /* ---------- list view ---------- */
   function row(t) {
-    const text = h('div', {class: 'grow', style: 'min-width:0'},
-      h('div', {class: 'small muted', text: t.sender, style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}),
-      h('button', {class: 'ghost', style: `padding:0;${BTN44}border:0;text-align:left;max-width:100%;font-weight:${t.unread ? 800 : 400}`,
-        attrs: {'aria-label': `Open: ${t.subject} from ${t.sender}`}, onclick: () => openReader(t)},
-        h('span', {text: t.subject, style: 'display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%'})),
-      h('div', {class: 'small muted', text: t.snippet, style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}));
-    return h('li', {}, text,
-      h('div', {class: 'small muted', style: 'text-align:right;flex:none'}, h('div', {text: ago(t.date)}), gmailLink(t)));
+    return h('li', {class: 'ix-row' + (t.unread ? ' ix-unread' : '')},
+      avatar(t.sender),
+      h('div', {class: 'ix-body'},
+        h('div', {class: 'ix-top'},
+          t.unread ? h('span', {class: 'ix-dot', attrs: {'aria-hidden': 'true'}}) : null,
+          h('span', {class: 'ix-from', text: t.sender})),
+        h('button', {class: 'ix-subj', attrs: {'aria-label': `Open: ${t.subject} from ${t.sender}`}, onclick: () => openReader(t), text: t.subject}),
+        h('div', {class: 'ix-snip', text: t.snippet})),
+      h('div', {class: 'ix-side'}, h('div', {class: 'ix-time', text: ago(t.date)}), gmailLink(t)));
   }
 
-  // Follow-ups: recipient and subject (up to 2 lines) on top, all actions on their own row below.
+  // Follow-ups: recipient, subject and snippet on top, actions on their own row below (above the row tap area).
   function followupRow(t) {
-    const subject = h('button', {class: 'ghost', style: `padding:0;${BTN44}border:0;text-align:left;max-width:100%;width:100%;font-weight:${t.unread ? 800 : 400}`,
-      attrs: {'aria-label': `Open: ${t.subject} from ${t.sender}`}, onclick: () => openReader(t)},
-      h('span', {text: t.subject, style: 'display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;max-width:100%'}));
-    return h('li', {style: 'flex-wrap:wrap'},
-      h('div', {class: 'grow', style: 'min-width:0;flex:1 1 100%'},
-        h('div', {class: 'small muted', text: 'To: ' + (t.to.join(', ') || 'unknown') + ' · ' + ago(t.date), style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}),
-        subject,
-        h('div', {class: 'small muted', text: t.snippet, style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'})),
-      h('div', {class: 'row', style: 'flex:1 1 100%;margin-top:6px'},
-        h('button', {text: 'Draft nudge', style: BTN44, attrs: {'aria-label': 'Draft nudge: ' + t.subject}, onclick: () => nudge(t)}),
-        h('button', {class: 'ghost', text: 'Dismiss', style: BTN44, attrs: {'aria-label': 'Dismiss: ' + t.subject}, onclick: () => {
-          PA.store.setPref('inbox', {...PA.store.pref('inbox'), followupsDismissed: [...new Set([...dismissed(), t.id])].slice(-300)});
-          PA.toast('Dismissed.'); render();
-        }}),
-        link(t.viewUrl, 'Open in Gmail', {style: LINK_STYLE + 'margin-left:auto'})));
+    return h('li', {class: 'ix-row'},
+      avatar(t.to[0] || t.sender),
+      h('div', {class: 'ix-body'},
+        h('div', {class: 'ix-top'},
+          h('span', {class: 'ix-from', text: 'To: ' + (t.to.join(', ') || 'unknown')}),
+          h('span', {class: 'ix-time', text: ago(t.date)})),
+        h('button', {class: 'ix-subj ix-clamp', attrs: {'aria-label': `Open: ${t.subject} from ${t.sender}`}, onclick: () => openReader(t), text: t.subject}),
+        h('div', {class: 'ix-snip', text: t.snippet}),
+        h('div', {class: 'ix-fu-acts'},
+          h('button', {class: 'ix-pill pri', text: 'Draft nudge', attrs: {'aria-label': 'Draft nudge: ' + t.subject}, onclick: () => nudge(t)}),
+          h('button', {class: 'ix-pill quiet', text: 'Dismiss', attrs: {'aria-label': 'Dismiss: ' + t.subject}, onclick: () => {
+            PA.store.setPref('inbox', {...PA.store.pref('inbox'), followupsDismissed: [...new Set([...dismissed(), t.id])].slice(-300)});
+            PA.toast('Dismissed.'); render();
+          }}),
+          gmailLink(t))));
   }
 
   // One paragraph per bundle, from subjects and snippets only, streamed into the .ai box.
@@ -170,48 +289,67 @@
     btn.disabled = false;
   }
 
-  // Same layout in every bundle: heading on the left (wraps if long), Summarize button on the right, space above.
+  // Card layout shared by every section: icon chip, title with count, optional extra header control, then the body.
+  function card(icon, title, count, body, extra) {
+    return h('section', {class: 'ix-card'},
+      h('div', {class: 'ix-sec'}, chip(icon), h('h3', {class: 'ix-title', text: `${title} (${count})`}), extra || null),
+      body);
+  }
+
+  // Bundle card: Summarize button in the header, Claude summary in the .ai box.
   function bundleSection(b, items, hasAI) {
     const ai = h('div', {class: 'ai', hidden: true, attrs: {'aria-live': 'polite'}});
-    const btn = h('button', {text: 'Summarize bundle', disabled: !hasAI, style: BTN44 + 'flex:none', attrs: {'aria-label': `Summarize bundle: ${b.title}`}, onclick: () => summarizeBundle(b, items, btn, ai)});
-    return h('section', {style: 'margin-top:24px'},
-      h('div', {class: 'row', style: 'flex-wrap:nowrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px'},
-        h('h3', {text: `${b.title} (${items.length})`, style: 'flex:1 1 0;min-width:0;overflow-wrap:anywhere'}), btn),
-      ai, h('ul', {class: 'list'}, items.map(t => row(t))));
+    const btn = h('button', {class: 'ix-pill quiet', disabled: !hasAI, attrs: {'aria-label': `Summarize bundle: ${b.title}`},
+      onclick: () => summarizeBundle(b, items, btn, ai)}, btnIcon('sparkle', 16), h('span', {text: 'Summarize bundle'}));
+    return card(b.icon, b.title, items.length,
+      h('div', {}, h('div', {class: 'ix-pad'}, ai), h('ul', {class: 'ix-list'}, items.map(row))), btn);
   }
 
   let aiOk = false;
   PA.ai.available().then(v => { aiOk = !!v; if (v) render(); }, () => {});
+
+  // Placeholder rows while the first page loads.
+  const skeleton = () => h('div', {class: 'ix-card', attrs: {'aria-hidden': 'true'}},
+    Array.from({length: 4}, () => h('div', {class: 'ix-sk'},
+      h('span', {class: 'skeleton ix-sk-av'}),
+      h('div', {class: 'ix-sk-l'},
+        h('div', {class: 'skeleton', style: 'width:38%;height:12px'}),
+        h('div', {class: 'skeleton', style: 'width:72%;height:15px'}),
+        h('div', {class: 'skeleton', style: 'width:92%;height:12px'})))));
 
   function render() {
     if (!root) return;
     const d = cache[viewId], fu = viewId === 'followups';
     headP.textContent = busy ? 'Loading…' : d ? 'Updated ' + PA.fmtTime(d.at) : 'Not loaded yet';
     for (const b of viewsEl.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', b.dataset.view === viewId);
-    toggleRow.hidden = fu; groupBtn.setAttribute('aria-pressed', String(bundled)); groupBtn.textContent = bundled ? 'Bundles: on' : 'Bundles: off';
+    toggleRow.hidden = fu; groupBtn.setAttribute('aria-pressed', String(bundled)); groupLbl.textContent = bundled ? 'Bundles: on' : 'Bundles: off';
     const kids = [];
-    if (noMcp) kids.push(h('p', {class: 'empty', text: NO_MCP}));
-    if (err) kids.push(h('div', {class: 'err'}, err, ' ', h('button', {text: 'Try again', onclick: () => load(!!d)})));
-    if (busy && !d) kids.push(h('p', {class: 'empty'}, h('span', {class: 'spin'}), ' Loading mail…'));
+    if (noMcp) kids.push(h('p', {class: 'ix-note', text: NO_MCP}));
+    if (err) kids.push(h('div', {class: 'err'}, err, ' ', h('button', {class: 'ix-pill quiet', text: 'Try again', onclick: () => load(!!d)})));
+    if (busy && !d) kids.push(h('p', {class: 'ix-note', attrs: {'aria-live': 'polite'}}, h('span', {class: 'spin'}), ' Loading mail…'), skeleton());
     if (d) {
       if (fu) {
         const skip = new Set(dismissed()), me = meSet();
         const items = d.threads.filter(t => t.lastFrom && me.has(t.lastFrom) && !skip.has(t.id));
-        if (!items.length) kids.push(h('p', {class: 'empty', text: 'No follow-ups. Everything you sent 3 to 14 days ago has a reply.'}));
-        else kids.push(h('p', {class: 'muted small', text: 'Sent 3 to 14 days ago, no reply yet.'}), h('ul', {class: 'list'}, items.map(followupRow)));
-      } else if (!d.threads.length) kids.push(h('p', {class: 'empty', text: 'Nothing here. Inbox clear.'}));
+        if (!items.length) kids.push(zero('No follow-ups', 'Everything you sent 3 to 14 days ago has a reply.'));
+        else kids.push(card('reply', 'Follow-ups', items.length,
+          h('div', {}, h('p', {class: 'ix-note', text: 'Sent 3 to 14 days ago, no reply yet.'}), h('ul', {class: 'ix-list'}, items.map(followupRow)))));
+      } else if (!d.threads.length) kids.push(zero('Inbox zero', 'Nothing here. Inbox clear.'));
       else if (bundled) {
         for (const b of BUNDLES) { const items = d.threads.filter(t => t.bundle === b.id); if (items.length) kids.push(bundleSection(b, items, aiOk)); }
       } else for (const s of SECTIONS) {
         const items = d.threads.filter(t => t.section === s.id);
         const title = `${s.title} (${items.length})`;
-        if (!items.length) { if (s.id === 'needs') kids.push(h('h3', {text: title}), h('p', {class: 'muted small', text: s.empty})); continue; }
-        const ul = h('ul', {class: 'list'}, items.map(t => row(t)));
+        if (!items.length) { if (s.id === 'needs') kids.push(card(s.icon, s.title, 0, h('p', {class: 'ix-note', text: s.empty}))); continue; }
+        const ul = h('ul', {class: 'ix-list'}, items.map(t => row(t)));
         kids.push(s.collapsed
-          ? h('details', {}, h('summary', {text: title, style: 'cursor:pointer;font-weight:700;padding:12px 0;min-height:44px;box-sizing:border-box'}), ul)
-          : h('section', {}, h('h3', {text: title}), ul));
+          ? h('details', {class: 'ix-card'},
+            h('summary', {class: 'ix-sec'}, chip(s.icon), h('h3', {class: 'ix-title', text: title}),
+              h('span', {class: 'ix-chev', attrs: {'aria-hidden': 'true'}}, PA.icon('chevron-down', 18))),
+            ul)
+          : card(s.icon, s.title, items.length, ul));
       }
-      if (d.token) kids.push(h('p', {}, h('button', {text: busy ? 'Loading…' : 'Load more', disabled: busy, onclick: () => load(true)})));
+      if (d.token) kids.push(h('div', {class: 'ix-more'}, h('button', {class: 'ix-pill quiet', text: busy ? 'Loading…' : 'Load more', disabled: busy, onclick: () => load(true)})));
     }
     listEl.replaceChildren(...kids);
   }
@@ -234,8 +372,11 @@
   function messageBlock(m) {
     const body = str(m.plaintextBody || m.snippet, 20000).trim() || '(no text)';
     const LIM = 1500, long = body.length > LIM;
-    const bodyEl = h('div', {text: long ? body.slice(0, LIM) + '…' : body, style: 'white-space:pre-wrap;overflow-wrap:anywhere'});
-    const kids = [h('div', {class: 'small muted', text: `${nameOf(m)} · ${m.date ? new Date(m.date).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}) : ''}`}), bodyEl];
+    const bodyEl = h('div', {text: long ? body.slice(0, LIM) + '…' : body, style: 'white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px'});
+    const kids = [
+      h('div', {class: 'ix-msg-h'}, avatar(nameOf(m), 'sm'),
+        h('div', {class: 'small muted', text: `${nameOf(m)} · ${m.date ? new Date(m.date).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}) : ''}`})),
+      bodyEl];
     if (long) {
       let open = false;
       kids.push(h('button', {class: 'ghost', text: 'Show more', attrs: {'aria-expanded': 'false'}, onclick: e => {
@@ -243,7 +384,7 @@
         e.target.textContent = open ? 'Show less' : 'Show more'; e.target.setAttribute('aria-expanded', open);
       }}));
     }
-    return h('div', {style: 'border-top:1px solid var(--soft);padding:12px 0'}, kids);
+    return h('div', {class: 'ix-msg'}, kids);
   }
 
   function addTask(subject, viewUrl, due) {
@@ -271,7 +412,7 @@
         const r = await PA.mcp.call('Gmail', 'create_draft', {
           to: [addr], subject: 'Re: ' + ctx.subject.replace(/^(\s*re:\s*)+/i, ''), body: ta.value, replyToMessageId: ctx.replyTo});
         PA.toast('Draft saved. Not sent.');
-        msg.replaceChildren(h('p', {}, 'Saved in Gmail drafts. Not sent. ', link(r?.viewUrl, 'Open drafts', {style: LINK_STYLE}) || ''));
+        msg.replaceChildren(h('p', {}, 'Saved in Gmail drafts. Not sent. ', link(r?.viewUrl, 'Open drafts', {class: 'ix-gl'}) || ''));
       } catch (e) { msg.replaceChildren(h('div', {class: 'err'}, PA.mcp.errText(e, 'Gmail'))); save.disabled = false; }
     };
     result.replaceChildren(h('p', {class: 'small muted', text: 'Edit freely. Nothing is sent.'}),
@@ -280,7 +421,7 @@
 
   // Follow-up nudge: read the thread, have Claude write a short polite nudge, then the usual draft editor.
   async function nudge(t) {
-    const out = h('div', {}, h('p', {}, h('span', {class: 'spin'}), ' Reading the thread…'));
+    const out = h('div', {style: TEAL}, h('p', {}, h('span', {class: 'spin'}), ' Reading the thread…'));
     let modal;
     const present = () => (modal = PA.modal(h('h2', {text: 'Nudge: ' + t.subject, style: 'overflow-wrap:anywhere'}), out));
     present();
@@ -311,7 +452,7 @@
   }
 
   async function openReader(t) {
-    const out = h('div', {}, h('p', {}, h('span', {class: 'spin'}), ' Opening…'));
+    const out = h('div', {style: TEAL}, h('p', {}, h('span', {class: 'spin'}), ' Opening…'));
     const title = h('h2', {text: t.subject, style: 'overflow-wrap:anywhere'});
     const present = () => (modal = PA.modal(title, out));   // PA.confirm replaces the modal, so the reader is re-shown after it
     let modal;
@@ -330,8 +471,9 @@
     const viewUrl = thread.viewUrl || t.viewUrl;
     const ai = h('div', {class: 'ai', hidden: true, attrs: {'aria-live': 'polite'}});
     const draftBox = h('div', {});
-    const acts = h('div', {class: 'row', style: 'margin:12px 0'});
+    const acts = h('div', {class: 'ix-acts'});
     const aiErr = e => { ai.hidden = false; ai.textContent = PA.ai.errText(e); };
+    const pill = (icon, text, onclick, pri) => h('button', {class: 'ix-pill' + (pri ? ' pri' : ' quiet'), onclick}, btnIcon(icon, 17), h('span', {text}));
 
     const convo = () => msgs.map(m => `From: ${nameOf(m)}\n${str(m.plaintextBody || m.snippet, 3000)}`).join('\n---\n').slice(0, 3000);
 
@@ -403,10 +545,13 @@
     }
 
     const hasAI = await PA.ai.available();
-    if (hasAI) acts.append(h('button', {text: 'Summarize', onclick: e => summarize(e.currentTarget)}), h('button', {text: 'Draft reply', onclick: draftReply}));
-    acts.append(h('button', {text: 'Make task', onclick: makeTask}), h('button', {text: 'Remind me', onclick: e => remind(e.currentTarget)}),
-      link(viewUrl, 'Open in Gmail', {class: 'btn', style: LINK_STYLE + 'text-decoration:none'}) || '');
-    out.replaceChildren(acts, ai, draftBox, remindBox, h('div', {}, msgs.map(messageBlock)));
+    if (hasAI) acts.append(pill('sparkle', 'Summarize', e => summarize(e.currentTarget), false), pill('reply', 'Draft reply', draftReply, true));
+    acts.append(pill('list-checks', 'Make task', makeTask, false), pill('bell', 'Remind me', e => remind(e.currentTarget), false),
+      link(viewUrl, 'Open in Gmail', {class: 'ix-pill quiet', style: 'text-decoration:none'}) || '');
+    const head = h('div', {class: 'ix-rhead'}, avatar(nameOf(last), 'lg'),
+      h('div', {class: 'ix-who'}, h('div', {class: 'ix-nm', text: nameOf(last)}),
+        h('div', {class: 'small muted', text: `${msgs.length === 1 ? '1 message' : msgs.length + ' messages'} · ${last.date ? new Date(last.date).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}) : ''}`})));
+    out.replaceChildren(head, acts, ai, draftBox, remindBox, h('div', {}, msgs.map(messageBlock)));
   }
 
   /* ---------- module ---------- */
@@ -416,15 +561,16 @@
       root = el;
       headP = h('p', {text: 'Not loaded yet'});
       listEl = h('div', {attrs: {'aria-live': 'polite'}});
-      groupBtn = h('button', {text: 'Bundles: off', style: BTN44, attrs: {'aria-pressed': 'false'}, onclick: () => { bundled = !bundled; render(); }});
-      toggleRow = h('div', {class: 'seg', style: 'margin:8px 0'}, groupBtn);
-      viewsEl = h('div', {class: 'row seg', role: 'group', attrs: {'aria-label': 'Inbox view'}},
+      groupLbl = h('span', {text: 'Bundles: off'});
+      groupBtn = h('button', {class: 'ix-pill quiet ix-tog', attrs: {'aria-pressed': 'false'}, onclick: () => { bundled = !bundled; render(); }}, btnIcon('bundle', 17), groupLbl);
+      toggleRow = h('div', {}, groupBtn);
+      viewsEl = h('div', {class: 'seg ix-seg', role: 'group', attrs: {'aria-label': 'Inbox view'}},
         VIEWS.map(v => h('button', {text: v.label, attrs: {'data-view': v.id, 'aria-pressed': v.id === viewId}, onclick: () => {
           viewId = v.id; if (v.id !== 'followups') mailId = v.id; err = ''; render(); if (!cache[v.id]) load();
         }})));
       el.append(
         h('div', {class: 'head'}, h('div', {}, h('h2', {text: 'Inbox'}), headP),
-          h('div', {class: 'row'}, h('button', {text: 'Refresh', onclick: () => load()}))),
+          h('div', {class: 'row'}, h('button', {class: 'ix-pill quiet', onclick: () => load()}, btnIcon('refresh', 17), h('span', {text: 'Refresh'})))),
         viewsEl, toggleRow, listEl);
       render();
     },
@@ -432,17 +578,23 @@
     badge() { const d = cache[mailId]; const n = d ? d.threads.filter(t => t.unread && t.section === 'needs').length : 0; return n || null; },
     todayCard(el) {
       const d = cache[mailId];
-      const kids = [h('h3', {text: 'Inbox'})];
+      el.style.cssText = TEAL;   // the card wrapper is built by today.js with no inline style of its own
+      const kids = [h('h3', {}, chip('inbox'), 'Inbox')];
       if (!d) {
         kids.push(h('p', {class: 'muted', text: noMcp ? NO_MCP : 'Not checked yet.'}));
         if (err) kids.push(h('p', {class: 'err', text: err}));
-        if (!noMcp) kids.push(h('button', {text: busy ? 'Checking…' : 'Check email', disabled: busy, onclick: () => load()}));
+        if (!noMcp) kids.push(h('p', {}, h('button', {class: 'ix-pill pri', text: busy ? 'Checking…' : 'Check email', disabled: busy, onclick: () => load()})));
       } else {
         const needs = d.threads.filter(t => t.unread && t.section === 'needs');
-        kids.push(h('div', {class: 'big', text: String(needs.length)}), h('p', {class: 'muted', text: needs.length === 1 ? 'unread needs you' : 'unread need you'}));
-        if (needs.length) kids.push(h('ul', {class: 'list'}, needs.slice(0, 3).map(t =>
-          h('li', {}, h('div', {class: 'grow', style: 'min-width:0'}, h('div', {class: 'small muted', text: t.sender}), h('div', {text: t.subject, style: 'font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}))))));
-        kids.push(h('p', {}, h('button', {text: 'Open inbox', onclick: () => PA.go('inbox')})));
+        kids.push(h('div', {class: 'row', style: 'align-items:flex-end;gap:10px;margin:2px 0 4px'},
+          h('div', {class: 'big', text: String(needs.length)}),
+          h('p', {class: 'muted small', style: 'margin:0 0 4px', text: needs.length === 1 ? 'unread needs you' : 'unread need you'})));
+        if (needs.length) kids.push(h('div', {}, needs.slice(0, 3).map(t =>
+          h('div', {class: 'ix-tr'}, avatar(t.sender, 'sm'),
+            h('div', {class: 'ix-body'},
+              h('div', {class: 'small muted', text: t.sender, style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}),
+              h('div', {text: t.subject, style: 'font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}))))));
+        kids.push(h('p', {style: 'margin:14px 0 2px'}, h('button', {class: 'ix-pill pri', onclick: () => PA.go('inbox')}, btnIcon('arrow-up-right', 17), h('span', {text: 'Open inbox'}))));
       }
       el.replaceChildren(...kids);
     },

@@ -142,11 +142,11 @@
   const showErr = (box, input, msg) => { box.textContent = msg || ''; if (msg) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid'); };
   const gridStyle = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;align-items:start';
   const kindToggle = (get, set) => {
-    const b = k => h('button', { type: 'button', text: k === 'expense' ? 'Expense' : 'Income', onclick: () => { set(k); sync(); } });
+    const b = k => h('button', { type: 'button', class: k === 'expense' ? 'exp' : 'inc', text: k === 'expense' ? 'Expense' : 'Income', onclick: () => { set(k); sync(); } });
     const be = b('expense'), bi = b('income');
-    const sync = () => { for (const [x, k] of [[be, 'expense'], [bi, 'income']]) { x.classList.toggle('primary', get() === k); x.setAttribute('aria-pressed', get() === k); } };
+    const sync = () => { for (const [x, k] of [[be, 'expense'], [bi, 'income']]) x.setAttribute('aria-pressed', get() === k); };
     sync();
-    return h('div', { class: 'row', role: 'group', attrs: { 'aria-label': 'Entry type' } }, be, bi);
+    return h('div', { class: 'seg mn-seg', role: 'group', attrs: { 'aria-label': 'Entry type' } }, be, bi);
   };
 
   /* ---------- modals ---------- */
@@ -217,7 +217,7 @@
     const sugNote = h('p', { class: 'small muted', style: 'margin:0', attrs: { 'aria-live': 'polite' } });
     const income = h('input', { type: 'text', attrs: { inputmode: 'decimal', placeholder: 'Monthly income' } });
     const sugErr = errBox();
-    const suggest = h('div', { style: 'display:grid;gap:8px;border:2px solid var(--ink);padding:12px' },
+    const suggest = h('div', { style: 'display:grid;gap:8px;background:var(--card2);border-radius:16px;padding:14px' },
       h('strong', { text: 'Suggest a starting budget' }),
       h('div', { class: 'row' }, h('button', { type: 'button', text: "From last month's spending", onclick: () => {
         const last = shiftYm(ymOf(PA.today()), -1), S = summarize(load().entries, {}, last, PA.today()), b = fromSpending(S.spent);
@@ -246,7 +246,7 @@
         PA.store.setPref('money', { ...PA.store.pref('money'), budgets: out });
         changed(); m.close(); PA.toast('Budgets saved');
       } }, h('div', { style: gridStyle }, EXP.map((c, i) => field(c, inputs[i]))), err,
-        h('div', { class: 'row', style: 'position:sticky;bottom:-20px;background:var(--bg);border-top:2px solid var(--ink);margin:0 -20px -20px;padding:12px 20px' },
+        h('div', { class: 'row', style: 'position:sticky;bottom:-20px;background:var(--card);border-top:1px solid var(--line);margin:0 -20px -20px;padding:12px 20px' },
           h('button', { class: 'primary', type: 'submit', text: 'Save budgets' }), h('button', { type: 'button', text: 'Cancel', onclick: () => m.close() }))));
   }
   async function copyCsv() {
@@ -257,23 +257,210 @@
     setTimeout(() => { ta.focus(); ta.select(); }, 20);
   }
 
+  /* ---------- look: styles, icons, count-up ---------- */
+  const CSS = `
+.mn{--k:var(--green);--kt:var(--green-t);--kx:var(--green-x)}
+.mn-ic{display:inline-grid;place-items:center;flex:none;width:40px;height:40px;border-radius:14px;background:var(--kt,var(--ct));color:var(--kx,var(--cx))}
+.mn-ic.sm{width:32px;height:32px;border-radius:11px}
+.mn-ic.round{border-radius:50%}
+.mn-card{padding:18px 18px 18px}
+.mn-card>h3{margin-bottom:14px}
+.mn-hero{position:relative;overflow:hidden;background:var(--ct);padding:22px 20px 18px;box-shadow:none}
+.mn-hero::before{content:"";position:absolute;right:-60px;top:-70px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--c) 28%,transparent),transparent 68%);pointer-events:none}
+.mn-hero>*{position:relative}
+.mn-hero-top{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.mn-eyebrow{margin:0 0 4px;font-size:13px;font-weight:700;letter-spacing:.01em;color:var(--cx)}
+.mn-num{margin:0;font-size:clamp(40px,11vw,56px);font-weight:800;line-height:1;letter-spacing:-.03em}
+.mn-num.neg{color:var(--dangerx)}
+.mn-say{margin:8px 0 0;font-size:14px;font-weight:600;color:var(--cx)}
+.mn-say.neg{color:var(--dangerx)}
+.mn-hero .ring{filter:none}
+.mn-hero .ring-track{stroke:color-mix(in srgb,var(--c) 18%,transparent)}
+.mn-hero .ring.over .ring-fill,.mn-today .ring.over .ring-fill{stroke:var(--danger)}
+.mn-hero .ring.over .ring-track,.mn-today .ring.over .ring-track{stroke:var(--dangert)}
+.mn-hero .ring-l{font-size:17px;font-weight:800}
+.mn-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}
+.mn-stat{background:var(--card);border-radius:16px;padding:10px 10px;box-shadow:var(--sh1)}
+.mn-stat small{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.mn-stat b{display:block;font-size:clamp(13px,3.7vw,16px);white-space:nowrap;font-weight:800;letter-spacing:-.01em;overflow-wrap:anywhere}
+.mn-line{margin:12px 0 0;font-size:14px;color:var(--muted)}
+.mn-setup{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.mn-setup .mn-num{font-size:clamp(30px,8vw,40px)}
+.mn-cats{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.mn-cat{display:flex;gap:12px;align-items:center;padding:8px 0;min-height:56px}
+.mn-cat .body{flex:1 1 0;display:grid;gap:7px}
+.mn-cat .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.mn-cat .nm{font-weight:700}
+.mn-cat .amt{font-size:13px;color:var(--muted);font-weight:600}
+.mn-cat .amt.over{color:var(--dangerx);font-weight:700}
+.mn-cat .meter{height:8px}
+.mn-cat .meter>i{background:var(--k,var(--c));transform-origin:left;animation:mn-grow .6s var(--ease) both}
+.mn-cat .meter>i.warn{background:var(--warn)}
+.mn-cat .meter>i.red{background:repeating-linear-gradient(135deg,var(--danger) 0 5px,color-mix(in srgb,var(--danger) 55%,var(--card)) 5px 9px)}
+@keyframes mn-grow{from{transform:scaleX(0)}}
+.mn-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mn-tile{border-radius:18px;padding:14px;background:var(--ct);display:grid;gap:6px;align-content:start}
+.mn-tile.out{background:var(--card2)}
+.mn-tile .lb{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--muted)}
+.mn-tile .v{font-size:clamp(18px,5vw,24px);font-weight:800;letter-spacing:-.02em;line-height:1.1;overflow-wrap:anywhere}
+.mn-net{margin:12px 0 0;padding:10px 14px;border-radius:14px;background:var(--card2);font-weight:700;display:flex;justify-content:space-between;gap:8px}
+.mn-net .neg{color:var(--dangerx)}.mn-net .pos{color:var(--cx)}
+.mn-bills{list-style:none;margin:0;padding:0}
+.mn-bill{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid var(--line)}
+.mn-bill:last-child{border-bottom:0}
+.mn-date{flex:none;width:46px;height:50px;border-radius:14px;background:var(--card2);display:grid;place-content:center;text-align:center;line-height:1.05}
+.mn-date b{font-size:18px;font-weight:800}.mn-date small{font-size:11px;font-weight:700;text-transform:uppercase;color:var(--muted)}
+.mn-bill.soon .mn-date{background:var(--ct);color:var(--cx)}.mn-bill.soon .mn-date small{color:var(--cx)}
+.mn-bill.overdue .mn-date{background:var(--dangert);color:var(--dangerx)}.mn-bill.overdue .mn-date small{color:var(--dangerx)}
+.mn-bill .grow{flex:1 1 140px}
+.mn-bill .nm{font-weight:700;overflow-wrap:anywhere}
+.mn-bill .acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:1 1 100%;padding-left:58px;margin-top:-4px}
+.mn-chip{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--card2);color:var(--muted);white-space:nowrap}
+.mn-chip.soon{background:color-mix(in srgb,var(--warn) 22%,var(--card));color:light-dark(#8a5a00,#ffcf70)}
+.mn-chip.overdue{background:var(--dangert);color:var(--dangerx)}
+.mn-chip.paid{background:var(--ct);color:var(--cx)}
+.mn-subs{border-radius:18px;padding:14px;background:var(--indigo-t);display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:6px}
+.mn-subs small{display:block;font-size:12.5px;font-weight:700;color:var(--indigo-x)}
+.mn-subs b{display:block;font-size:clamp(24px,6.5vw,32px);font-weight:800;letter-spacing:-.02em;line-height:1.15}
+.mn-sub{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);min-height:56px}
+.mn-sub:last-child{border-bottom:0}
+.mn-sub .nm{flex:1 1 0;font-weight:600;overflow-wrap:anywhere}
+.mn-sub .pr{font-size:13px;font-weight:600;text-align:right}
+.mn-sub .pr small{display:block;color:var(--muted);font-weight:500}
+.mn-hist{display:grid;gap:8px}
+.mn-plot{position:relative;display:grid;grid-template-columns:repeat(6,1fr);gap:8px;align-items:end;height:150px;padding-top:22px;border-bottom:1px solid var(--line)}
+.mn-col{position:relative;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;padding:0;min-height:0;border-radius:10px 10px 0 0;background:none;font:inherit}
+.mn-col:hover{background:none;box-shadow:none}
+.mn-col .v{font-size:11.5px;font-weight:700;color:var(--muted);line-height:1}
+.mn-col.cur .v{color:var(--ink)}
+.mn-col .bar{width:min(100%,40px);border-radius:8px 8px 0 0;background:color-mix(in srgb,var(--c) 40%,var(--card));transform-origin:bottom;animation:mn-rise .6s var(--ease) both;transition:filter .16s}
+.mn-col.cur .bar{background:var(--c)}
+.mn-col:hover .bar,.mn-col[aria-pressed=true] .bar{filter:brightness(.9)}
+@keyframes mn-rise{from{transform:scaleY(0)}}
+.mn-avg{position:absolute;left:0;right:0;border-top:2px dashed color-mix(in srgb,var(--muted) 55%,transparent);pointer-events:none}
+.mn-avg span{position:absolute;right:0;top:-19px;font-size:11px;font-weight:700;color:var(--muted);background:var(--card);padding:0 4px;border-radius:6px}
+.mn-labels{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;text-align:center;font-size:12.5px;font-weight:600;color:var(--muted)}
+.mn-labels .cur{color:var(--ink);font-weight:800}
+.mn-tip{margin:0;padding:8px 12px;border-radius:12px;background:var(--card2);font-size:13px;font-weight:600;min-height:36px;display:flex;align-items:center}
+.mn-add{display:grid;gap:14px}
+.mn-amt{display:flex;align-items:center;gap:6px;background:var(--card2);border-radius:18px;padding:6px 16px}
+.mn-amt .cur{font-size:30px;font-weight:800;color:var(--muted)}
+.mn-amt input{flex:1 1 0;min-height:56px;padding:0;background:none;font-size:34px;font-weight:800;letter-spacing:-.02em;width:100%}
+.mn-amt input:focus{outline:none;box-shadow:none}
+.mn-amt:focus-within{outline:2px solid var(--c);box-shadow:0 0 0 4px var(--ct)}
+.mn-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.mn-seg{display:flex;width:100%}.mn-seg>button{flex:1 1 0}
+.mn-seg>button[aria-pressed=true].exp{color:var(--dangerx)}.mn-seg>button[aria-pressed=true].inc{color:var(--cx)}
+.mn-add .primary{width:100%;min-height:50px;font-size:16px}
+.mn-entry{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap;min-height:60px}
+.mn-entry:last-child{border-bottom:0}
+.mn-entry .grow{flex:1 1 150px}
+.mn-entry .pos{color:var(--cx)}
+.mn-entry .acts{display:flex;gap:2px;flex:1 1 100%;padding-left:52px;margin-top:-8px}
+.mn-entry .grow{flex:1 1 0}
+.mn-entry .acts button{min-height:40px;padding:0 12px}
+.mn-empty{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:var(--card2);color:var(--muted);font-size:14px;font-weight:500}
+.mn-start{text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;padding:26px 20px 24px;background:var(--ct);box-shadow:none}
+.mn-start svg.art{width:min(220px,70%);height:auto}
+.mn-start h3{font-size:24px;font-weight:800;margin:0}
+.mn-start p{max-width:36ch}
+.mn-start .row{justify-content:center}
+.mn-tip-sm{font-size:12px}
+.mn-mnav{display:flex;align-items:center;gap:2px;background:var(--card);border-radius:999px;padding:3px;box-shadow:var(--sh1)}
+.mn-mnav button.icon{min-height:40px;min-width:40px;padding:0;background:none}
+.mn-today{display:grid;gap:12px}
+.mn-today .top{display:flex;align-items:center;gap:14px}
+.mn-today .big{font-size:36px}
+.mn-todaybills{display:flex;flex-wrap:wrap;gap:6px}
+.mn-today form{display:flex;gap:8px;flex-wrap:wrap}
+.mn-today form>input{flex:1 1 110px}
+`;
+  const injectCss = () => {
+    if (document.getElementById('mn-css')) return;
+    const s = document.createElement('style'); s.id = 'mn-css'; s.textContent = CSS; document.head.append(s);
+  };
+  const ICON = { 'Housing': 'home', 'Bills & utilities': 'receipt', 'Groceries': 'bundle', 'Eating out': 'coffee', 'Transport': 'send', 'Shopping': 'tag',
+    'Health': 'check-circle', 'Fun': 'star', 'Subscriptions': 'repeat', 'Other': 'pie', 'Paycheck': 'coins', 'Gift': 'sparkle', 'Refund': 'undo', 'Other income': 'wallet' };
+  const HUE = { 'Housing': 'blue', 'Bills & utilities': 'sun', 'Groceries': 'green', 'Eating out': 'rose', 'Transport': 'teal', 'Shopping': 'indigo',
+    'Health': 'teal', 'Fun': 'sun', 'Subscriptions': 'indigo', 'Other': 'blue', 'Paycheck': 'green', 'Gift': 'rose', 'Refund': 'teal', 'Other income': 'green' };
+  const hueStyle = c => { const k = HUE[c] || 'blue'; return `--k:var(--${k});--kt:var(--${k}-t);--kx:var(--${k}-x)`; };
+  const catChip = (c, cls = '') => h('span', { class: 'mn-ic ' + cls, style: hueStyle(c), attrs: { 'aria-hidden': 'true' } }, PA.icon(ICON[c] || 'pie', cls.includes('sm') ? 17 : 20));
+  const reduced = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  // count a money figure up from 0 once per visit; always ends on the exact text
+  let played = false;
+  function countUp(el, c, neg) {
+    const fin = (neg ? '-' : '') + $c(c);
+    el.textContent = fin;
+    if (played || reduced() || !c || typeof requestAnimationFrame !== 'function') return;
+    played = true;
+    const t0 = performance.now(), D = 500;
+    const step = now => {
+      if (!el.isConnected) return;
+      const p = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - p, 3);
+      el.textContent = p >= 1 ? fin : (neg ? '-' : '') + $c(Math.round(c * e));
+      if (p < 1) requestAnimationFrame(step);
+    };
+    el.textContent = (neg ? '-' : '') + $c(0);
+    requestAnimationFrame(step);
+  }
+  // progress ring that sweeps in from empty on first paint
+  function sweepRing(v, size, label, over) {
+    const r = PA.ring(v, { size, label });
+    if (over) r.classList.add('over');
+    const f = r.querySelector('.ring-fill');
+    if (f && !reduced() && typeof requestAnimationFrame === 'function') {
+      const to = f.getAttribute('stroke-dashoffset');
+      f.style.transition = 'none'; f.setAttribute('stroke-dashoffset', f.getAttribute('stroke-dasharray'));
+      requestAnimationFrame(() => requestAnimationFrame(() => { f.style.transition = ''; f.setAttribute('stroke-dashoffset', to); }));
+    }
+    return r;
+  }
+  const NS = 'http://www.w3.org/2000/svg';
+  const svgEl = (t, a, ...k) => { const e = document.createElementNS(NS, t); for (const x in a) e.setAttribute(x, a[x]); e.append(...k); return e; };
+  function artWallet() {
+    return svgEl('svg', { class: 'art', viewBox: '0 0 220 140', 'aria-hidden': 'true' },
+      svgEl('ellipse', { cx: 110, cy: 128, rx: 78, ry: 8, fill: 'var(--c)', opacity: '.14' }),
+      svgEl('rect', { x: 40, y: 38, width: 140, height: 84, rx: 18, fill: 'var(--c)' }),
+      svgEl('rect', { x: 40, y: 38, width: 140, height: 22, rx: 11, fill: 'var(--card)', opacity: '.22' }),
+      svgEl('rect', { x: 128, y: 70, width: 60, height: 34, rx: 14, fill: 'var(--card)' }),
+      svgEl('circle', { cx: 146, cy: 87, r: 6, fill: 'var(--c)' }),
+      svgEl('circle', { cx: 74, cy: 28, r: 17, fill: 'var(--warn)' }), svgEl('circle', { cx: 74, cy: 28, r: 10, fill: 'none', stroke: 'var(--card)', 'stroke-width': 3, opacity: '.7' }),
+      svgEl('circle', { cx: 112, cy: 20, r: 12, fill: 'var(--warn)', opacity: '.7' }),
+      svgEl('path', { d: 'M168 22l3 7 7 3-7 3-3 7-3-7-7-3 7-3z', fill: 'var(--c)' }),
+      svgEl('path', { d: 'M24 70l2 5 5 2-5 2-2 5-2-5-5-2 5-2z', fill: 'var(--c)', opacity: '.6' }));
+  }
+
   /* ---------- the view ---------- */
   let ym = PA.today().slice(0, 7), query = '', showAll = false, aiOk = false;
   const R = {}; // data regions
 
   function renderHero(S) {
-    const kids = [h('p', { class: 'muted', style: 'margin:0 0 6px;font-weight:700', text: 'Left to spend this month' })];
+    const kids = [];
     if (!S.budgetTotal) {
-      kids.push(h('p', { class: 'big', text: 'No budget yet' }),
-        h('p', { class: 'muted', text: 'Set a monthly limit for the categories you want to track.' }),
-        h('button', { class: 'primary', text: 'Set budgets', onclick: budgetsModal }));
+      kids.push(h('div', { class: 'mn-setup' },
+        h('p', { class: 'mn-eyebrow', text: 'Left to spend this month' }),
+        h('p', { class: 'mn-num', text: 'No budget yet' }),
+        h('p', { class: 'muted', style: 'margin:0', text: 'Set a monthly limit for the categories you want to track.' }),
+        h('button', { class: 'primary', text: 'Set budgets', onclick: budgetsModal })));
     } else {
-      kids.push(h('p', { class: ['big', S.left < 0 ? 'accent' : ''].join(' '), text: (S.left < 0 ? '-' : '') + $c(Math.abs(S.left)) }),
-        h('p', { class: 'muted', style: 'margin-top:10px', text: `Spent ${$c(S.spentBudgeted)} of ${$c(S.budgetTotal)}` +
+      const neg = S.left < 0, pct = S.budgetTotal ? S.spentBudgeted / S.budgetTotal : 0;
+      const num = h('p', { class: 'mn-num' + (neg ? ' neg' : '') });
+      countUp(num, Math.abs(S.left), neg);
+      const say = neg ? `Over budget by ${$c(-S.left)}` : pct >= .85 ? 'Nearly there, take it easy' : pct === 0 ? 'Fresh month, all yours' : 'You are on track';
+      kids.push(
+        h('div', { class: 'mn-hero-top' },
+          h('div', {}, h('p', { class: 'mn-eyebrow', text: 'Left to spend this month' }), num, h('p', { class: 'mn-say' + (neg ? ' neg' : ''), text: say })),
+          sweepRing(pct, 92, Math.round(pct * 100) + '%', neg)),
+        h('div', { class: 'mn-stats' },
+          ...[['Spent', $c(S.total)], ['Income', $c(S.income)], [S.perDay ? 'Per day' : 'Days left', S.perDay ? $c(S.perDay) : String(S.daysLeft)]]
+            .map(([l, v]) => h('div', { class: 'mn-stat' }, h('small', { text: l }), h('b', { text: v })))),
+        h('p', { class: 'mn-line', text: `Spent ${$c(S.spentBudgeted)} of ${$c(S.budgetTotal)}` +
           ` · ${S.daysLeft} ${S.daysLeft === 1 ? 'day' : 'days'} left` + (S.perDay ? ` · about ${$c(S.perDay)}/day` : S.left < 0 ? ` · over by ${$c(-S.left)}` : '') }));
     }
     R.hero.replaceChildren(...kids);
   }
+
+  const emptyBit = (icon, text) => h('div', { class: 'mn-empty' }, h('span', { class: 'mn-ic sm round', attrs: { 'aria-hidden': 'true' } }, PA.icon(icon, 17)), h('span', { text }));
 
   function renderCats(S) {
     const rows = [];
@@ -282,71 +469,87 @@
       const b = S.budget[c], sp = S.spent[c] || 0;
       if (!b && !sp) continue;
       if (b) {
-        const over = sp > b;
-        rows.push(h('li', { style: 'display:block' },
-          h('div', { class: 'row', style: 'justify-content:space-between;gap:8px;margin-bottom:6px' },
-            h('strong', { text: c }),
-            h('span', { class: ['small', over ? 'accent' : 'muted'].join(' '), style: over ? 'font-weight:700' : '', text: over ? `${$c(sp)} of ${$c(b)} · over by ${$c(sp - b)}` : `${$c(sp)} of ${$c(b)} · ${$c(b - sp)} left` })),
-          h('div', { class: 'meter', attrs: { 'aria-hidden': 'true' } }, h('i', { class: over ? 'red' : '', style: `width:${Math.min(100, Math.round(sp / b * 100))}%` }))));
+        const over = sp > b, p = Math.min(100, Math.round(sp / b * 100));
+        rows.push(h('li', { class: 'mn-cat', style: hueStyle(c) }, catChip(c),
+          h('div', { class: 'body' },
+            h('div', { class: 'top' }, h('strong', { class: 'nm', text: c }),
+              h('span', { class: 'amt' + (over ? ' over' : ''), text: over ? `${$c(sp)} of ${$c(b)} · over by ${$c(sp - b)}` : `${$c(sp)} of ${$c(b)} · ${$c(b - sp)} left` })),
+            h('div', { class: 'meter', attrs: { 'aria-hidden': 'true' } }, h('i', { class: over ? 'red' : p >= 85 ? 'warn' : '', style: `width:${over ? 100 : p}%` })))));
       } else {
-        rows.push(h('li', { style: 'justify-content:space-between' }, h('span', { text: c }), h('span', { class: 'muted', text: `${$c(sp)} · no budget` })));
+        rows.push(h('li', { class: 'mn-cat', style: hueStyle(c) }, catChip(c),
+          h('div', { class: 'body' }, h('div', { class: 'top' }, h('strong', { class: 'nm', text: c }), h('span', { class: 'amt', text: `${$c(sp)} · no budget` })))));
       }
     }
-    R.cats.replaceChildren(rows.length ? h('ul', { class: 'list' }, rows) : h('p', { class: 'empty', text: 'No spending this month yet.' }));
+    R.cats.replaceChildren(rows.length ? h('ul', { class: 'mn-cats' }, rows) : emptyBit('pie', 'No spending this month yet.'));
   }
 
   function renderIvs(S) {
-    const big = (label, c, cls) => h('div', {}, h('p', { class: 'muted small', style: 'margin:0', text: label }), h('p', { class: 'big ' + (cls || ''), style: 'font-size:clamp(30px,7vw,44px)', text: $c(c) }));
+    const tile = (cls, icon, label, c) => h('div', { class: 'mn-tile ' + cls }, h('div', { class: 'lb' }, PA.icon(icon, 16), label), h('div', { class: 'v', text: $c(c) }));
     R.ivs.replaceChildren(
-      h('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:12px' }, big('Income', S.income), big('Spending', S.total)),
-      h('p', { style: 'margin:12px 0 0;font-weight:700' }, 'Net ', h('span', { class: S.net < 0 ? 'accent' : '', text: (S.net < 0 ? '-' : '') + $c(Math.abs(S.net)) })));
+      h('div', { class: 'mn-tiles' }, tile('in', 'trend-up', 'Income', S.income), tile('out', 'trend-down', 'Spending', S.total)),
+      h('p', { class: 'mn-net' }, h('span', {}, 'Net'), h('span', { class: S.net < 0 ? 'neg' : 'pos', text: (S.net < 0 ? '-' : '') + $c(Math.abs(S.net)) })));
   }
 
   function renderHist(entries) {
     const t = monthTotals(entries, ym, 6), max = Math.max(1, ...t.map(x => x.c));
-    const avg = Math.round(t.reduce((s, x) => s + x.c, 0) / t.length), H = 100;
-    if (t.every(x => !x.c)) { R.hist.replaceChildren(h('p', { class: 'empty', text: 'No spending in the last 6 months yet.' })); return; }
+    const avg = Math.round(t.reduce((s, x) => s + x.c, 0) / t.length), H = 108;
+    if (t.every(x => !x.c)) { R.hist.replaceChildren(emptyBit('trend-up', 'No spending in the last 6 months yet.')); return; }
     const summary = t.map(x => `${monthName(x.ym, false)} ${$c(x.c)}`).join(', ');
-    const cols = t.map(x => h('div', { style: 'flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px' },
-      h('div', { style: `width:70%;max-width:44px;height:${Math.max(2, Math.round(x.c / max * H))}px;border-radius:4px 4px 0 0;background:var(${x.ym === ym ? '--ink' : '--grey'})` })));
-    const labels = t.map(x => h('span', { class: 'small', style: 'flex:1;text-align:center;font-variant-numeric:tabular-nums;line-height:1.3;font-weight:' + (x.ym === ym ? 800 : 400) }, monthName(x.ym, false), h('br'), short(x.c)));
-    R.hist.replaceChildren(
-      h('div', { role: 'img', attrs: { 'aria-label': 'Spending per month: ' + summary + '. Average ' + $c(avg) + '.' } },
-        h('div', { style: 'position:relative;display:flex;gap:6px;align-items:flex-end;height:' + H + 'px;border-bottom:2px solid var(--ink)' },
-          h('div', { style: `position:absolute;left:0;right:0;bottom:${Math.round(avg / max * H)}px;border-top:2px dashed var(--grey);pointer-events:none` }), cols),
-        h('div', { style: 'display:flex;gap:6px;margin-top:4px', attrs: { 'aria-hidden': 'true' } }, labels)),
-      h('p', { class: 'note', style: 'margin:8px 0 0', text: `Dashed line: average ${$c(avg)} a month. Darker bar: selected month.` }));
+    const tip = h('p', { class: 'mn-tip', attrs: { 'aria-live': 'polite' }, text: `Dashed line: average ${$c(avg)} a month. Tap a bar for details.` });
+    const show = x => {
+      const d = avg ? Math.round((x.c - avg) / avg * 100) : 0;
+      tip.textContent = `${monthName(x.ym)}: ${$c(x.c)}` + (x.c && d ? ` · ${Math.abs(d)}% ${d > 0 ? 'above' : 'below'} average` : '');
+    };
+    const cols = t.map((x, i) => {
+      const col = h('button', { type: 'button', class: 'mn-col' + (x.ym === ym ? ' cur' : ''), attrs: { 'aria-label': `${monthName(x.ym)}: ${$c(x.c)}`, 'aria-pressed': 'false' },
+        onclick: () => { show(x); for (const c of cols) c.setAttribute('aria-pressed', c === col ? 'true' : 'false'); },
+        onmouseenter: () => show(x), onfocus: () => show(x) },
+        h('span', { class: 'v', text: x.c ? short(x.c) : '' }),
+        h('span', { class: 'bar', style: `height:${Math.max(3, Math.round(x.c / max * H))}px;animation-delay:${i * 50}ms` }));
+      return col;
+    });
+    R.hist.replaceChildren(h('div', { class: 'mn-hist' },
+      h('div', { role: 'group', attrs: { 'aria-label': 'Spending per month: ' + summary + '. Average ' + $c(avg) + '.' } },
+        h('div', { class: 'mn-plot' }, h('div', { class: 'mn-avg', style: `bottom:${Math.round(avg / max * H)}px` }), cols),
+        h('div', { class: 'mn-labels', style: 'margin-top:6px', attrs: { 'aria-hidden': 'true' } }, t.map(x => h('span', { class: x.ym === ym ? 'cur' : '', text: monthName(x.ym, false) })))),
+      tip));
   }
 
   function renderBills(bills, entries) {
     const today = PA.today(), soon = new Map(dueSoon(bills, entries, today, 7).map(x => [x.bill.id + x.date, x]));
+    const chip = (cls, icon, text) => h('span', { class: 'mn-chip ' + cls }, icon && PA.icon(icon, 13), text);
     const rows = bills.map(b => ({ b, due: occurrence(b, ym) })).filter(x => x.due).sort((a, b) => a.due.localeCompare(b.due)).map(({ b, due }) => {
-      const paid = billPaid(entries, b, due), s = soon.get(b.id + due);
-      const state = b.active === false ? h('span', { class: 'tag muted', text: 'Paused' })
-        : paid ? h('span', { class: 'tag', text: 'Paid' })
-        : s ? h('span', { class: 'tag', style: 'background:var(--ink);color:var(--bg);border-color:var(--ink)', text: 'Due ' + when(s.inDays) })
-        : h('span', { class: 'tag muted', text: { upcoming: 'Upcoming', overdue: 'Overdue', later: ymOf(due) < ymOf(today) ? 'Added later' : 'Due next month' }[billState(b, due, today)] });
-      return h('li', { style: s && !paid ? 'border-left:5px solid var(--ink);padding-left:10px' : '' },
-        h('div', { class: 'grow' }, h('strong', { text: b.name }), h('div', { class: 'muted small', text: `Due the ${ordinal(+due.slice(8))} · ${amt(b)}${b.cycle && b.cycle !== 'monthly' ? '/' + perCycle(b.cycle) : ''} · ${b.category}` })),
-        h('div', { class: 'row', style: 'justify-content:flex-end' }, state,
-          b.active !== false && !paid && h('button', { text: 'Mark paid', attrs: { 'aria-label': `Mark ${b.name} paid` }, onclick: () => {
+      const paid = billPaid(entries, b, due), s = soon.get(b.id + due), st = billState(b, due, today);
+      const live = b.active !== false && !paid;
+      const state = b.active === false ? chip('', 'clock', 'Paused')
+        : paid ? chip('paid', 'check-circle', 'Paid')
+        : s ? chip('soon', 'bell', 'Due ' + when(s.inDays))
+        : st === 'overdue' ? chip('overdue', 'alert', 'Overdue')
+        : chip('', null, { upcoming: 'Upcoming', later: ymOf(due) < ymOf(today) ? 'Added later' : 'Due next month' }[st] || 'Upcoming');
+      const d = PA.parseDate(due);
+      return h('li', { class: 'mn-bill' + (live && s ? ' soon' : '') + (live && st === 'overdue' ? ' overdue' : '') },
+        h('div', { class: 'mn-date', attrs: { 'aria-hidden': 'true' } }, h('b', { text: String(d.getDate()) }), h('small', { text: d.toLocaleDateString(undefined, { month: 'short' }) })),
+        h('div', { class: 'grow' }, h('div', { class: 'nm', text: b.name }), h('div', { class: 'muted small', text: `Due the ${ordinal(+due.slice(8))} · ${amt(b)}${b.cycle && b.cycle !== 'monthly' ? '/' + perCycle(b.cycle) : ''} · ${b.category}` })),
+        h('div', { class: 'acts' }, state,
+          live && h('button', { text: 'Mark paid', attrs: { 'aria-label': `Mark ${b.name} paid` }, onclick: () => {
             putEntry({ kind: 'expense', amount: cents(b.amount) / 100, date: ym === ymOf(today) ? today : due, category: b.category, note: b.name });
             PA.toast(`${b.name} marked paid`);
           } }),
           h('button', { class: 'ghost', text: 'Edit', attrs: { 'aria-label': `Edit ${b.name}` }, onclick: () => billModal(b) })));
     });
-    R.bills.replaceChildren(rows.length ? h('ul', { class: 'list' }, rows) : h('p', { class: 'empty', text: 'No recurring bills yet. Add rent, phone or subscriptions to see when they are due.' }));
+    R.bills.replaceChildren(rows.length ? h('ul', { class: 'mn-bills' }, rows) : emptyBit('receipt', 'No recurring bills yet. Add rent, phone or subscriptions to see when they are due.'));
   }
 
   function renderSubs(bills) {
     const subs = bills.filter(b => b.active !== false && b.category === 'Subscriptions').sort((a, b) => monthlyCents(cents(b.amount), b.cycle) - monthlyCents(cents(a.amount), a.cycle));
-    const T = subsTotals(subs), tile = (label, c) => h('div', {}, h('p', { class: 'muted small', style: 'margin:0', text: label }), h('p', { class: 'big', style: 'font-size:clamp(26px,6vw,36px)', text: $c(c) }));
+    const T = subsTotals(subs), tile = (label, c) => h('div', {}, h('small', { text: label }), h('b', { text: $c(c) }));
     R.subs.replaceChildren(subs.length ? h('div', {},
-      h('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:12px' }, tile('Per month', T.month), tile('Per year', T.year)),
-      h('ul', { class: 'list', style: 'margin-top:8px' }, subs.map(b => h('li', { style: 'justify-content:space-between' },
-        h('span', { class: 'grow', style: 'overflow-wrap:anywhere', text: b.vendor || b.name }),
-        h('span', { class: 'small', style: 'font-variant-numeric:tabular-nums', text: `${amt(b)}/${perCycle(b.cycle)}${b.cycle === 'yearly' || b.cycle === 'weekly' ? ' · ' + $c(monthlyCents(cents(b.amount), b.cycle)) + '/mo' : ''}` })))))
-      : h('p', { class: 'empty', text: 'No subscriptions yet. Scan Gmail, or add a bill in the Subscriptions category.' }));
+      h('div', { class: 'mn-subs' }, tile('Per month', T.month), tile('Per year', T.year)),
+      h('ul', { class: 'mn-bills' }, subs.map(b => { const n = b.vendor || b.name; return h('li', { class: 'mn-sub' },
+        h('span', { class: 'mn-ic round', style: hueStyle('Subscriptions'), attrs: { 'aria-hidden': 'true' } }, h('b', { text: (Array.from(n)[0] || '?').toUpperCase() })),
+        h('span', { class: 'nm', text: n }),
+        h('span', { class: 'pr' }, `${amt(b)}/${perCycle(b.cycle)}`, b.cycle === 'yearly' || b.cycle === 'weekly' ? h('small', { text: $c(monthlyCents(cents(b.amount), b.cycle)) + '/mo' }) : null)); })))
+      : emptyBit('repeat', 'No subscriptions yet. Scan Gmail, or add a bill in the Subscriptions category.'));
   }
 
   /* ---------- scan Gmail for bills & subscriptions (click only) ---------- */
@@ -379,7 +582,7 @@
     const m = PA.modal(h('h3', { text: 'Found in Gmail' }), h('p', { class: 'muted small', text: 'Tick the ones that are real bills or subscriptions. Claude read only subjects, senders, dates and snippets, so check each one.' }),
       h('ul', { class: 'list' }, items.map((it, i) => h('li', {}, boxes[i], h('label', { htmlFor: boxes[i].id, class: 'grow', style: 'overflow-wrap:anywhere' },
         h('strong', { text: it.vendor }), h('span', { class: 'muted small', text: `  ${$c(cents(it.amount))} ${it.cycle}${it.nextDate ? ' · next ' + PA.fmtDate(it.nextDate) : ''} · ${it.category}` }))))),
-      h('div', { class: 'row', style: 'position:sticky;bottom:-20px;background:var(--bg);border-top:2px solid var(--ink);margin:12px -20px -20px;padding:12px 20px' },
+      h('div', { class: 'row', style: 'position:sticky;bottom:-20px;background:var(--card);border-top:1px solid var(--line);margin:12px -20px -20px;padding:12px 20px' },
         addBtn, h('button', { type: 'button', text: 'Cancel', onclick: () => m.close() }), count));
     boxes.forEach(b => b.addEventListener('change', upd)); upd();
   }
@@ -409,14 +612,14 @@
     rows.sort((a, b) => b.date.localeCompare(a.date) || (b.created || 0) - (a.created || 0));
     const total = rows.length;
     if (!showAll) rows = rows.slice(0, 40);
-    const items = rows.map(e => h('li', {},
-      h('div', { class: 'grow' }, h('strong', { text: e.category }), h('span', { class: 'muted small', text: ' · ' + PA.fmtDate(e.date) }), e.note && h('div', { class: 'small', style: 'overflow-wrap:anywhere', text: e.note })),
-      h('strong', { style: 'font-variant-numeric:tabular-nums', text: (e.kind === 'income' ? '+' : '-') + amt(e) }),
-      h('div', { class: 'row' },
+    const items = rows.map(e => h('li', { class: 'mn-entry' }, catChip(e.category, 'sm'),
+      h('div', { class: 'grow' }, h('strong', { text: e.category }), h('span', { class: 'muted small', text: ' · ' + PA.fmtDate(e.date) }), e.note && h('div', { class: 'small muted', style: 'overflow-wrap:anywhere', text: e.note })),
+      h('strong', { class: e.kind === 'income' ? 'pos' : '', style: 'font-variant-numeric:tabular-nums', text: (e.kind === 'income' ? '+' : '-') + amt(e) }),
+      h('div', { class: 'acts' },
         h('button', { class: 'ghost', text: 'Edit', attrs: { 'aria-label': `Edit ${e.category} ${e.date}` }, onclick: () => entryModal(e) }),
         h('button', { class: 'ghost', text: 'Delete', attrs: { 'aria-label': `Delete ${e.category} ${e.date}` }, onclick: async () => { if (await PA.confirm('Delete this entry?', 'Delete')) delDoc(e.id); } }))));
-    R.list.replaceChildren(items.length ? h('ul', { class: 'list' }, items) : h('p', { class: 'empty', text: q ? 'No entries match your search.' : 'No entries this month yet.' }),
-      ...(total > rows.length ? [h('button', { text: `Show all ${total}`, onclick: () => { showAll = true; render(); } })] : []));
+    R.list.replaceChildren(items.length ? h('ul', { class: 'list', style: 'list-style:none;margin:0;padding:0' }, items) : emptyBit('search', q ? 'No entries match your search.' : 'No entries this month yet.'),
+      ...(total > rows.length ? [h('button', { style: 'margin-top:10px', text: `Show all ${total}`, onclick: () => { showAll = true; render(); } })] : []));
   }
 
   function render() {
@@ -443,8 +646,8 @@
       btn.disabled = false;
     };
   }
-
   function mount(el) {
+    injectCss();
     const today = PA.today();
     R.month = h('span', { style: 'min-width:9ch;text-align:center;font-weight:700', attrs: { 'aria-live': 'polite' } });
     R.status = h('p', {});
@@ -458,7 +661,10 @@
     const note = h('input', { type: 'text', maxLength: 120, attrs: { placeholder: 'Optional' } });
     const err = errBox();
     const toggle = kindToggle(() => kind, k => { kind = k; setOptions(cat, catsFor(k)); });
-    const form = h('form', { style: 'display:grid;gap:10px', onsubmit: e => {
+    const amountField = field('Amount', amount);
+    amountField.querySelector('label').style.cssText = 'font-size:13px;color:var(--muted)';
+    amountField.append(h('div', { class: 'mn-amt' }, h('span', { class: 'cur', text: '$', attrs: { 'aria-hidden': 'true' } }), amount));
+    const form = h('form', { class: 'mn-add', onsubmit: e => {
       e.preventDefault();
       const p = parseAmount(amount.value);
       showErr(err, amount, p.err);
@@ -468,50 +674,51 @@
       ym = ymOf(date.value); showAll = false;
       amount.value = ''; note.value = ''; amount.focus(); render();
       PA.toast(kind === 'income' ? 'Income added' : 'Expense added');
-    } }, toggle,
-      h('div', { style: gridStyle }, field('Amount', amount), field('Category', cat), field('Date', date), field('Note', note)), err,
-      h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit', text: 'Add' })));
+    } }, toggle, amountField, err,
+      h('div', { class: 'mn-fields' }, field('Category', cat), field('Date', date), field('Note', note)),
+      h('button', { class: 'primary', type: 'submit', text: 'Add' }));
 
     const focusAdd = () => { amount.scrollIntoView({ block: 'center' }); amount.focus(); };
     const scanOut2 = h('p', { class: 'small muted', hidden: true, attrs: { 'aria-live': 'polite', role: 'status' } });
     const scanBtn2 = h('button', { text: 'Scan Gmail for bills', attrs: { 'aria-label': 'Scan Gmail for bills & subscriptions' } });
     scanBtn2.onclick = () => scanGmail(scanBtn2, scanOut2);
     R.sections = [];
-    R.start = h('div', { class: 'card' }, h('h3', { text: 'Get started' }),
-      h('p', { class: 'muted', style: 'margin:0 0 10px', text: 'Add your first entry, set a starter budget, or let Claude find bills in Gmail.' }),
+    R.start = h('div', { class: 'card mn-start' }, artWallet(), h('h3', { text: 'Get started' }),
+      h('p', { class: 'muted', style: 'margin:0 0 6px', text: 'Add your first entry, set a starter budget, or let Claude find bills in Gmail.' }),
       h('div', { class: 'row' }, h('button', { class: 'primary', text: 'Add entry', onclick: focusAdd }), h('button', { text: 'Starter budget', onclick: budgetsModal }), scanBtn2),
       scanOut2);
     R.emptyNote = h('p', { class: 'empty', text: 'Spending, bills and subscriptions will show up here once you add something.' });
     const search = h('input', { type: 'search', attrs: { placeholder: 'Search all entries' }, oninput: e => { query = e.target.value; showAll = false; render(); } });
-    R.hero = h('div', { class: 'card' }); R.cats = h('div'); R.ivs = h('div'); R.hist = h('div'); R.bills = h('div'); R.subs = h('div'); R.list = h('div');
-    const card = (title, ...kids) => h('div', { class: 'card' }, h('h3', { text: title }), ...kids);
+    R.hero = h('div', { class: 'card mn-hero' }); R.cats = h('div'); R.ivs = h('div'); R.hist = h('div'); R.bills = h('div'); R.subs = h('div'); R.list = h('div');
+    const card = (title, icon, ...kids) => h('div', { class: 'card mn-card' }, h('h3', {}, h('span', { class: 'chip-ic', attrs: { 'aria-hidden': 'true' } }, PA.icon(icon, 17)), title), ...kids);
 
     const scanOut = h('p', { class: 'small muted', hidden: true, attrs: { 'aria-live': 'polite', role: 'status' } });
     const scanBtn = h('button', { text: 'Scan Gmail for bills & subscriptions' });
     scanBtn.onclick = () => scanGmail(scanBtn, scanOut);
-    const subsCard = card('Subscriptions', R.subs, h('div', { style: 'margin-top:8px' }, scanBtn), scanOut,
+    const subsCard = card('Subscriptions', 'repeat', R.subs, h('div', { style: 'margin-top:12px' }, scanBtn), scanOut,
       h('p', { class: 'note', style: 'margin:8px 0 0', text: 'Only email subjects, senders, dates and snippets go to Claude, and nothing is saved until you confirm.' }));
     const aiOut = h('div', { class: 'ai', hidden: true, attrs: { 'aria-live': 'polite' } });
     const aiBtn = h('button', { text: 'Get 3 suggestions' });
     aiBtn.onclick = checkin(aiOut, aiBtn);
-    const aiCard = card('Budget check-in', h('p', { class: 'muted small', text: 'Claude sees only totals per category, never your notes.' }), aiBtn, aiOut, h('p', { class: 'note', style: 'margin:8px 0 0', text: 'Not financial advice.' }));
+    const aiCard = card('Budget check-in', 'sparkle', h('p', { class: 'muted small', text: 'Claude sees only totals per category, never your notes.' }), aiBtn, aiOut, h('p', { class: 'note', style: 'margin:8px 0 0', text: 'Not financial advice.' }));
     R.sections.push(aiCard); R.aiCard = aiCard; aiCard.hidden = true;
     PA.ai.available().then(ok => { aiOk = ok; render(); });
 
-    const catsCard = card('Spending by category', R.cats), ivsCard = card('Income vs spending', R.ivs), histCard = card('Last 6 months', R.hist);
-    const billsCard = card('Bills this month', R.bills, h('div', { style: 'margin-top:8px' }, h('button', { text: 'Add bill', onclick: () => billModal() })));
-    const entriesCard = h('div', { class: 'card', style: 'margin-top:16px' }, h('h3', { text: 'Entries' }),
+    const catsCard = card('Spending by category', 'pie', R.cats), ivsCard = card('Income vs spending', 'wallet', R.ivs), histCard = card('Last 6 months', 'trend-up', R.hist);
+    const billsCard = card('Upcoming bills', 'calendar', R.bills, h('div', { style: 'margin-top:12px' }, h('button', { text: 'Add bill', onclick: () => billModal() })));
+    const entriesCard = h('div', { class: 'card mn-card', style: 'margin-top:16px' }, h('h3', {}, h('span', { class: 'chip-ic', attrs: { 'aria-hidden': 'true' } }, PA.icon('list', 17)), 'Entries'),
       h('div', { style: 'margin-bottom:8px' }, field('Search (shows all months while searching)', search)), R.list);
     R.sections.push(catsCard, ivsCard, histCard, billsCard, subsCard, entriesCard);
     el.append(
       h('div', { class: 'head' }, h('div', {}, h('h2', { text: 'Money' }), R.status),
         h('div', { class: 'row' },
-          h('button', { class: 'icon', text: '\u2039', attrs: { 'aria-label': 'Previous month' }, onclick: () => go(-1) }), R.month,
-          h('button', { class: 'icon', text: '\u203A', attrs: { 'aria-label': 'Next month' }, onclick: () => go(1) }),
+          h('div', { class: 'mn-mnav' },
+            h('button', { class: 'icon', attrs: { 'aria-label': 'Previous month' }, onclick: () => go(-1) }, PA.icon('chevron-left', 20)), R.month,
+            h('button', { class: 'icon', attrs: { 'aria-label': 'Next month' }, onclick: () => go(1) }, PA.icon('chevron-right', 20))),
           h('button', { text: 'Edit budgets', onclick: budgetsModal }), h('button', { text: 'Copy as CSV', onclick: copyCsv }))),
       R.start, R.hero,
-      h('div', { class: 'grid', style: 'margin-top:16px' },
-        card('Add entry', form), catsCard, ivsCard, histCard, billsCard, subsCard, aiCard),
+      h('div', { class: 'grid', style: 'margin-top:16px;align-items:start' },
+        card('Add entry', 'plus', form), catsCard, ivsCard, histCard, billsCard, subsCard, aiCard),
       R.emptyNote, entriesCard);
 
     PA.store.on('money', () => { render(); PA.refreshBadges(); });
@@ -521,35 +728,40 @@
 
   PA.register({
     id: 'money', label: 'Money', order: 50, mount,
-    show() { ym = ymOf(PA.today()); render(); },
+    show() { ym = ymOf(PA.today()); played = false; render(); },
     badge() {
       const { entries, bills } = load();
       const n = dueSoon(bills, entries, PA.today(), 3).filter(x => !x.paid).length;
       return n || null;
     },
     todayCard(el) {
+      injectCss();
       const { entries, bills, budgets } = load(), today = PA.today(), S = summarize(entries, budgets, ymOf(today), today);
       const soon = dueSoon(bills, entries, today, 7).filter(x => !x.paid);
       const amount = h('input', { type: 'text', attrs: { inputmode: 'decimal', placeholder: '0.00' } });
       const cat = catSelect(EXP, 'Groceries');
       const err = errBox();
+      const neg = S.left < 0, pct = S.budgetTotal ? S.spentBudgeted / S.budgetTotal : 0;
       el.replaceChildren(
-        h('h3', { text: 'Money' }),
-        S.budgetTotal
-          ? h('div', {}, h('p', { class: 'big ' + (S.left < 0 ? 'accent' : ''), text: (S.left < 0 ? '-' : '') + $c(Math.abs(S.left)) }),
-            h('p', { class: 'muted small', text: 'left to spend' + (S.perDay ? ` · about ${$c(S.perDay)}/day` : '') }))
-          : h('p', { class: 'muted', text: 'No budgets set yet. Open Money to set them.' }),
-        soon.length ? h('p', { class: 'small', text: 'Bills due in 7 days: ' + soon.map(x => `${x.bill.name} ${amt(x.bill)} (${when(x.inDays)})`).join(', ') }) : h('p', { class: 'muted small', text: 'No bills due in the next 7 days.' }),
-        h('form', { class: 'row', onsubmit: e => {
-          e.preventDefault();
-          const p = parseAmount(amount.value);
-          showErr(err, amount, p.err);
-          if (p.err) return amount.focus();
-          putEntry({ kind: 'expense', amount: p.c / 100, date: PA.today(), category: cat.value, note: '' });
-          PA.toast('Expense added');
-        } }, h('label', { style: 'position:absolute;left:-9999px', htmlFor: (amount.id = 'mn' + (++uidn)), text: 'Expense amount' }), amount,
-          h('label', { style: 'position:absolute;left:-9999px', htmlFor: (cat.id = 'mn' + (++uidn)), text: 'Expense category' }), cat,
-          h('button', { type: 'submit', text: '+ Expense' })), err);
+        h('h3', {}, h('span', { class: 'chip-ic', attrs: { 'aria-hidden': 'true' } }, PA.icon('wallet', 17)), 'Money'),
+        h('div', { class: 'mn-today' },
+          S.budgetTotal
+            ? h('div', { class: 'top' }, PA.ring(Math.min(1, pct), { size: 64, label: Math.round(pct * 100) + '%' }),
+              h('div', {}, h('p', { class: 'big ' + (neg ? 'mn-negtxt' : ''), style: neg ? 'color:var(--dangerx);margin:0' : 'margin:0', text: (neg ? '-' : '') + $c(Math.abs(S.left)) }),
+                h('p', { class: 'muted small', style: 'margin:2px 0 0', text: 'left to spend' + (S.perDay ? ` · about ${$c(S.perDay)}/day` : '') })))
+            : h('div', { class: 'mn-empty' }, h('span', { class: 'mn-ic sm round', attrs: { 'aria-hidden': 'true' } }, PA.icon('pie', 17)), h('span', { text: 'No budgets set yet. Open Money to set them.' })),
+          soon.length ? h('div', {}, h('p', { class: 'small', style: 'margin:0 0 6px;font-weight:600', text: 'Bills due in 7 days: ' + soon.map(x => `${x.bill.name} ${amt(x.bill)} (${when(x.inDays)})`).join(', ') }))
+            : h('p', { class: 'muted small', style: 'margin:0', text: 'No bills due in the next 7 days.' }),
+          h('form', { onsubmit: e => {
+            e.preventDefault();
+            const p = parseAmount(amount.value);
+            showErr(err, amount, p.err);
+            if (p.err) return amount.focus();
+            putEntry({ kind: 'expense', amount: p.c / 100, date: PA.today(), category: cat.value, note: '' });
+            PA.toast('Expense added');
+          } }, h('label', { style: 'position:absolute;left:-9999px', htmlFor: (amount.id = 'mn' + (++uidn)), text: 'Expense amount' }), amount,
+            h('label', { style: 'position:absolute;left:-9999px', htmlFor: (cat.id = 'mn' + (++uidn)), text: 'Expense category' }), cat,
+            h('button', { type: 'submit', class: 'primary', text: '+ Expense' })), err));
     },
   });
 }

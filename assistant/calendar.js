@@ -9,7 +9,7 @@
 
   let events = null, loadedAt = null, busy = false, err = '', noMcp = false;
   let mode = 'week', dayStr = PA.today();
-  let root, headP, loadEl, bodyEl, aiBox;
+  let root, headP, loadEl, bodyEl, aiBox, stripEl;
 
   /* ---------- helpers ---------- */
   const pad = n => String(n).padStart(2, '0');
@@ -27,6 +27,93 @@
   const inMins = d => Math.round((d - Date.now()) / 60000);
   const untilText = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}`;
   const nextEvent = () => (events || []).filter(e => !e.allDay && e.start > Date.now()).sort((a, b) => a.start - b.start)[0];
+
+
+  /* ---------- styles (scoped with cal-) ---------- */
+  const CSS = `
+#view-calendar{--c:var(--rose);--ct:var(--rose-t);--cx:var(--rose-x);--con:var(--rose-on)}
+.cal-h0{--ev:#3d6bff;--evt:light-dark(#e9efff,#1a2340);--evx:light-dark(#2f56e0,#9bb0ff)}
+.cal-h1{--ev:#0f9f8f;--evt:light-dark(#e2f6f3,#12302c);--evx:light-dark(#0b7468,#3fd1bf)}
+.cal-h2{--ev:#1e9e5a;--evt:light-dark(#e3f5ea,#15301f);--evx:light-dark(#146f3f,#4fd08a)}
+.cal-h3{--ev:#5a5fe0;--evt:light-dark(#ecebff,#22224a);--evx:light-dark(#4549c4,#a6a9ff)}
+.cal-h4{--ev:#ff8a3d;--evt:light-dark(#fff0e5,#3a2416);--evx:light-dark(#b24a08,#ff9d5c)}
+.cal-acts{display:flex;flex-wrap:wrap;gap:8px}
+.cal-acts button,.cal-pillbtn{gap:8px}
+.cal-load{display:inline-flex;align-items:center;gap:8px;margin:0 0 14px;padding:7px 14px 7px 10px;border-radius:999px;background:var(--ct);color:var(--cx);font-size:14px;font-weight:700}
+.cal-load:empty{display:none}
+.cal-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.cal-strip{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:0 0 18px}
+.cal-pill{flex-direction:column;gap:3px;height:auto;min-height:64px;padding:8px 0;border-radius:18px;background:var(--card);box-shadow:var(--sh1),var(--sh1b);color:var(--ink);position:relative}
+.cal-pill:hover{background:var(--card);box-shadow:var(--sh1),inset 0 0 0 1.5px var(--cx)}
+.cal-pill .wd{font-size:12px;font-weight:600;color:var(--muted)}
+.cal-pill .dn{font-size:19px;font-weight:800;line-height:1}
+.cal-pill .dt{width:6px;height:6px;border-radius:50%;background:transparent}
+.cal-pill.has .dt{background:var(--cx)}
+.cal-pill.today .dn{color:var(--cx)}
+.cal-pill.today:not(.sel){box-shadow:inset 0 0 0 2px var(--c)}
+.cal-pill.sel,.cal-pill.sel:hover,button.cal-pill.sel[aria-pressed=true]{background:var(--c);color:var(--con);box-shadow:var(--sh2)}
+.cal-pill.sel .wd,.cal-pill.sel .dn{color:var(--con)}
+.cal-pill.sel.has .dt{background:var(--con)}
+.cal-day{margin:0 0 22px;scroll-margin-top:12px;border-radius:var(--r3);transition:box-shadow .3s var(--ease)}
+.cal-day.flash{box-shadow:0 0 0 3px var(--ct)}
+.cal-day>h3{display:flex;align-items:baseline;gap:8px;margin:0 2px 10px;font-size:19px;font-weight:800}
+.cal-day>h3 .muted{font-size:14px;font-weight:600}
+.cal-rows{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.cal-row{display:grid;grid-template-columns:64px 1fr auto;gap:10px;align-items:stretch;animation:calin .28s var(--ease) both;animation-delay:calc(var(--i,0)*30ms)}
+@keyframes calin{from{opacity:0;transform:translateY(8px)}}
+.cal-time{display:flex;flex-direction:column;justify-content:center;align-items:flex-end;text-align:right;font-size:13px;font-weight:700;line-height:1.3;white-space:nowrap}
+.cal-time span{font-weight:500;color:var(--muted);font-size:12px}
+.cal-time .cal-ad{font-weight:700;color:var(--ink);font-size:13px}
+.cal-ev{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:3px;width:100%;height:auto;min-height:56px;padding:10px 14px 10px 16px;border-radius:16px;text-align:left;white-space:normal;overflow-wrap:anywhere;
+  background:var(--evt);color:var(--ink);box-shadow:inset 4px 0 0 var(--ev);font-weight:500}
+.cal-ev:hover{background:var(--evt);box-shadow:inset 4px 0 0 var(--ev),inset 0 0 0 1.5px var(--ev)}
+.cal-ev strong{font-size:16px;font-weight:700;line-height:1.25}
+.cal-meta{display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--muted);line-height:1.3}
+.cal-meta svg{flex:none}
+.cal-now{display:flex;align-items:center;gap:8px;color:var(--dangerx);font-size:12px;font-weight:700;margin:2px 0}
+.cal-now::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--danger);flex:none}
+.cal-now::after{content:"";flex:1;height:2px;background:var(--danger);border-radius:2px}
+.cal-open{align-self:center;justify-content:center;width:44px;min-height:44px;border-radius:50%;background:var(--card);box-shadow:var(--sh1);color:var(--cx);text-decoration:none;display:inline-flex;align-items:center}
+.cal-free{display:flex;align-items:center;gap:10px;margin:0;padding:14px 16px;border-radius:16px;background:var(--card);box-shadow:var(--sh1),var(--sh1b);color:var(--muted);font-weight:600}
+.cal-nav{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 0 14px}
+.cal-nav strong{min-width:150px;text-align:center;font-size:17px}
+.cal-tl{background:var(--card);border-radius:var(--r3);padding:14px 12px 14px 0;box-shadow:var(--sh1),var(--sh1b);overflow:hidden}
+.cal-hl{position:absolute;left:0;right:0;border-top:1px solid var(--line)}
+.cal-hlab{position:absolute;left:-52px;width:44px;text-align:right;font-size:12px;color:var(--muted);font-weight:600}
+.cal-blk{position:absolute;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:1px;padding:6px 10px 6px 12px;border-radius:12px;overflow:hidden;
+  background:var(--evt);color:var(--ink);box-shadow:inset 4px 0 0 var(--ev),0 0 0 2px var(--card);font-size:13px;line-height:1.25;text-align:left;font-weight:500;height:auto}
+.cal-blk:hover{background:var(--evt);box-shadow:inset 4px 0 0 var(--ev),0 0 0 2px var(--card),inset 0 0 0 1.5px var(--ev)}
+.cal-blk strong{font-size:14px;font-weight:700;max-width:100%}
+.cal-nowline{position:absolute;left:-5px;right:0;height:0;border-top:2px solid var(--danger);pointer-events:none;z-index:2}
+.cal-nowline::before{content:"";position:absolute;left:-3px;top:-6px;width:10px;height:10px;border-radius:50%;background:var(--danger)}
+.cal-sk{display:grid;gap:10px}
+.cal-sk .skeleton{height:56px;border-radius:16px}
+.cal-sk .skeleton.s{height:64px;border-radius:18px}
+.cal-info{display:grid;grid-template-columns:36px 1fr;gap:12px;align-items:center;min-height:44px}
+.cal-info .ic{width:36px;height:36px}
+.cal-info p{margin:0;overflow-wrap:anywhere}
+.cal-det{border-radius:var(--r2);padding:14px 16px;background:var(--evt);box-shadow:inset 4px 0 0 var(--ev);margin-bottom:12px;display:grid;gap:4px}
+.cal-today-ev{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);min-height:48px}
+.cal-today-ev:last-of-type{border-bottom:0}
+.cal-chip{display:inline-flex;align-items:center;justify-content:center;min-width:72px;padding:4px 10px;border-radius:999px;background:var(--evt);color:var(--evx);font-size:13px;font-weight:700;white-space:nowrap}
+.cal-next{display:grid;gap:4px;margin:6px 0 10px;padding:14px 16px;border-radius:var(--r2);background:var(--evt);box-shadow:inset 4px 0 0 var(--ev)}
+.cal-next .cal-nl{font-size:12px;font-weight:700;color:var(--evx)}
+.cal-next strong{font-size:17px}
+@media (max-width:420px){.cal-row{grid-template-columns:56px 1fr auto;gap:8px}.cal-pill .dn{font-size:17px}.cal-strip{gap:4px}}
+`;
+  const NS = 'http://www.w3.org/2000/svg';
+  const pinIcon = size => {   // map pin (not in icons.js)
+    const svg = document.createElementNS(NS, 'svg');
+    for (const [k, v] of Object.entries({viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false'})) svg.setAttribute(k, v);
+    const path = document.createElementNS(NS, 'path'), c = document.createElementNS(NS, 'circle');
+    path.setAttribute('d', 'M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z');
+    c.setAttribute('cx', 12); c.setAttribute('cy', 9.5); c.setAttribute('r', 2.5);
+    svg.append(path, c); return svg;
+  };
+  const ic = (n, s = 18) => n === 'pin' ? pinIcon(s) : PA.icon ? PA.icon(n, s) : '';
+  const hue = t => { let x = 0; for (const ch of String(t)) x = (x * 31 + ch.codePointAt(0)) >>> 0; return 'cal-h' + (x % 5); };
+  const iconBtn = (icon, text, props) => h('button', {type: 'button', ...props}, ic(icon, 18), text);
+  const startEnd = e => e.allDay ? [h('span', {class: 'cal-ad', text: 'All day'})] : [hm(e.start), h('span', {text: hm(e.end)})];
 
   /* ---------- normalize ---------- */
   function parseWhen(w) {
@@ -85,36 +172,57 @@
     }
   }
 
+  /* ---------- week strip ---------- */
+  function strip() {
+    const t = PA.today();
+    return h('div', {class: 'cal-strip', role: 'group', attrs: {'aria-label': 'Pick a day'}}, weekDays().map(s => {
+      const d = PA.parseDate(s), n = forDay(s).length;
+      return h('button', {type: 'button', class: `cal-pill${s === t ? ' today' : ''}${s === dayStr ? ' sel' : ''}${n ? ' has' : ''}`,
+        attrs: {'aria-pressed': String(s === dayStr), 'aria-label': `${d.toLocaleDateString(undefined, {weekday: 'long', month: 'long', day: 'numeric'})}${n ? `, ${n} event${n > 1 ? 's' : ''}` : ''}`},
+        onclick: () => {
+          dayStr = s;
+          if (mode === 'week') {
+            render();
+            const sec = root.querySelector(`[data-day="${s}"]`);
+            if (sec) { sec.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'start'}); sec.classList.add('flash'); setTimeout(() => sec.classList.remove('flash'), 900); }
+          } else render();
+        }},
+        h('span', {class: 'wd', text: d.toLocaleDateString(undefined, {weekday: 'short'})}),
+        h('span', {class: 'dn', text: String(d.getDate())}),
+        h('span', {class: 'dt'}));
+    }));
+  }
+
   /* ---------- week agenda ---------- */
-  function agendaRow(e) {
+  function agendaRow(e, i = 0) {
     const live = !e.allDay && e.start <= Date.now() && e.end > Date.now();
-    return h('li', {},
-      h('div', {class: 'small', style: 'width:130px;flex:none;font-weight:700', text: range(e)}),
-      h('div', {class: 'grow', style: 'min-width:0'},
-        h('button', {class: 'ghost', style: 'display:block;width:100%;text-align:left;padding:4px 0;height:auto;min-height:44px;overflow-wrap:anywhere;white-space:normal',
-          attrs: {'aria-label': `${e.title}, ${range(e)}. Show details`}, onclick: () => openDetail(e)},
-          h('strong', {text: e.title}), live ? ' ' : '', live ? h('span', {class: 'tag red', text: 'Now'}) : '',
-          e.location ? h('span', {class: 'small muted', style: 'display:block;font-weight:400', text: e.location}) : '')),
-      link(e.link, 'Open') || '');
+    const lk = e.link ? link(e.link, '') : null;
+    if (lk) { lk.className = 'cal-open'; lk.append(ic('arrow-up-right', 18)); lk.setAttribute('aria-label', `Open ${e.title} in Google Calendar`); }
+    return h('li', {class: `cal-row ${hue(e.title)}`, style: `--i:${Math.min(i, 10)}`},
+      h('div', {class: 'cal-time'}, ...startEnd(e)),
+      h('button', {type: 'button', class: 'cal-ev', attrs: {'aria-label': `${e.title}, ${range(e)}. Show details`}, onclick: () => openDetail(e)},
+        h('strong', {text: e.title}),
+        live ? h('span', {class: 'tag red', text: 'Now'}) : '',
+        e.location ? h('span', {class: 'cal-meta'}, ic('pin', 14), e.location) : ''),
+      lk || '');
   }
 
   function weekView() {
     const t = PA.today(), now = new Date();
-    return h('div', {}, Array.from({length: 7}, (_, i) => PA.addDays(t, i)).map(s => {
+    return h('div', {}, weekDays().map(s => {
       const evs = forDay(s), items = [];
-      let marked = s !== t;
+      let marked = s !== t, i = 0;
       for (const e of evs) {
         if (!marked && !e.allDay && e.start > now) { items.push(nowMarker(now)); marked = true; }
-        items.push(agendaRow(e));
+        items.push(agendaRow(e, i++));
       }
       if (!marked) items.push(nowMarker(now));
-      return h('section', {style: 'margin-bottom:18px'},
-        h('h3', {}, dayName(s), ' ', h('span', {class: 'muted small', text: PA.fmtDate(s)})),
-        evs.length ? h('ul', {class: 'list'}, items) : h('p', {class: 'muted', text: 'Free'}));
+      return h('section', {class: 'cal-day', attrs: {'data-day': s}},
+        h('h3', {}, dayName(s), ' ', h('span', {class: 'muted', text: PA.fmtDate(s)})),
+        evs.length ? h('ul', {class: 'cal-rows'}, items) : h('p', {class: 'cal-free'}, ic('coffee', 18), 'Free'));
     }));
   }
-  const nowMarker = now => h('li', {style: 'padding:4px 0;border-bottom:2px solid var(--red)'},
-    h('span', {class: 'accent small', style: 'font-weight:700', text: 'Now ' + hm(now)}));
+  const nowMarker = now => h('li', {class: 'cal-now'}, 'Now ' + hm(now));
 
   /* ---------- day timeline ---------- */
   function layout(evs) {
@@ -134,20 +242,21 @@
     return res;
   }
 
+  let scrollNow = false;
   function dayView() {
     const t = PA.today(), last = PA.addDays(t, 6);
     const all = forDay(dayStr), timed = all.filter(e => !e.allDay);
-    const nav = h('div', {class: 'row', style: 'margin-bottom:12px'},
-      h('button', {class: 'icon', text: '‹', disabled: dayStr <= t, attrs: {'aria-label': 'Previous day'}, onclick: () => { dayStr = PA.addDays(dayStr, -1); render(); }}),
-      h('strong', {text: `${dayName(dayStr)}, ${PA.fmtDate(dayStr)}`, style: 'min-width:150px;text-align:center'}),
-      h('button', {class: 'icon', text: '›', disabled: dayStr >= last, attrs: {'aria-label': 'Next day'}, onclick: () => { dayStr = PA.addDays(dayStr, 1); render(); }}));
+    const nav = h('div', {class: 'cal-nav'},
+      h('button', {class: 'icon', disabled: dayStr <= t, attrs: {'aria-label': 'Previous day'}, onclick: () => { dayStr = PA.addDays(dayStr, -1); render(); }}, ic('chevron-left', 20)),
+      h('strong', {text: `${dayName(dayStr)}, ${PA.fmtDate(dayStr)}`}),
+      h('button', {class: 'icon', disabled: dayStr >= last, attrs: {'aria-label': 'Next day'}, onclick: () => { dayStr = PA.addDays(dayStr, 1); render(); }}, ic('chevron-right', 20)));
     const base = PA.parseDate(dayStr), min = d => (d - base) / 60000;
     const top0 = T0 * 60, bot = T1 * 60;
-    const grid = h('div', {style: `position:relative;height:${(T1 - T0) * HOUR_PX}px;margin-left:52px;border-left:1px solid var(--soft)`});
+    const grid = h('div', {style: `position:relative;height:${(T1 - T0) * HOUR_PX}px;margin-left:56px`});
     for (let hr = T0; hr <= T1; hr++) {
       const y = (hr - T0) * HOUR_PX, lab = new Date(base); lab.setHours(hr);
-      grid.append(h('div', {style: `position:absolute;left:0;right:0;top:${y}px;border-top:1px solid var(--soft)`}),
-        h('div', {class: 'note', text: lab.toLocaleTimeString(undefined, {hour: 'numeric'}), style: `position:absolute;left:-52px;width:46px;text-align:right;top:${y - 8}px`}));
+      grid.append(h('div', {class: 'cal-hl', style: `top:${y}px`}),
+        h('div', {class: 'cal-hlab', text: lab.toLocaleTimeString(undefined, {hour: 'numeric'}), style: `top:${y - 8}px`}));
     }
     const outside = [];
     for (const {e, c, n} of layout(timed)) {
@@ -155,35 +264,38 @@
       if (en <= s) { outside.push(e); continue; }
       const top = (s - top0) / 60 * HOUR_PX, ht = Math.max((en - s) / 60 * HOUR_PX, MIN_BLOCK);
       const w = 100 / n;
-      const ell = 'display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left';
-      grid.append(h('button', {
-        style: `position:absolute;top:${top}px;height:${ht}px;min-height:${MIN_BLOCK}px;left:calc(${c * w}% + 2px);width:calc(${w}% - 4px);overflow:hidden;box-sizing:border-box;` +
-          'background:var(--soft);border:0;border-left:4px solid var(--ink);padding:2px 6px;font-size:13px;line-height:1.25;color:inherit;text-decoration:none;text-align:left',
+      const ell = 'display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%';
+      grid.append(h('button', {type: 'button', class: `cal-blk ${hue(e.title)}`,
+        style: `top:${top + 1}px;height:${ht - 2}px;min-height:${MIN_BLOCK - 2}px;left:calc(${c * w}% + 3px);width:calc(${w}% - 6px)`,
         attrs: {title: `${e.title}, ${range(e)}`, 'aria-label': `${e.title}, ${range(e)}. Show details`}, onclick: () => openDetail(e)},
         h('strong', {style: ell, text: e.title}), h('span', {class: 'muted', style: ell, text: range(e)})));
     }
+    let nowEl = null;
     if (dayStr === t) {
       const m = min(new Date());
-      if (m >= top0 && m <= bot) grid.append(h('div', {attrs: {'aria-label': 'Current time'}, style: `position:absolute;left:-4px;right:0;top:${(m - top0) / 60 * HOUR_PX}px;border-top:2px solid var(--red);pointer-events:none`}));
+      if (m >= top0 && m <= bot) { nowEl = h('div', {class: 'cal-nowline', attrs: {'aria-label': 'Current time'}, style: `top:${(m - top0) / 60 * HOUR_PX}px`}); grid.append(nowEl); }
     }
+    if (scrollNow && nowEl) { scrollNow = false; setTimeout(() => { try { nowEl.scrollIntoView({block: 'center', behavior: 'auto'}); } catch { /* ignore */ } }, 60); }
     return h('div', {},
       nav,
-      all.some(e => e.allDay) ? h('ul', {class: 'list'}, all.filter(e => e.allDay).map(agendaRow)) : '',
-      !all.length ? h('p', {class: 'muted', text: 'Free'}) : '',
+      all.some(e => e.allDay) ? h('ul', {class: 'cal-rows', style: 'margin-bottom:14px'}, all.filter(e => e.allDay).map(agendaRow)) : '',
+      !all.length ? h('p', {class: 'cal-free', style: 'margin-bottom:14px'}, ic('coffee', 18), 'Free') : '',
       outside.length ? h('p', {class: 'note', text: 'Outside 7am to 11pm: ' + outside.map(e => `${e.title} (${range(e)})`).join('; ')}) : '',
-      grid);
+      h('div', {class: 'cal-tl'}, grid));
   }
 
   /* ---------- render ---------- */
   function render() {
     if (!root) return;
     headP.textContent = busy ? 'Loading…' : loadedAt ? 'Updated ' + hm(loadedAt) : 'Not loaded yet';
-    loadEl.textContent = events ? meetingLoad() : '';
+    loadEl.replaceChildren(...(events ? [ic('clock', 16), meetingLoad()] : []));
+    stripEl.replaceChildren(...(events ? [strip()] : []));
     for (const b of root.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', b.dataset.mode === mode);
     const kids = [];
-    if (noMcp) kids.push(h('p', {class: 'empty', text: NO_MCP}));
-    if (err) kids.push(h('div', {class: 'err'}, err, ' ', h('button', {text: 'Try again', onclick: load})));
-    if (busy && !events) kids.push(h('p', {class: 'empty'}, h('span', {class: 'spin'}), ' Loading calendar…'));
+    if (noMcp) kids.push(h('div', {class: 'empty'}, ic('calendar', 56), h('p', {text: NO_MCP})));
+    if (err) kids.push(h('div', {class: 'err'}, ic('alert', 18), h('span', {text: err}), h('button', {text: 'Try again', onclick: load})));
+    if (busy && !events) kids.push(h('div', {class: 'cal-sk', attrs: {'aria-label': 'Loading calendar'}},
+      h('div', {class: 'skeleton s'}), h('div', {class: 'skeleton'}), h('div', {class: 'skeleton'}), h('div', {class: 'skeleton'})));
     if (events) kids.push(mode === 'week' ? weekView() : dayView());
     bodyEl.replaceChildren(...kids);
   }
@@ -378,12 +490,15 @@
 
   function openDetail(e) {
     const prepBtn = h('button', {type: 'button', text: 'Prep', onclick: () => prep(e, prepBtn, prepBox)});
+    prepBtn.prepend(ic('sparkle', 18));
     const prepBox = h('div', {attrs: {'aria-live': 'polite'}});
     const when = `${PA.fmtDate(e.day)}, ${range(e)}`;
+    const info = (icon, ...kids) => h('div', {class: 'cal-info'}, h('span', {class: 'ic'}, ic(icon, 18)), ...kids);
+    const lk = e.link ? link(e.link, 'Open in Google Calendar') : null;
     const m = PA.modal(h('h2', {text: e.title}),
-      h('p', {style: 'font-weight:700', text: when}),
-      e.location ? h('p', {}, h('span', {class: 'muted', text: 'Location: '}), e.location) : '',
-      e.link ? h('p', {}, link(e.link, 'Open in Google Calendar')) : '',
+      h('div', {class: `cal-det ${hue(e.title)}`}, info('clock', h('p', {style: 'font-weight:700', text: when})),
+        e.location ? info('pin', h('p', {}, h('span', {class: 'muted', text: 'Location: '}), e.location)) : '',
+        lk ? info('link', h('p', {}, lk)) : ''),
       e.description ? h('p', {style: 'white-space:pre-wrap;overflow-wrap:anywhere', text: e.description}) : '',
       h('div', {class: 'row'}, prepBtn),
       prepBox);
@@ -450,16 +565,21 @@
       headP = h('p', {text: 'Not loaded yet'});
       bodyEl = h('div', {attrs: {'aria-live': 'polite'}});
       aiBox = h('div', {class: 'ai', hidden: true, attrs: {'aria-live': 'polite'}});
-      const freeBtn = h('button', {text: 'Find free time', hidden: true, onclick: e => findFree(e.currentTarget)});
+      const freeBtn = h('button', {hidden: true, onclick: e => findFree(e.currentTarget)}, ic('sparkle', 18), 'Find free time');
       PA.ai.available().then(ok => { freeBtn.hidden = !ok; });
       const toggle = h('div', {class: 'seg row', role: 'group', attrs: {'aria-label': 'Calendar view'}},
         [['week', 'Week'], ['day', 'Day']].map(([id, label]) =>
-          h('button', {text: label, attrs: {'data-mode': id, 'aria-pressed': id === mode}, onclick: () => { mode = id; render(); }})));
-      loadEl = h('p', {class: 'small', style: 'font-weight:700;margin:0 0 10px'});
+          h('button', {text: label, attrs: {'data-mode': id, 'aria-pressed': id === mode}, onclick: () => { mode = id; scrollNow = id === 'day'; render(); }})));
+      loadEl = h('p', {class: 'cal-load'});
+      stripEl = h('div', {});
+      if (!document.getElementById('cal-style')) document.head.append(h('style', {id: 'cal-style', text: CSS}));
       el.append(
         h('div', {class: 'head'}, h('div', {}, h('h2', {text: 'Calendar'}), headP),
-          h('div', {class: 'row'}, freeBtn, h('button', {text: 'Focus time', onclick: openFocus}), h('button', {text: 'Add event', onclick: addEvent}), h('button', {text: 'Refresh', onclick: load}))),
-        loadEl, toggle, aiBox, bodyEl);
+          h('div', {class: 'cal-acts'}, freeBtn,
+            h('button', {onclick: openFocus}, ic('focus', 18), 'Focus time'),
+            h('button', {class: 'primary', onclick: addEvent}, ic('plus', 18), 'Add event'),
+            h('button', {onclick: load}, ic('refresh', 18), 'Refresh'))),
+        loadEl, h('div', {class: 'cal-top'}, toggle), stripEl, aiBox, bodyEl);
       PA.on('calendar:need', () => {
         if (busy) return;
         if (events && loadedAt && Date.now() - loadedAt < FRESH_MS) PA.emit('calendar:events', events);
@@ -470,18 +590,22 @@
     show() { if (!events && !busy && !err && !noMcp) load(); else render(); },
     badge() { const n = nextEvent(); return n && inMins(n.start) <= 30 ? 1 : null; },
     todayCard(el) {
-      const kids = [h('h3', {text: 'Calendar'})];
+      const kids = [h('h3', {}, h('span', {class: 'chip-ic'}, ic('calendar', 18)), 'Calendar')];
       if (!events) {
         kids.push(h('p', {class: 'muted', text: noMcp ? NO_MCP : 'Not loaded yet.'}));
         if (err) kids.push(h('p', {class: 'err', text: err}));
-        if (!noMcp) kids.push(h('button', {text: busy ? 'Loading…' : 'Load calendar', disabled: busy, onclick: load}));
+        if (!noMcp) kids.push(h('p', {}, h('button', {disabled: busy, onclick: load}, ic('refresh', 18), busy ? 'Loading…' : 'Load calendar')));
       } else {
         const today = forDay(PA.today()), nx = nextEvent();
+        if (nx && nx.day === PA.today()) {
+          kids.push(h('div', {class: `cal-next ${hue(nx.title)}`}, h('span', {class: 'cal-nl', text: `Next in ${untilText(inMins(nx.start))}`}),
+            h('strong', {text: nx.title}), h('span', {class: 'cal-meta'}, ic('clock', 14), range(nx), nx.location ? ' · ' + nx.location : '')));
+        }
         kids.push(today.length
-          ? h('ul', {class: 'list'}, today.slice(0, 5).map(e => h('li', {}, h('div', {class: 'small', style: 'width:110px;flex:none;font-weight:700', text: range(e)}), h('div', {class: 'grow', text: e.title}))))
-          : h('p', {class: 'muted', text: 'Nothing on today. Free.'}));
-        if (nx && nx.day === PA.today()) kids.push(h('p', {class: 'accent', style: 'font-weight:700', text: `Next: ${nx.title} in ${untilText(inMins(nx.start))}`}));
-        kids.push(h('p', {}, h('button', {text: 'Open calendar', onclick: () => PA.go('calendar')})));
+          ? h('div', {}, today.slice(0, 5).map(e => h('div', {class: `cal-today-ev ${hue(e.title)}`},
+              h('span', {class: 'cal-chip', text: e.allDay ? 'All day' : hm(e.start)}), h('span', {style: 'font-weight:600;overflow-wrap:anywhere', text: e.title}))))
+          : h('p', {class: 'cal-free'}, ic('coffee', 18), 'Nothing on today. Free.'));
+        kids.push(h('p', {style: 'margin-top:12px'}, h('button', {onclick: () => PA.go('calendar')}, 'Open calendar', ic('chevron-right', 18))));
       }
       el.replaceChildren(...kids);
     },
