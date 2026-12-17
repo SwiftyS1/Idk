@@ -445,7 +445,10 @@ async function budgeter(ctx) {
 async function failure(ctx) {
   const F = ctx.F;
   const { page } = await ctx.openApp(true);
-  await page.evaluate(() => { window.__mockFail = 'needs_reauth'; });
+  // Fail from the first load: the daily brief reads the calendar as soon as the app opens.
+  await page.addInitScript(() => { window.__mockFail = 'needs_reauth'; });
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('#tabs [role=tab]', { timeout: 10000 });
 
   await step(F, 'open Inbox while Gmail needs reauth', () => page.locator('#tab-inbox').click());
   const inboxErr = page.locator('#view-inbox .err');
@@ -572,6 +575,13 @@ async function r2Today(ctx) {
   const { page } = await ctx.openApp(true);
   const todayView = page.locator('#view-today');
   const tasks = () => store(page, 'tasks');
+
+  const autoBrief = await until(async () => /Mock answer from Claude/.test((await todayView.locator('.ai').first().textContent().catch(() => '')) || ''), 6000);
+  check(F, 'morning brief appears on open without a click', !!autoBrief);
+  const briefCalls = await page.evaluate(() => (window.__mockPrompts || []).filter(p => /morning brief/i.test(JSON.stringify(p))).length);
+  await page.locator('#tab-tasks').click(); await page.locator('#tab-today').click(); await page.waitForTimeout(500);
+  const briefCalls2 = await page.evaluate(() => (window.__mockPrompts || []).filter(p => /morning brief/i.test(JSON.stringify(p))).length);
+  check(F, 'brief is asked for once, not again on returning to Today', briefCalls === 1 && briefCalls2 === 1, `${briefCalls} then ${briefCalls2}`);
 
   await step(F, 'open Tasks tab', () => page.locator('#tab-tasks').click());
   await step(F, 'add a task due today', async () => {

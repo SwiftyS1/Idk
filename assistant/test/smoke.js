@@ -172,8 +172,10 @@ async function runPass(browser, base, vp, mode) {
 
     if (haveTabs) {
       if (withMock) {
-        const early = await page.evaluate(() => (window.__mockCalls || []).length);
-        check(`${label}: no connector calls before Inbox/Calendar is opened`, early === 0, `calls=${early}`);
+        // Only the daily morning brief may read the calendar on open; nothing else, and never a write.
+        await page.waitForTimeout(400);
+        const early = await page.evaluate(() => (window.__mockCalls || []).map(c => c.server + '.' + c.tool).filter(c => c !== 'Google Calendar.list_events'));
+        check(`${label}: no connector calls on open except the brief's calendar read`, early.length === 0, early.join(', '));
       } else {
         const hasClaude = await page.evaluate(() => typeof window.claude !== 'undefined');
         check(`${label}: window.claude absent`, !hasClaude);

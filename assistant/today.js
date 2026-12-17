@@ -12,7 +12,7 @@
   let planning = false, aiOk = false;
   let greetEl, dateEl, statusEl, noteEl, planBtn, planBox, gridEl, form;
   let routineEl, briefBtn, shutBtn, reviewBtn, briefBox, shutBox, reviewBox;
-  let briefBusy = false, shutOpen = false, review = null, reviewBusy = false, reflecting = false, reflection = '', reviewErr = '';
+  let viewEl = null, briefBusy = false, shutOpen = false, review = null, reviewBusy = false, reflecting = false, reflection = '', reviewErr = '';
   let shutNote, reviewNote;   // persistent textareas so typing survives re-renders
   const cards = {};         // module id -> .card element
   let timer = 0;
@@ -218,6 +218,15 @@
         h('button', {text: 'Redo brief', disabled: briefBusy, onclick: () => morningBrief(true)}),
         text && !briefBusy ? h('button', {class: 'ghost', text: 'Hide', onclick: () => { setToday({brief: null}); renderBrief(); }}) : null)));
   }
+  // Once a day, the first time Today is on screen with Claude available, write the brief without a click.
+  // briefAuto remembers the day it was tried, so Hide, an error or another device does not set off a second call.
+  function autoBrief() {
+    if (!aiOk || briefBusy || !viewEl || viewEl.hidden) return;
+    const p = PA.store.pref(PREF), today = PA.today();
+    if (p.briefAuto === today || savedBrief()) return;
+    setToday({briefAuto: today});
+    morningBrief(false);
+  }
   async function morningBrief(redo) {
     if (briefBusy) return;
     if (!redo && savedBrief()) return renderBrief();
@@ -388,6 +397,7 @@
   PA.register({
     id: 'today', label: 'Today', order: 10,
     mount(el) {
+      viewEl = el;
       greetEl = h('h2'); dateEl = h('p'); statusEl = h('p', {style: 'color:var(--ink);font-weight:700'});
       noteEl = h('p', {class: 'note', text: 'Saved in this browser only.', hidden: true});
       planBtn = h('button', {class: 'primary', text: 'Plan my day', hidden: true, onclick: planMyDay});
@@ -408,9 +418,9 @@
       PA.on('money:changed', refresh);
       PA.on('store:mode', renderHead);
       PA.store.on('prefs', () => { renderHead(); renderPlan(); renderRoutines(); fillForm(false); });
-      PA.ai.available().then(ok => { aiOk = ok; renderPlan(); renderRoutines(); });
+      PA.ai.available().then(ok => { aiOk = ok; renderPlan(); renderRoutines(); autoBrief(); });
       renderHead(); renderCards(); renderPlan(); renderRoutines(); fillForm(true);
     },
-    show() { renderHead(); renderCards(); renderPlan(); renderRoutines(); },
+    show() { renderHead(); renderCards(); renderPlan(); renderRoutines(); autoBrief(); },
   });
 }
