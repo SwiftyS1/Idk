@@ -227,6 +227,7 @@
   function renderHist(entries) {
     const t = monthTotals(entries, ym, 6), max = Math.max(1, ...t.map(x => x.c));
     const avg = Math.round(t.reduce((s, x) => s + x.c, 0) / t.length), H = 100;
+    if (t.every(x => !x.c)) { R.hist.replaceChildren(h('p', { class: 'empty', text: 'No spending in the last 6 months yet.' })); return; }
     const summary = t.map(x => `${monthName(x.ym, false)} ${$c(x.c)}`).join(', ');
     const cols = t.map(x => h('div', { style: 'flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px' },
       h('div', { style: `width:70%;max-width:44px;height:${Math.max(2, Math.round(x.c / max * H))}px;border-radius:4px 4px 0 0;background:var(${x.ym === ym ? '--ink' : '--grey'})` })));

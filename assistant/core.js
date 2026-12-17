@@ -23,6 +23,8 @@ window.PA = (() => {
       else if (k === 'for') el.htmlFor = v;
       else if (k === 'attrs') { for (const [a, b] of Object.entries(v || {})) if (b != null && b !== false) el.setAttribute(a, b === true ? '' : b); }
       else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
+      else if (/^(innerHTML|outerHTML|srcdoc|insertAdjacentHTML)$/i.test(k)) throw new TypeError('PA.h: ' + k + ' is not allowed');
+      else if (/^(href|src|action|formAction)$/i.test(k)) { const u = PA.safeUrl(v) || (/^(#|mailto:)/.test(String(v)) ? String(v) : null); if (u) el.setAttribute(k, u); }
       else if (k in el) el[k] = v;
       else el.setAttribute(k, v);
     }
@@ -72,6 +74,7 @@ window.PA = (() => {
     if (openModal) openModal.close();
     const m = $('#modal'), body = $('#modal-body'), sheet = $('.sheet', m);
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const openerKey = opener ? (opener.getAttribute('data-k') ? ['k', opener.getAttribute('data-k')] : opener.id ? ['i', opener.id] : null) : null;
     body.replaceChildren(...content.flat(Infinity).filter(c => c != null && c !== false).map(c => c instanceof Node ? c : document.createTextNode(String(c))));
     m.hidden = false; setInert(true);
     const api = {body};
@@ -91,7 +94,12 @@ window.PA = (() => {
       document.removeEventListener('keydown', onKey, true);
       m.removeEventListener('click', onClick);
       m.hidden = true; body.replaceChildren(); setInert(false);
-      if (opener && opener.isConnected) { try { opener.focus(); } catch {} }
+      let back = opener;
+      if (back && !back.isConnected) { // the list re-rendered behind the modal: focus the replacement with the same key or id
+        const k = openerKey && document.querySelector(openerKey[0] === 'k' ? `[data-k="${CSS.escape(openerKey[1])}"]` : '#' + CSS.escape(openerKey[1]));
+        back = k || document.querySelector('#tabs [aria-selected=true]');
+      }
+      if (back) { try { back.focus(); } catch {} }
       try { api.onclose?.(); } catch (e) { console.error(e); }
     }
     api.close = close;
@@ -133,7 +141,23 @@ window.PA = (() => {
     synced: false, sub: null, inflight: new Set(), chains: new Map(),
   };
   const save = n => { const s = st(n); lsSet(LS + n, [...s.m.values()]); lsSet(LS + n + ':del', [...s.tomb]); };
-  const strip = o => { const {_dirty, ...c} = o; return c; };
+  // Saved data is untrusted (another device, an older version): coerce known fields to their types on read.
+  const S = 's', N = 'n', B = 'b';
+  const SCHEMA = {
+    tasks: {title: [S, ''], notes: [S, ''], due: [S, ''], time: [S, ''], priority: [S, 'normal'], done: [B, false], doneAt: [N, 0], repeat: [S, ''], tag: [S, '']},
+    money: {kind: [S, 'expense'], amount: [N, 0], date: [S, ''], category: [S, 'Other'], note: [S, ''], name: [S, ''], dayOfMonth: [N, 1], active: [B, true]},
+  };
+  const fix = (n, c) => {
+    const sc = SCHEMA[n]; if (!sc) return c;
+    for (const [k, [t, d]] of Object.entries(sc)) {
+      const v = c[k];
+      if (t === S && typeof v !== 'string') c[k] = (v == null || typeof v === 'object') ? d : String(v);
+      else if (t === N && (typeof v !== 'number' || !Number.isFinite(v))) c[k] = Number.isFinite(+v) && v !== '' && v != null ? +v : d;
+      else if (t === B && typeof v !== 'boolean') c[k] = d;
+    }
+    return c;
+  };
+  const strip = (o, n) => { const {_dirty, ...c} = o; return fix(n, c); };
   const notify = n => [...(listeners[n] || [])].forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
   const col = n => db.collection('data/users/' + uid + '/lists/' + n);
   // one write at a time per doc
@@ -191,8 +215,8 @@ window.PA = (() => {
   PA.store = {
     get mode() { return mode; },
     ready: null,
-    all: n => [...st(n).m.values()].map(strip).sort((a, b) => (a.created || 0) - (b.created || 0)),
-    get: (n, id) => { const o = st(n).m.get(String(id)); return o ? strip(o) : null; },
+    all: n => [...st(n).m.values()].map(o => strip(o, n)).sort((a, b) => (a.created || 0) - (b.created || 0)),
+    get: (n, id) => { const o = st(n).m.get(String(id)); return o ? strip(o, n) : null; },
     put(n, obj) {
       const s = st(n), now = Date.now();
       const id = String((obj && obj.id) || PA.uid()), old = s.m.get(id);
