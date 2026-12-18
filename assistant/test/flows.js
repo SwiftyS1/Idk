@@ -1233,7 +1233,7 @@ async function r6Core(ctx) {
   const early = await page.evaluate(() => {
     const synced = PA.store.isSynced('prefs');
     PA.store.setPref('settings', { ...PA.store.pref('settings'), sound: false });   // like tapping the bell at once
-    PA.store.setPref('today', { ...PA.store.pref('today'), briefAuto: '2026-12-17' });
+    PA.store.setPref('today', { ...PA.store.pref('today'), briefAuto: PA.today() });   // today's date, so Today's auto brief is not due again
     return { synced, settings: PA.store.pref('settings') };
   });
   check(F, 'isSynced(prefs) is false before the first snapshot', early.synced === false);
@@ -1249,7 +1249,7 @@ async function r6Core(ctx) {
     !!merged && merged.cloud.accent === 'teal' && merged.cloud.name === 'Sam' && merged.cloud.welcomed === true && JSON.stringify(merged.cloud.memory) === '["I work nights"]' && merged.cloud.sound === false,
     JSON.stringify(merged));
   check(F, 'local settings match the merged cloud doc', !!merged && merged.local.accent === 'teal' && merged.local.sound === false, JSON.stringify(merged && merged.local));
-  check(F, 'cloud today keeps profile and shutdown, plus briefAuto', !!merged && merged.cloudToday.profile?.role === 'nurse' && merged.cloudToday.shutdown?.note === 'kept' && merged.cloudToday.briefAuto === '2026-12-17', JSON.stringify(merged && merged.cloudToday));
+  check(F, 'cloud today keeps profile and shutdown, plus briefAuto', !!merged && merged.cloudToday.profile?.role === 'nurse' && merged.cloudToday.shutdown?.note === 'kept' && merged.cloudToday.briefAuto === TODAY, JSON.stringify(merged && merged.cloudToday));
   check(F, 'no _dirty or _keys leaks into the cloud', !!merged && !('_dirty' in merged.cloud) && !('_keys' in merged.cloud));
   check(F, 'created comes from the cloud doc', !!merged && merged.cloud.created === 1);
   const delKey = await page.evaluate(async p => {

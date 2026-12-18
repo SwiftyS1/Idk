@@ -909,7 +909,7 @@
       if ((!events && !err && !loadP) || (dayRolled() && !loadP)) load();
       else render.now();
     },
-    badge() { const n = nextEvent(); return n && inMins(n.start) <= 30 ? 1 : null; },
+    badge() { const n = nextEvent(); return n && inMins(n.start) <= 30 ? {n: 1, info: true} : null; },
     todayCard(el) {
       const kids = [h('h3', {}, h('span', {class: 'chip-ic'}, ic('calendar', 18)), 'Calendar')];
       if (!events) {

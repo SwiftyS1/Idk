@@ -234,7 +234,7 @@ window.PA = (() => {
     eventId: line(f.eventId, 200),
     // repeat bookkeeping kept by tasks.js: anchor = day of month for monthly repeats, lastDone = last completion date
     ...(Number.isInteger(+f.anchor) && +f.anchor >= 1 && +f.anchor <= 31 ? {anchor: +f.anchor} : {}),
-    ...(isYmd(f.lastDone) ? {lastDone: f.lastDone} : {}),
+    ...(isYmd(f.lastDone) || (Number.isFinite(+f.lastDone) && +f.lastDone > 0) ? {lastDone: isYmd(f.lastDone) ? f.lastDone : +f.lastDone} : {}),
   });
   // PA.newEntry({kind, amount (dollars, number or text), date, category, note}) -> money entry; bad amount -> 0, bad date -> today
   PA.newEntry = (f = {}) => {
