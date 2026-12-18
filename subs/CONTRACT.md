@@ -78,3 +78,6 @@ It is a separate app from the personal assistant: its own data and its own artif
   - clear all, with confirm
 - Every squad adds flows to test/flows.js `ALL` as `<screen>-*` named functions, in its own block, and edits no other squad's file.
 - Read team/design.md (look), team/research.md (patterns), team/gmail-study.md (real data) and team/API.md (helpers) before coding.
+
+## Live artifact
+- Slug 724c0d41-1fcb-4dbe-b566-fb533d3a92e0, https://claude.ai/artifact/F7c8Nx5iJrqHUgL3h2rCjR (private). Capabilities: db, sample, Gmail (search_threads, get_thread, create_draft), Google Calendar (list_events, create_event).

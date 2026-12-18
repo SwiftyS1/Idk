@@ -161,6 +161,10 @@
       const errs = {...(r.errors || {})};
       if (am.err) errs.amount = am.err;
       if (!r.ok || am.err) return showErrors(errs);
+      if (editing && !PA.store.get('subs', f.id)) {
+        done = true; m.close();
+        return PA.toast(`${name.value || 'This subscription'} was deleted, so the changes weren't saved.`);
+      }
       const saved = PA.store.put('subs', r.sub);
       PA.sound?.(editing ? 'complete' : 'add');
       PA.toast(editing ? `Saved ${saved.name}` : `Added ${saved.name}`);
@@ -188,7 +192,7 @@
     return '';
   };
   const sparkline = sub => {
-    const pts = (sub.priceHistory || []).filter(p => PA.date.isYmd(p.date) && p.amount > 0);
+    const pts = (sub.priceHistory || []).filter(p => p && typeof p === 'object' && PA.date.isYmd(p.date) && p.amount > 0);
     const cur = sub.currency;
     if (pts.length < 2) return h('p', {class: 'muted', style: 'margin:0', text: 'Price has not changed since we started tracking.'});
     const W = 280, H = 64, px = 14, py = 12;

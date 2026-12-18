@@ -12,7 +12,7 @@
   'use strict';
   const S = PA.subs, T = PA.text;
   const DAYS = 400, MAX_SEARCH = 20, MAX_BODIES = 15, BODY_CAP = 2500, LINES_PER_CALL = 60, GROUPS_PER_CALL = 8, MAX_SHORTLIST_CALLS = 3;
-  const PER_GROUP_LINES = 8, BUCKET_BODIES = 3;
+  const PER_GROUP_LINES = 8, BUCKET_BODIES = 3, MAX_EXTRACT_CALLS = 10;   // MAX_EXTRACT_CALLS: a mailbox full of senders cannot trigger endless Claude calls
   const QUERIES = [
     {q: 'from:(email.apple.com OR googleplay-noreply@google.com) subject:(subscription OR receipt OR "order receipt" OR "billing problem")', pages: 3},
     {q: 'from:stripe.com', pages: 2},
@@ -381,7 +381,9 @@
     /* final extraction */
     const thread2group = new Map();
     for (const g of final) for (const t of g.threads) thread2group.set(t.id, g);
-    const blocks = final.map(g => ({g, text: groupBlock(g, bodies, facts)}));
+    const blocksAll = final.map(g => ({g, text: groupBlock(g, bodies, facts)}));
+    const blocks = blocksAll.slice(0, MAX_EXTRACT_CALLS * GROUPS_PER_CALL);
+    if (blocksAll.length > blocks.length) problems.push(`Read the ${blocks.length} most likely of ${blocksAll.length} senders. Scan again later to pick up the rest.`);
     const items = [];
     let failedAi = 0, okAi = 0;
     const nCalls = Math.ceil(blocks.length / GROUPS_PER_CALL);
@@ -570,7 +572,7 @@
       if (!bodies.has(t.id)) continue;
       for (const l of cancelLinks(bodies.get(t.id))) {
         const hk = S.vendorKey(l.host);
-        if (g.platform === 'apple' ? /(^|\.)apple\.com$/.test(l.host) : g.platform === 'play' ? /(^|\.)google\.com$/.test(l.host) : g.platform === 'stripe' ? true : hk === own) return l.url;
+        if (g.platform === 'apple' ? /(^|\.)apple\.com$/.test(l.host) : g.platform === 'play' ? /(^|\.)google\.com$/.test(l.host) : g.platform === 'stripe' ? (/(^|\.)stripe\.com$/.test(l.host) || hk === own || hk === S.vendorKey(p.name)) : hk === own) return l.url;
       }
     }
     return '';

@@ -148,19 +148,26 @@ window.PA = (() => {
     },
     // redact(str, max = 20000) -> the text with personal details masked, line breaks kept (for email bodies before a prompt).
     redact(s, max = 20000) {
-      let t = String(s ?? '');
+      max = Math.max(0, max);
+      let t = String(s ?? '').slice(0, max * 2 + 200);   // bound the work before any regex runs (ReDoS guard, sec)
       try { t = t.normalize('NFKC'); } catch {}
       t = t.replace(/[\u034f\u200b-\u200d\u2060\ufeff\u00ad\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ');
       return t
-        .replace(/\b(billed to|bill to|ship to|shipping address|billing address)\b[^|\n]*/gi, '$1 [address]')
-        .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[email]')
-        .replace(/(?<![\w.#-])(?:(?:\d{4}[ -]){3}\d{1,7}|\d{13,19})(?![\w-]|\.[\w.])/g, '[card]')
+        .replace(/\b(billed to|bill to|ship to|shipping address|billing address|sold to)\b[ \t]*:?[ \t]*(?:\n[^\n|]{1,80}){1,3}|\b(billed to|bill to|ship to|shipping address|billing address|sold to)\b[^|\n]*/gi, (m, a, b) => (a || b) + ' [address]')
+        .replace(/\b(account holder|card ?holder|name on card|customer name|account name)\b[^|\n]*/gi, '$1 [name]')
+        .replace(/\b(dear|hi|hello|hey)\s+(?:(?:mr|mrs|ms|dr)\.?\s+)?\p{Lu}[\p{L}'\u2019-]{1,30}(?:\s+\p{Lu}[\p{L}'\u2019-]{1,30}){0,2}/giu, '$1 [name]')
+        .replace(/(?<![\p{L}\p{N}._%+'-])[\p{L}\p{N}._%+'-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/gu, '[email]')
+        .replace(/\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b/g, '[iban]')
+        .replace(/\b\d{3}-\d{2}-\d{4}\b/g, '[ssn]')
+        .replace(/(?<![\w.#-])(?:(?:\d{4}[ \t\u00a0.-]{1,3}){3}\d{1,7}|\d{4}[ \t\u00a0.-]{1,3}\d{6}[ \t\u00a0.-]{1,3}\d{4,5}|\d{13,19})(?![\w-]|\.[\w.])/g, '[card]')
+        .replace(/\b(?:[x*\u2022X]{4}[ -]?){3}\d{4}\b/g, '[card]')
         .replace(/\b(ending (?:in|with)|ends (?:in|with)|last (?:4|four)(?: digits)?|visa|master ?card|amex|american express|discover|credit card|debit card|card|payment method)([\s:.\u2022*\u2026-]{0,12})(\d{2,6})\b/gi, (m, a, sep) => a + sep + '####')
+        .replace(/\+\d{1,3}[\s.-]?\d{1,4}(?:[\s.-]\d{2,4}){2,4}\b/g, '[phone]')
         .replace(/(?:\+\d{1,3}[\s.-]?)?(?:\(\d{3}\)\s?|\b\d{3}[\s.-])\d{3}[\s.-]\d{4}\b/g, '[phone]')
         .replace(/\b\d{1,6}\s+(?:[A-Za-z0-9.'-]+\s+){0,4}(?:st|street|ave|avenue|rd|road|blvd|boulevard|dr|drive|ln|lane|way|ct|court|pl|place|ter|terrace|hwy|highway|pkwy|parkway|cir|circle|sq|square)\b\.?[^|\n]*/gi, '[address]')
-        .replace(/\b[A-Z][A-Za-z .'-]{1,30},\s*[A-Z]{2}\s+\d{5}(?:-\d{4})?\b/g, '[address]')
+        .replace(/\b[A-Z][A-Za-z .'-]{1,30}[,\s]\s*[A-Z]{2}\s+\d{5}(?:-\d{4})?\b/g, '[address]')
         .replace(/\b(?:p\.?\s?o\.?\s+box)\s+\d+[^|\n]*/gi, '[address]')
-        .slice(0, Math.max(0, max));
+        .slice(0, max);
     },
     // fold(str) -> lower case with Cyrillic and Greek look-alike letters swapped for Latin ones ('Nеtflix' with a Cyrillic e -> 'netflix').
     fold(s) {
@@ -301,8 +308,14 @@ window.PA = (() => {
       return {ok: true, sub, errors: {}};
     },
     parseAmount(text) {
-      const c = PA.money.cents(typeof text === 'number' ? String(text) : String(text ?? '').trim().replace(/^(?:[A-Za-z]{1,3}\s?)?[^\d.,\s+-]{0,3}\s*/, ''));
-      if (c == null) return {err: 'Enter an amount like 12.50.'};
+      const t = typeof text === 'number' ? String(text) : String(text ?? '').trim().replace(/^(?:[A-Za-z]{1,3}\s?)?[^\d.,\s+-]{0,3}\s*/, '');
+      const c = PA.money.cents(t);
+      if (c == null) {
+        const n = /\d/.test(t) ? Number(t.replace(/[,\s]/g, '')) : NaN;
+        if (Number.isFinite(n) && n <= 0) return {err: 'Amount must be more than 0.'};
+        if (Number.isFinite(n) && n * 100 >= MAX_SUB_CENTS) return {err: 'Amount is too large.'};
+        return {err: 'Enter an amount like 12.50.'};
+      }
       if (c <= 0) return {err: 'Amount must be more than 0.'};
       if (c >= MAX_SUB_CENTS) return {err: 'Amount is too large.'};
       return {c};

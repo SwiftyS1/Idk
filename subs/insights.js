@@ -85,7 +85,7 @@
   // ---------- small pieces ----------
   const avatar = s => PA.h('span', {class: 'ic', attrs: {'aria-hidden': 'true'}, style: `background:${catT(s.category)};color:${catX(s.category)};font-weight:700;width:36px;height:36px`, text: (s.name || '?').trim().charAt(0).toUpperCase()});
   const openBtn = s => PA.h('button', {class: 'ghost', text: 'Open', attrs: {type: 'button', 'aria-label': 'Open ' + s.name}, onclick: () => open(s.id)});
-  const srTable = (caption, heads, rows) => PA.h('table', {style: SR},
+  const srTable = (caption, heads, rows) => PA.h('table', {class: 'sr-table', style: SR},
     PA.h('caption', {text: caption}),
     PA.h('thead', null, PA.h('tr', null, heads.map(h => PA.h('th', {scope: 'col', text: h})))),
     PA.h('tbody', null, rows.map(r => PA.h('tr', {attrs: r.attrs}, r.cells.map(c => PA.h('td', {text: c}))))));

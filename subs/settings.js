@@ -20,7 +20,7 @@
   // A cell that starts with = + - @ (or a tab / CR) is read as a formula by spreadsheets, so it gets a leading '.
   function csvCell(v) {
     let s = v == null ? '' : String(v);
-    if (/^\s*[=+\-@]/.test(s) || /^[\t\r]/.test(s)) s = "'" + s;
+    if (/^[\s\u200b-\u200d\u2060\ufeff\u00ad]*[=+\-@]/.test(s) || /^[\t\r]/.test(s)) s = "'" + s;
     return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
   function toCsv(subs) {

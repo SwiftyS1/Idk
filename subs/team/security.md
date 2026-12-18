@@ -1,0 +1,32 @@
+# Security review: subscription tracker (Release 1)
+
+Scope: core.js, list.js, find.js, overview.js, insights.js, settings.js, vendors.js, index.html. Method: grep for sinks (innerHTML, setAttribute, href, window.open, eval), trace every untrusted source (Gmail, Calendar, Claude, saved/cloud docs, import, user input) to its sink, run adversarial strings and timing tests, and check every write path. Regression checks: `sec-redact`, `sec-dom`, `sec-csv-import`, `sec-scan` in test/flows.js. smoke 368/0 failed, flows 387/0 failed.
+
+## Fixed
+
+| Sev | Where | Issue | Fix |
+|---|---|---|---|
+| High | core.js `PA.text.redact` (email regex, ~line 160) | ReDoS: `[A-Za-z0-9._%+-]+@` rescans every suffix of a long run. A 60k-char email body of `x` or `a.a.a.` froze the page for seconds (200k chars: 54 s) during a scan. | Lookbehind so a match can only start at the run start (linear); input is cut to `2*max+200` chars before any regex runs. Now under 10 ms for every adversarial case. |
+| Medium | core.js `redact` | PII leaks to Claude: dotted card numbers (4111.1111.1111.1111), double-spaced cards, Amex 4-6-5, masked cards, e-mails with non-ASCII or apostrophe local parts (josé@, o'brien@), IBAN (partly), SSN, international phones (+44 20 7946 0958), multi-line "Bill To:" blocks (name and address on following lines), "Dear Jane Smith", "Account holder: ...", city/state/ZIP without comma. | Patterns added or widened (card separators, Amex, IBAN, SSN, +intl phone, Unicode e-mail, bill-to block over next 3 lines, greeting and account-holder names, "sold to"). Order ids, SOP ids, prices and dates are kept (checked). |
+| Medium | find.js `pipeline` (~line 340) | Unbounded Claude calls: extraction ran `ceil(groups/8)` calls. A mailbox of hundreds of distinct senders (or an email flood) could trigger over 100 calls per scan. | `MAX_EXTRACT_CALLS = 10` (80 groups); the user is told the rest were skipped. |
+| Low | find.js `cancelLinkFor` (~line 570) | For Stripe receipts any https link with cancel/account/billing in the path was accepted from any host, so a merchant or phisher using Stripe mail could plant a "Link from your email". | Stripe links must be on stripe.com, the sender's own domain, or the merchant name's domain. |
+| Low | list.js `sparkline` | A `null` entry in a saved `priceHistory` (tampered or corrupt cloud doc) threw and stopped the detail sheet from opening. | Filter non-objects. |
+| Low | settings.js `csvCell` | Formula guard did not cover a formula char after invisible characters (U+200B, U+FEFF, U+00AD, ...). | Guard skips leading whitespace and invisibles. |
+
+## Checked, no issue
+- DOM injection: no innerHTML, insertAdjacentHTML, outerHTML, document.write or eval in any app file. `PA.h` throws on innerHTML, outerHTML and srcdoc, and writes href and src only through `PA.safeUrl` (https only). Every `attrs` and `style` key is a literal; values from data are only slugs from a whitelist (`PA.subs.catSlug`) or numbers. Tested with hostile saved subs (sec-dom).
+- URLs: all links go through `PA.safeUrl`. `newSub` also needs a parseable https URL, at most 2000 chars, no user:password. The detail sheet shows the real host and labels the link by source ("Official cancel page", "Link from your email", "Your link"). Calendar and draft toasts use `PA.safeUrl(viewUrl)` with `noopener`. All 45 curated vendor cancel and source URLs are https. Only notion.com is outside the listed domains (the vendor moved; not a risk).
+- Prompt injection: every prompt that carries untrusted text wraps it in `PA.ai.data` inside a tag with `DATA_NOTE` (shortlist, extract, draft, insights review). Model output is handled as follows: JSON items must name a threadId that was sent in that call and are then run through `newSub`; shortlist `group` ids are looked up in an internal map; `needBodyThreadId` must belong to that group; draft and review text are control-char stripped, capped, shown as text and editable. A prompt-injected "high confidence" item can only pre-tick a row: nothing is saved before the user taps Add.
+- Writes: only two exist. `create_draft` (list.js) needs a click, a typed recipient (not model-chosen) and a `PA.confirm` showing recipient, subject and "It will not be sent". `create_event` (overview.js) needs a click and a `PA.confirm` showing title and date. No send tool is called anywhere. Nothing calls a connector or Claude at load (the `safety` flow asserts zero calls).
+- Imports: JSON limited to 500 KB and 500 items; ids must match `^[A-Za-z0-9_-]{1,64}$` and not be `__proto__`, `constructor` or `prototype`; objects are spread to own data and rebuilt by `newSub`. Replacing an existing id needs a confirm. Cloud docs drop an own `__proto__` key and clamp `created` and `updated`. No pollution (sec-csv-import).
+- CSV: all text cells go through `csvCell` (formula guard plus RFC 4180 quoting); amounts are numbers.
+- Abuse: scan caps are 20 searches, 15 bodies, 3 shortlist calls, now 10 extract calls; thread bodies are cut at 60k; import capped; `series` has a 5000-step guard and `dates` a 400 cap. Other regexes (card, phone, address, city, P.O. box, trimBody, cancelLinks) tested at 50k to 200k chars: all under 10 ms.
+- Storage: saved and cloud docs are coerced by schema on read; per-field dirty tracking prevents one device wiping another's untouched fields; a delete tombstone survives until the cloud confirms.
+- Privacy: activity log keeps only a 80-char summary (query text or tool args, with body, to, subject, notes hidden) and drops prompt bodies before saving to the cloud pref. Prompts are kept in memory only.
+
+## Residual risks (not changed)
+- Names in free text (subject lines, snippets, sender display names of direct senders) cannot be recognised by regex, and non-US postcodes and bare 10-digit phone numbers are not masked. Only greeting and labelled names are. Mitigation: previews are short (600 chars per line, bodies trimmed and capped at 5000 per group) and only reach Claude after the user taps Scan.
+- Device clock skew: `updated` uses `Date.now()`, so a device with a clock far in the future wins every merge until another edit overtakes it. Low impact (single user).
+- `checkCalendar` trusts event titles: an invite titled "Renewal: <name>" marks a subscription as "Reminder set". Cosmetic only; no write happens.
+- `PA.vendors` is frozen at the array level only (entries are mutable); needs an XSS first.
+- The `import` flow accepts `cancelSource: 'curated'` from a file; the user imported it themselves, and the helper still shows the real host.
