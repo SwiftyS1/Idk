@@ -1,4 +1,4 @@
-/* Curated vendor list: official cancel pages with sources (team/research.md). */
+/* Curated vendor list: official cancel pages with sources (team/research.md, team/vendor-check.md). */
 'use strict';
 window.PA = window.PA || {};
 PA.vendors = Object.freeze([
@@ -73,7 +73,7 @@ PA.vendors = Object.freeze([
 "hbomax.com"
 ],
 "category": "Streaming",
-"cancelUrl": "https://help.hbomax.com/us/Answer/Detail/000002526",
+"cancelUrl": "",
 "cancelSteps": [
 "Sign in at HBOMax.com/subscription",
 "Choose Cancel and confirm",
@@ -154,14 +154,14 @@ PA.vendors = Object.freeze([
 "apple.com"
 ],
 "category": "Cloud storage",
-"cancelUrl": "https://support.apple.com/en-us/118428",
+"cancelUrl": "https://support.apple.com/en-us/108318",
 "cancelSteps": [
 "On iPhone: Settings, your name, iCloud, Manage Storage, Change Storage Plan",
 "Choose Downgrade Options and pick the free 5 GB plan",
 "Or cancel under Settings, your name, Subscriptions",
 "Back up photos you need first"
 ],
-"source": "https://support.apple.com/en-us/118428"
+"source": "https://support.apple.com/en-us/108318"
 },
 {
 "key": "peacock",
@@ -234,14 +234,14 @@ PA.vendors = Object.freeze([
 "google.com"
 ],
 "category": "Cloud storage",
-"cancelUrl": "https://support.google.com/googleone/answer/6374282",
+"cancelUrl": "https://support.google.com/googleone/answer/9056360",
 "cancelSteps": [
 "Open Google One, then Settings",
 "Choose Cancel membership and confirm",
 "Storage stays until the billing cycle ends",
 "If bought via Apple or Google Play, cancel there"
 ],
-"source": "https://support.google.com/googleone/answer/6374282"
+"source": "https://support.google.com/googleone/answer/9056360"
 },
 {
 "key": "dropbox",
@@ -266,14 +266,14 @@ PA.vendors = Object.freeze([
 "adobe.com"
 ],
 "category": "Software",
-"cancelUrl": "https://helpx.adobe.com/account/individual/subscriptions-and-plans/renewals-and-cancellations/cancel-adobe-subscription.html",
+"cancelUrl": "https://helpx.adobe.com/manage-account/using/cancel-subscription.html",
 "cancelSteps": [
 "Sign in at account.adobe.com and choose Manage plan",
 "Select Cancel your plan and pick a reason",
 "Check early-cancellation fees on annual plans billed monthly",
 "Each plan must be cancelled separately"
 ],
-"source": "https://helpx.adobe.com/account/individual/subscriptions-and-plans/renewals-and-cancellations/cancel-adobe-subscription.html"
+"source": "https://helpx.adobe.com/manage-account/using/cancel-subscription.html"
 },
 {
 "key": "microsoft365",
@@ -458,7 +458,7 @@ PA.vendors = Object.freeze([
 "uber.com"
 ],
 "category": "Food",
-"cancelUrl": "https://help.uber.com/en/riders/article/how-do-i-cancel-my-uber-one-membership?nodeId=2748c138-d8b9-49a7-b6ee-3e2bb07bae28",
+"cancelUrl": "",
 "cancelSteps": [
 "In the Uber app tap your profile icon, then Uber One",
 "Choose Manage Membership, then End Membership",
@@ -610,13 +610,13 @@ PA.vendors = Object.freeze([
 "chegg.com"
 ],
 "category": "Education",
-"cancelUrl": "https://www.chegg.com/en/contactus?g=Subscriptions",
+"cancelUrl": "",
 "cancelSteps": [
 "Go to My Account, then Orders",
 "Select the subscription and choose Cancel",
 "Confirm on the next page; you can pause instead for up to 6 months"
 ],
-"source": "https://www.chegg.com/en/contactus?g=Subscriptions"
+"source": ""
 },
 {
 "key": "snapchatplus",
