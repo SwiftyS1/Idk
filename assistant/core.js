@@ -137,7 +137,7 @@ window.PA = (() => {
           const c = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
           return c > 0 && c <= 0x10ffff && !(c >= 0xd800 && c <= 0xdfff) ? String.fromCodePoint(c) : ' ';
         });
-      return t.replace(/[\u034f\u200b-\u200d\u2060\ufeff\u00ad]/g, '')
+      return t.replace(/[\u034f\u200b-\u200d\u2060\ufeff\u00ad\u202a-\u202e\u2066-\u2069]/g, '')   // also bidi overrides: no reversed or spoofed names
         .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ')
         .replace(/\s+/g, ' ').trim().slice(0, Math.max(0, max));
     },
@@ -268,6 +268,21 @@ window.PA = (() => {
     clearTimeout(toastT); toastT = setTimeout(hideToast, act ? 5000 : 2500);
   };
 
+  /* ---------- menus: PA.menuKeys(menuEl, close) ----------
+     Arrow Up/Down/Home/End move between the items, Escape calls close(true) (the caller returns focus to its button).
+     PA.menuFocusFirst(menuEl) puts focus on the first item when the menu opens. */
+  const menuItems = menu => [...menu.querySelectorAll('button:not([disabled]),a[href],[role=menuitem]')].filter(x => !x.hidden && x.getClientRects().length);
+  PA.menuFocusFirst = menu => { const it = menuItems(menu)[0]; if (it) it.focus(); };
+  PA.menuKeys = (menu, close) => menu.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return; }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    const its = menuItems(menu); if (!its.length) return;
+    e.preventDefault();
+    const i = its.indexOf(document.activeElement);
+    const j = e.key === 'Home' ? 0 : e.key === 'End' ? its.length - 1 : e.key === 'ArrowDown' ? (i + 1) % its.length : (i - 1 + its.length) % its.length;
+    its[j].focus();
+  });
+
   /* ---------- modal: one at a time ---------- */
   let openModal = null;
   const FOCUSABLE = 'input:not([disabled]),textarea:not([disabled]),select:not([disabled]),button:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])';
@@ -287,6 +302,11 @@ window.PA = (() => {
       sheet.setAttribute('aria-labelledby', heading.id); sheet.removeAttribute('aria-label');
     }
     body.replaceChildren(...nodes);
+    // The sheet takes the colour of the tab it was opened from (buttons, checkboxes, links match).
+    try {
+      const src = (current && current._view && !current._view.hidden) ? current._view : document.querySelector('.view:not([hidden])');
+      if (src) { const cs = getComputedStyle(src); for (const v of ['--c', '--ct', '--cx', '--con']) { const val = cs.getPropertyValue(v).trim(); if (val) m.style.setProperty(v, val); } }
+    } catch {}
     m.hidden = false; setInert(true);
     PA.sound?.('open');
     const api = {body};
@@ -373,7 +393,7 @@ window.PA = (() => {
      a fresh device) never wipes fields it did not touch. Failed writes and deletes are retried with backoff and on
      'online'; while anything is unsaved the sync state is 'saving', 'error' (Not saved) or 'offline', never 'saved'. */
   const LS = 'pa:';
-  const META = new Set(['id', 'created', 'updated', '_dirty', '_keys']);
+  const META = new Set(['id', 'created', 'updated', '_dirty', '_keys', '__proto__']);
   const states = {};
   const listeners = {};
   let db = null, uid = null, mode = 'local';
@@ -397,7 +417,13 @@ window.PA = (() => {
     return pending > 0 ? 'saving' : 'saved';
   };
   const syncPing = () => PA.emit('store:sync', syncState());
-  const lsGet = k => { try { const v = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+  // A saved list that is not a JSON array is kept once under 'pa-backup:<key>' (outside the 'pa:' prefix) before it can be overwritten.
+  const lsBackup = (k, raw) => { try { const b = 'pa-backup:' + k; if (raw && !localStorage.getItem(b)) localStorage.setItem(b, raw); } catch {} };
+  const lsGet = k => {
+    let raw = null;
+    try { raw = localStorage.getItem(k); const v = JSON.parse(raw || '[]'); if (Array.isArray(v)) return v; lsBackup(k, raw); return []; }
+    catch { lsBackup(k, raw); return []; }
+  };
   const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
   const st = n => states[n] ||= {
     m: new Map(lsGet(LS + n).filter(o => o && typeof o === 'object' && o.id).map(o => [String(o.id), o])),
@@ -515,6 +541,10 @@ window.PA = (() => {
       const id = String(d.id); seen.add(id);
       if (s.tomb.has(id)) { remoteDelete(n, id); continue; }
       const {_dirty, _keys, ...raw} = d.data() || {};
+      // a cloud doc is untrusted: no own '__proto__' key, and times are real ms (a huge 'updated' would always win, and
+      // past 2^53 '+1' stops increasing, so a newer local edit could be marked saved without being written)
+      if (own(raw, '__proto__')) delete raw['__proto__'];
+      for (const k of ['created', 'updated']) if (own(raw, k)) { const v = +raw[k]; raw[k] = Number.isFinite(v) && v >= 0 && v <= 8.64e15 ? v : 0; }
       const cur = s.m.get(id), data = {...raw, id};
       if (cur && cur._dirty && (cur.updated || 0) >= (data.updated || 0)) { s.m.set(id, mergeOver(data, cur)); continue; }
       s.m.set(id, data);
@@ -786,7 +816,7 @@ window.PA = (() => {
           const ic = PA.h('span', {class: 'ic act-ic' + (claude ? ' claude' : ''), attrs: {'aria-hidden': 'true'}}, PA.icon ? PA.icon(claude ? 'sparkle' : 'link', 18) : null);
           const main = [PA.h('span', {class: 'act-t'}, PA.h('strong', {text: claude ? 'Claude · ' + actLabel(e.tool, true) : e.server + ' · ' + actLabel(e.tool)}),
             PA.h('span', {class: 'tag' + (e.ok ? '' : ' red'), text: e.ok ? 'OK' : 'Error'})),
-            PA.h('span', {class: 'act-s muted small', text: (fmtWhen(e.t)) + (e.summary ? ' · ' + e.summary + (e.summary.length >= 120 ? '…' : '') : '') + (!e.ok && e.err ? ' · ' + e.err : '')})];
+            PA.h('span', {class: 'act-s muted small', text: (fmtWhen(e.t)) + (e.summary && !claude ? ' · ' + e.summary + (e.summary.length >= 120 ? '…' : '') : '') + (!e.ok && e.err ? ' · ' + e.err : '')})];
           if (!claude) { ul.append(PA.h('li', {class: 'act-row', attrs: {'data-kind': 'connector'}}, ic, PA.h('div', {class: 'grow'}, ...main))); return; }
           const pre = PA.h('pre', {class: 'act-prompt', id: pid, hidden: true, text: e.prompt ?? 'The text is not kept after you close the app.'});
           const btn = PA.h('button', {type: 'button', class: 'act-open', attrs: {'aria-expanded': 'false', 'aria-controls': pid}, onclick: () => {
@@ -893,6 +923,7 @@ window.PA = (() => {
       try { m.show?.(); } catch (e) { console.error(m.id, e); }
       window.scrollTo(0, 0);
       PA.emit('route', m.id);
+      paintQa();
     }
   }
   // PA.isActive(id) -> true when tab `id` is the one showing.
@@ -922,10 +953,16 @@ window.PA = (() => {
       m._tab.setAttribute('aria-label', n > 0 ? `${m.label}, ${n}` : m.label);
     }
   };
+  // the header Quick add button wears the colour of the tab you are on
+  function paintQa() {
+    const b = PA.quickAddBtn, m = current; if (!b || !m || !m._view) return;
+    const cs = getComputedStyle(m._view);
+    for (const v of ['--c', '--ct', '--cx', '--con']) b.style.setProperty(v, cs.getPropertyValue(v).trim());
+  }
   function tick() {
     const el = $('#clock'); if (!el) return;
     const d = new Date();
-    el.textContent = d.toLocaleDateString(undefined, {weekday: 'long', month: 'long', day: 'numeric'}) + ' · ' + PA.fmtTime(d);
+    el.replaceChildren(PA.h('span', {class: 'ck-d', text: d.toLocaleDateString(undefined, {weekday: 'long', month: 'long', day: 'numeric'})}), PA.h('span', {class: 'ck-t', text: PA.fmtTime(d)}));
   }
   const TAB_ICONS = {today: 'sun', tasks: 'list-checks', inbox: 'inbox', calendar: 'calendar', money: 'wallet', ask: 'sparkle'};
   const SECTION_COLOR = {today: 'sun', tasks: 'blue', inbox: 'teal', calendar: 'rose', money: 'green', ask: 'indigo'};
@@ -986,9 +1023,20 @@ window.PA = (() => {
       const shield = PA.h('button', {type: 'button', id: 'trust-btn', attrs: {'aria-label': 'Activity and data'}, onclick: () => { closeMore(); PA.activity.open(); }}, shieldIcon(20), PA.h('span', {text: 'Activity and data'}));
       const sb = PA.h('button', {type: 'button', id: 'sound-btn', class: 'sound-btn', attrs: {'aria-label': 'Sounds', 'aria-pressed': 'false'}});
       const menu = PA.h('div', {class: 'more-menu', id: 'more-menu', hidden: true}, shield, sb);
-      function openMore() { menu.hidden = false; moreBtn.setAttribute('aria-expanded', 'true'); PA.sound?.('tick'); }
+      function openMore(viaKey) { menu.hidden = false; moreBtn.setAttribute('aria-expanded', 'true'); PA.sound?.('tick'); PA.menuFocusFirst(menu); }
       function closeMore(focusBack) { if (menu.hidden) return; menu.hidden = true; moreBtn.setAttribute('aria-expanded', 'false'); if (focusBack) moreBtn.focus(); }
+      PA.menuKeys(menu, closeMore);
       tools.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { e.stopPropagation(); closeMore(true); } });
+      moreBtn.addEventListener('keydown', e => { if (e.key === 'ArrowDown') { e.preventDefault(); if (menu.hidden) openMore(); else PA.menuFocusFirst(menu); } });
+      // Quick add: round "+" in the header (phone: before Settings; wide: a full-width pill at the top of the sidebar)
+      const qa = PA.h('button', {type: 'button', id: 'quickadd-btn', class: 'qa-btn', attrs: {'aria-label': 'Quick add', 'aria-keyshortcuts': 'Control+K Meta+K'}, title: 'Quick add (Ctrl+K)',
+        onclick: () => { closeMore(); if (PA.quickAdd) PA.quickAdd(); }},
+        PA.icon('plus', 22), PA.h('span', {class: 'qa-l', text: 'Quick add', attrs: {'aria-hidden': 'true'}}), PA.h('kbd', {class: 'qa-k', text: 'Ctrl+K', attrs: {'aria-hidden': 'true'}}));
+      PA.quickAddBtn = qa;
+      const mq = matchMedia('(min-width:760px)');
+      const place = () => { if (mq.matches) bar.insertBefore(qa, tools); else tools.insertBefore(qa, gear); };
+      (mq.addEventListener ? mq.addEventListener('change', place) : mq.addListener(place));
+      queueMicrotask(paintQa);
       document.addEventListener('click', e => { if (!menu.hidden && !tools.contains(e.target)) closeMore(); });
       tools.addEventListener('focusout', e => { if (!menu.hidden && e.relatedTarget && !tools.contains(e.relatedTarget)) closeMore(); });
       const paint = () => {
@@ -1002,7 +1050,7 @@ window.PA = (() => {
         PA.sound?.set?.(on); paint();
         if (on) PA.sound?.('toggle');
       });
-      PA.paintSound = paint; paint(); tools.append(sync, gear, moreBtn, menu); bar.append(tools);
+      PA.paintSound = paint; paint(); tools.append(sync, gear, moreBtn, menu); bar.append(tools); place();
     }
     addEventListener('hashchange', route);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); PA.refreshBadges(); } });

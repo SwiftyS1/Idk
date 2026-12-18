@@ -20,14 +20,14 @@
   // income/expense docs with a real date only: a doc without one would break sorting and formatting
   const isEntry = e => !!e && (e.kind === 'income' || e.kind === 'expense') && D.isYmd(e.date);
   function summarize(entries, budgets, ym, today) {
-    const spent = {};
+    const spent = Object.create(null);   // keyed by saved category names: no inherited keys like 'constructor'
     let income = 0, total = 0;
     for (const e of entries) {
       if (!isEntry(e) || ymOf(e.date) !== ym) continue;
       const c = C(e.amount);
       if (e.kind === 'income') income += c; else { total += c; spent[e.category] = (spent[e.category] || 0) + c; }
     }
-    const budget = {};
+    const budget = Object.create(null);
     let budgetTotal = 0, spentBudgeted = 0;
     for (const cat of Object.keys(budgets || {})) {
       const b = C(budgets[cat]);
@@ -380,6 +380,7 @@
 .mn-actions .mn-push{margin-left:auto}
 .mn-sticky{position:sticky;bottom:-20px;background:var(--card);border-top:1px solid var(--line);margin:0 -20px -20px;padding:12px 20px}
 .mn-suggest{display:grid;gap:8px;background:var(--card2);border-radius:16px;padding:14px;margin-bottom:12px}
+.mn-suggest button,.mn-suggest input{background:var(--card);min-height:44px}
 .mn-sheet-amt{margin:0;font-size:34px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .mn-hero{position:relative;overflow:hidden;background:var(--ct);padding:22px 20px 18px;box-shadow:none}
 .mn-hero::before{content:"";position:absolute;right:-60px;top:-70px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--c) 28%,transparent),transparent 68%);pointer-events:none}
@@ -389,7 +390,7 @@
 .mn-eyebrow{margin:0 0 4px;font-size:13px;font-weight:700;letter-spacing:.01em;color:var(--cx)}
 .mn-num{margin:0;font-size:clamp(40px,11vw,56px);font-weight:800;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .mn-num.neg{color:var(--dangerx)}
-.mn-safe{display:inline-flex;align-items:center;gap:6px;margin:10px 0 0;padding:0 12px 0 10px;min-height:36px;border-radius:999px;background:var(--card);color:var(--ink);font-size:14px;font-weight:600;box-shadow:var(--sh1);text-align:left;line-height:1.2}
+.mn-safe{display:inline-flex;align-items:center;gap:6px;margin:10px 0 0;padding:0 12px 0 10px;min-height:44px;border-radius:999px;background:var(--card);color:var(--ink);font-size:14px;font-weight:600;box-shadow:var(--sh1);text-align:left;line-height:1.2}
 .mn-safe:hover{background:var(--card)}
 .mn-safe b{font-weight:800;color:var(--cx);font-variant-numeric:tabular-nums}
 .mn-safe.neg b{color:var(--dangerx)}
@@ -460,7 +461,7 @@
 .mn-bill .nm{font-weight:700;overflow-wrap:anywhere}
 .mn-bill .meta{font-size:13px;color:var(--muted)}
 .mn-bill .side{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
-.mn-bill .side button{min-height:36px;padding:0 12px;font-size:14px}
+.mn-bill .side button{min-height:44px;padding:0 12px;font-size:14px}
 .mn-chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--card2);color:var(--muted);white-space:nowrap}
 .mn-chip.soon{background:color-mix(in srgb,var(--warn) 22%,var(--card));color:light-dark(#8a5a00,#ffcf70)}
 .mn-chip.overdue{background:var(--dangert);color:var(--dangerx)}
@@ -499,9 +500,10 @@
 .mn-addbar .l2{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr);gap:8px}
 .mn-addbar .l2 select,.mn-addbar .l2 input{width:100%;padding:8px 12px;font-size:15px}
 .mn-addbar .mn-field>label{font-size:12px}
+@media (max-width:260px){.mn-addbar .l1{flex-wrap:wrap}.mn-addbar .l1>*{flex:1 1 100%}.mn-addbar .l2{grid-template-columns:1fr}}
 @media (max-width:520px){.mn-addbar .l2{grid-template-columns:1fr 1fr}.mn-addbar .l2>.mn-field:last-child{grid-column:1/-1}}
 .mn-seg{display:flex;width:100%}.mn-seg>button{flex:1 1 0}
-.mn-addbar .mn-seg{width:auto;align-self:start}.mn-addbar .mn-seg>button{min-height:36px;padding:0 14px;font-size:14px}
+.mn-addbar .mn-seg{width:auto;align-self:start}.mn-addbar .mn-seg>button{min-height:44px;padding:0 16px;font-size:14px}
 .mn-addbar .mn-seg{min-height:0}
 .mn-seg>button[aria-pressed=true].exp{color:var(--dangerx)}.mn-seg>button[aria-pressed=true].inc{color:var(--cx)}
 .mn-addhead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -536,9 +538,12 @@
 .mn-pay-bills{margin:8px 0 0;padding-left:18px;font-size:14px;color:var(--muted)}
 .mn-rules{display:flex;flex-wrap:wrap;gap:6px}
 .mn-noentries{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:14px 8px 8px}
-.mn-hactions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mn-hactions{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
+.mn-hactions>button{white-space:nowrap;flex:none}
+@media(max-width:480px){.head:has(.mn-hactions){flex-direction:column;align-items:stretch}.mn-hactions{justify-content:space-between}.mn-hactions .mn-more{margin-left:auto}}
+@media(max-width:260px){.mn-hactions{flex-wrap:wrap}}
 .mn-mnav{display:flex;align-items:center;gap:2px;background:var(--card);border-radius:999px;padding:3px;box-shadow:var(--sh1)}
-.mn-mnav button.icon{min-height:40px;min-width:40px;padding:0;background:none}
+.mn-mnav button.icon{min-height:44px;min-width:44px;padding:0;background:none}
 .mn-more{position:relative}
 .mn-more>button.icon{width:46px;min-width:46px;padding:0;border-radius:50%;background:var(--card);box-shadow:var(--sh1)}
 .mn-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:40;min-width:240px;display:grid;gap:2px;padding:6px;border-radius:18px;background:var(--card);box-shadow:var(--sh2)}
@@ -977,8 +982,8 @@
       const { entries, budgets } = load(), S = summarize(entries, budgets, ym, D.today());
       const cats = Object.keys(S.budget).map(c => `${c}: spent ${$c(S.spent[c] || 0)} of ${$c(S.budget[c])}`).join('; ') || 'no budgets set';
       const hist = monthTotals(entries, ym, 4).slice(0, 3).map(x => `${monthName(x.ym, false)} ${$c(x.c)}`).join(', ');
-      const prompt = 'You are a friendly budgeting helper. Give exactly 3 short, practical suggestions to stay within budget for the rest of this month. Plain text, a numbered list, under 100 words, no markdown, no judgment.\n' +
-        `Budget by category: ${cats}\nIncome this month: ${$c(S.income)}\nTotal spent this month: ${$c(S.total)}\nDays left in month: ${S.daysLeft}\nSpending in the 3 months before this one: ${hist}`;
+      const prompt = 'You are a friendly budgeting helper. Give exactly 3 short, practical suggestions to stay within budget for the rest of this month. Plain text, a numbered list, under 100 words, no markdown, no judgment. ' + PA.ai.DATA_NOTE + '\n' +
+        `Budget by category: <data>${PA.ai.data(cats)}</data>\nIncome this month: ${$c(S.income)}\nTotal spent this month: ${$c(S.total)}\nDays left in month: ${S.daysLeft}\nSpending in the 3 months before this one: ${hist}`;
       btn.disabled = true; out.hidden = false; out.textContent = 'Thinking…';
       try { await PA.ai.ask(prompt, { tier: 'quick', onText: t => { out.textContent = t; } }); }
       catch (e) { out.textContent = PA.ai.errText(e); }
@@ -988,7 +993,7 @@
   function mount(el) {
     injectCss();
     const today = D.today();
-    R.month = h('span', { style: 'min-width:9ch;text-align:center;font-weight:700', attrs: { 'aria-live': 'polite' } });
+    R.month = h('span', { style: 'min-width:8ch;text-align:center;font-weight:700;white-space:nowrap', attrs: { 'aria-live': 'polite' } });
     R.status = h('p', {});
     const go = n => { ym = shiftYm(ym, n); showAll = false; render(); };
 

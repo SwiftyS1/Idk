@@ -569,6 +569,16 @@
       if (typeof fail === 'string' && fail) {
         return Promise.reject({ code: fail, message: 'mock failure', server });
       }
+      // MC1, per-call failure plan: window.__mockFailPlan = [{server?, tool, code, after = 0, times = Infinity}] fails the matching
+      // calls after the first `after` of them succeed, at most `times` times (counters live on the entries, so a test can read them)
+      for (const p of (Array.isArray(window.__mockFailPlan) ? window.__mockFailPlan : [])) {
+        if (!p || p.tool !== tool || (p.server && p.server !== server)) continue;
+        p.seen = (p.seen || 0) + 1;
+        if (p.seen > (p.after || 0) && (p.failed || 0) < (p.times === undefined ? Infinity : p.times)) {
+          p.failed = (p.failed || 0) + 1;
+          return Promise.reject({ code: p.code || 'tool_error', message: p.message || 'mock planned failure', server });
+        }
+      }
       const fn = TOOLS[server] && Object.prototype.hasOwnProperty.call(TOOLS[server], tool) ? TOOLS[server][tool] : null;
       if (!fn) {
         return Promise.reject({ code: 'not_in_manifest', message: `${server}/${tool} is not in the manifest`, server });
@@ -639,7 +649,8 @@
     const next = window.__mockTextNext;
     if (typeof next === 'string') window.__mockTextNext = undefined;
     const text = typeof next === 'string' ? next : SAMPLE_TEXT;
-    if (opts && typeof opts.onText === 'function') opts.onText({ text: 'Mock', delta: 'Mock' });
+    // a scripted answer is streamed whole, so surfaces that only show onText text (summaries, prep, check-in) display it
+    if (opts && typeof opts.onText === 'function') opts.onText(typeof next === 'string' ? { text, delta: text } : { text: 'Mock', delta: 'Mock' });
     return afterDelay(opts, { text, truncated: false });
   }
 

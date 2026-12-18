@@ -36,8 +36,8 @@
   const cache = {};          // viewId -> {threads, token, at}
   let busy = false, err = '', noMcp = false, bundled = false;
   let root, headP, listEl, viewsEl, groupItem, groupLbl, sprintBtn, menuBtn, menuEl;
-  const myTally = {};        // address -> times seen as a recipient of inbox mail
-  const sentTally = {};      // address -> times seen as the sender of a sent-mail thread
+  const myTally = Object.create(null);        // address -> times seen as a recipient of inbox mail
+  const sentTally = Object.create(null);      // address -> times seen as the sender of a sent-mail thread
 
   /* ---------- styles (scoped by the ix- class prefix; injected once) ---------- */
   const CSS = `
@@ -79,6 +79,7 @@
 .ix-ic{display:inline-grid;place-items:center;flex:none}
 .ix-seg{display:flex;width:100%;max-width:100%}
 .ix-seg>button{flex:1 1 auto;min-height:44px;padding:0 10px;font-size:14px;white-space:nowrap}
+@media(max-width:300px){.ix-seg{overflow-x:auto;scrollbar-width:none}.ix-seg::-webkit-scrollbar{display:none}.ix-seg>button{flex:none}#view-inbox>.head{flex-direction:column;align-items:stretch}}
 .ix-menuwrap{position:relative}
 .ix-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:8;min-width:210px;padding:6px;background:var(--card);border-radius:var(--r2);box-shadow:var(--sh2)}
 .ix-mi{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 12px;border:0;border-radius:var(--r1);background:none;color:var(--ink);font:600 15px/1 var(--font);text-align:left;justify-content:flex-start;box-shadow:none}
@@ -432,7 +433,7 @@ details[open]>summary .ix-chev{transform:rotate(180deg)}
     present();
     const finish = () => { btn.disabled = false; };
     const fail = msg => {
-      PA.sound?.('error');
+      PA.sound?.('error'); finish();   // the button works again after an error, not only after the sheet closes
       out.replaceChildren(h('div', {class: 'err'}, msg, ' ', h('button', {type: 'button', text: 'Try again', onclick: () => { modal.close(); finish(); findTodos(btn); }})));
     };
     out.replaceChildren(h('p', {class: 'muted'}, h('span', {class: 'spin'}), ' Reading subjects and previews…'));

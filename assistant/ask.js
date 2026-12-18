@@ -176,13 +176,40 @@ button.ask-open:hover{background:var(--card2)}
   const sumC = list => list.reduce((s, e) => s + (PA.money.cents(e.amount) || 0), 0);
   const shortDate = s => PA.fmtDate(s);
 
+  // Everyday words -> the Money tab's category names (money.js EXP / INC), so "dining" finds "Eating out".
+  const CAT_SYN = [
+    [/\b(dining|dine|dined|restaurants?|takeout|take-out|takeaway|take-away|food out|eating out|eat out|ate out|lunch(?:es)?|dinners?|brunch|coffees?|cafes?|fast food|delivery)\b/g, 'Eating out'],
+    [/\b(groceries|grocery|supermarkets?|food shopping)\b/g, 'Groceries'],
+    [/\b(rent|mortgage|housing|landlord)\b/g, 'Housing'],
+    [/\b(uber|lyft|taxis?|cabs?|bus|buses|train|trains|gas|gasoline|petrol|fuel|transit|transport|transportation|commute|parking|tolls?|fares?)\b/g, 'Transport'],
+    [/\b(netflix|spotify|subscriptions?|streaming|memberships?)\b/g, 'Subscriptions'],
+    [/\b(utilities|utility|electric|electricity|internet|wifi|phone bill|water bill|bills? & utilities)\b/g, 'Bills & utilities'],
+    [/\b(clothes|clothing|shopping|amazon|shoes|electronics)\b/g, 'Shopping'],
+    [/\b(health|doctors?|pharmacy|medical|medicine|dentist|dental|prescriptions?|gym)\b/g, 'Health'],
+    [/\b(fun|entertainment|movies?|cinema|games?|gaming|hobbies|hobby|concerts?)\b/g, 'Fun'],
+    [/\b(paychecks?|wages?|salary)\b/g, 'Paycheck'],
+    [/\b(gifts?)\b/g, 'Gift'],
+    [/\b(refunds?)\b/g, 'Refund'],
+  ];
+  // -> {cats: ['Eating out', ...], used: Set of the words that were synonyms}
+  function catSynonyms(q) {
+    const t = String(q).toLowerCase(), cats = [], used = new Set();
+    for (const [re, cat] of CAT_SYN) {
+      re.lastIndex = 0; let m, hit = false;
+      while ((m = re.exec(t))) { hit = true; m[0].split(/[\s-]+/).forEach(w => used.add(w)); }
+      if (hit && !cats.includes(cat)) cats.push(cat);
+    }
+    return {cats, used};
+  }
+
   // Returns an item {type:'Money', exact:true, title, hero:{value,sub}, rows:[[label, value]], text} or null when the question is not about money.
   function moneyBlock(q, words, today) {
     const strong = MONEY_STRONG.test(q), weak = MONEY_WEAK.test(q);
     if (!strong && !weak) return null;
     const all = PA.store.all('money'), entries = all.filter(isEntry), bills = all.filter(x => x && x.kind === 'bill');
     const P = parsePeriod(q, today);
-    const fw = words.filter(w => !MONEY_GENERIC.has(w) && !(w.length >= 3 && MONTHS.some(x => x.startsWith(w))));
+    const syn = catSynonyms(q);
+    const fw = words.filter(w => !MONEY_GENERIC.has(w) && !syn.used.has(w) && !(w.length >= 3 && MONTHS.some(x => x.startsWith(w)))).concat(syn.cats.map(c => c.toLowerCase()));
     const inP = entries.filter(e => e.date >= P.from && e.date <= P.to);
     const sel = fw.length ? inP.filter(e => likes(fw, e)) : inP;
     // a weak "how much" about something that is not in the Money tab at all (a lease, a flight) is not a budget question
@@ -212,7 +239,7 @@ button.ask-open:hover{background:var(--card2)}
     }
     if (!fw.length) {
       rows.unshift(['Income', dollars(incC)], ['Net', (incC - spentC < 0 ? '-' : '') + dollars(Math.abs(incC - spentC))]);
-      const byCat = {};
+      const byCat = Object.create(null);
       for (const e of exp) byCat[e.category || 'Other'] = (byCat[e.category || 'Other'] || 0) + (PA.money.cents(e.amount) || 0);
       const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
       const budgets = PA.store.pref('money').budgets || {};
@@ -346,13 +373,13 @@ button.ask-open:hover{background:var(--card2)}
     let ents = []; try { ents = PA.store.all('money').filter(isEntry); } catch { /* none */ }
     const m = ym(today), mine = ents.filter(e => e.kind === 'expense' && ym(e.date) === m);
     if (ents.length) out.push({q: 'How much did I spend this month?', icon: 'wallet'});
-    const byCat = {};
+    const byCat = Object.create(null);
     for (const e of mine) byCat[e.category] = (byCat[e.category] || 0) + (PA.money.cents(e.amount) || 0);
     const top = Object.entries(byCat).sort((a, b) => b[1] - a[1])[0];
     if (top && top[0] && /^[\w &'-]{2,24}$/.test(top[0])) out.push({q: `How much did I spend on ${top[0].toLowerCase()} this month?`, icon: 'pie'});
     try { if (PA.store.all('money').some(x => x && x.kind === 'bill')) out.push({q: 'Which bills are due this month?', icon: 'receipt'}); } catch { /* none */ }
     try { if (PA.store.all('tasks').some(t => t && !t.done)) out.push({q: 'How many tasks are overdue?', icon: 'list-checks'}); } catch { /* none */ }
-    out.push({q: 'Find my lease', icon: 'file'}, {q: 'What did Maya say about the budget?', icon: 'mail'}, {q: 'Find my insurance card', icon: 'file'});
+    out.push({q: 'Find my lease', icon: 'file'}, {q: 'Any emails about my schedule this week?', icon: 'mail'}, {q: 'Find my insurance card', icon: 'file'});
     return out.slice(0, 6);
   }
   function renderChips() {
@@ -384,7 +411,7 @@ button.ask-open:hover{background:var(--card2)}
     const head = 'Answer the question using ONLY the numbered sources below. Cite sources like [2]. If the sources do not contain the answer, say "I couldn\'t find that". ' +
       (exact ? 'A source marked (exact) was computed by the app from the user\'s own Money or Tasks data: quote its numbers exactly, never add up, round or estimate figures yourself, and cite it. ' : '') +
       (failed.length ? 'These could not be searched, so do not say anything about them: ' + failed.join(', ') + '. ' : '') +
-      PA.ai.DATA_NOTE + ' Be brief and plain, no markdown.\n\nQuestion: ' + q + '\n\n<sources>\n';
+      PA.ai.DATA_NOTE + ' Be brief and plain, no markdown.\n\nQuestion: <request>' + PA.ai.data(q) + '</request>\n\n<sources>\n';
     let p = head;
     const add = t => { if (p.length + t.length <= MAX_PROMPT) p += t; else if (p.length < MAX_PROMPT - 100) p += t.slice(0, MAX_PROMPT - p.length); };
     for (const s of items) add(PA.ai.data(`[${s.n}] ${s.type}: ${s.title}${s.date ? ' (' + s.date + ')' : ''}. ${s.text}\n`));

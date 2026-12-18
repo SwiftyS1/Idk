@@ -1,4 +1,4 @@
-/* commands.js: command bar. Ctrl/Cmd+K or the round "+" button opens a sheet; Claude turns one sentence into
+/* commands.js: command bar. Ctrl/Cmd+K or the round "+" button in the header opens a sheet; Claude turns one sentence into
    staged action cards (task, event, draft, expense, income). Nothing runs until the owner clicks Approve.
    Events and drafts also ask PA.confirm first. Drafts are never sent. */
 { 'use strict';
@@ -207,8 +207,7 @@
       h('div', {class: 'cb-row'}, input, mic, goBtn),
       h('div', {class: 'cb-ex', attrs: {role: 'group', 'aria-label': 'Examples'}}, ['Gym 6pm tomorrow', '$12 lunch', 'Dentist Friday 9am'].map(t =>
         h('button', {type: 'button', class: 'chip', text: t, onclick: () => { st.text = t; input.value = t; input.focus(); }}))), area);
-    // The FAB is hidden while the sheet is open, so focus can only go back to it after it is shown again.
-    modal.onclose = () => { const f = document.querySelector('.cb-fab'); if (f) f.hidden = !!PA.isActive?.('ask'); const back = backTo && backTo !== document.body && backTo.isConnected && backTo.getClientRects().length ? backTo : document.querySelector('#tabs [aria-selected=true]'); if (back) { try { back.focus(); } catch {} } };
+    modal.onclose = () => { const back = backTo && backTo !== document.body && backTo.isConnected && backTo.getClientRects().length ? backTo : (PA.quickAddBtn && PA.quickAddBtn.isConnected ? PA.quickAddBtn : document.querySelector('#tabs [aria-selected=true]')); if (back) { try { back.focus(); } catch {} } };
     render();
     if (!st.asked) input.focus();
   }
@@ -222,16 +221,9 @@
     present(); PA.sound?.('tap');
   }
 
-  /* ---------- floating button, shortcut, styles ---------- */
+  /* ---------- header button (built in core.js, opens PA.quickAdd), shortcut, styles ---------- */
   const css = `
-.cb-fab{position:fixed;z-index:7;right:16px;bottom:calc(var(--bar) + 12px + env(safe-area-inset-bottom));width:52px;height:52px;min-height:52px;padding:0;border-radius:50%;
-  display:grid;place-items:center;border:0;cursor:pointer;background:var(--c);color:var(--con);box-shadow:0 6px 18px rgba(0,0,0,.28),0 1px 3px rgba(0,0,0,.2);transition:transform .25s var(--ease),filter .2s,opacity .2s}
-.cb-fab:hover{background:var(--c);filter:brightness(.94);transform:scale(1.06)}
-.cb-fab:active{transform:scale(.94)}
-.cb-fab[hidden]{display:none}
-.cb-fab.tuck{transform:translateY(calc(100% + 40px)) scale(.6);opacity:0;pointer-events:none}
-@media (min-width:760px){.cb-fab{right:28px;bottom:28px}}
-.cb-ex{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px}.cb-ex .chip{min-height:44px}
+.cb-ex{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:8px;margin:4px 0 10px;padding:2px 0}.cb-ex .chip{min-height:44px;flex:none;font-size:14px;white-space:nowrap}
 .cb-row{display:flex;gap:8px;align-items:center;margin:10px 0 6px}
 .cb-input{flex:1 1 auto;min-width:0;font-size:18px;padding:14px 16px;border-radius:var(--r2,14px)}
 .cb-mic{flex:none}.cb-go{flex:none;min-height:48px}
@@ -243,33 +235,11 @@
 .cb-body{white-space:pre-wrap;margin-top:4px;padding:8px 10px;border-radius:10px;background:var(--card);overflow-wrap:anywhere}
 .cb-act{margin-top:10px}.cb-ok{margin-top:6px;font-weight:600}
 .cb-all{margin-top:12px;width:100%}
-@media (prefers-reduced-motion:reduce){.cb-fab{transition:none}}`;
+`;
 
   function init() {
     document.head.append(h('style', {text: css}));
-    const fab = h('button', {type: 'button', class: 'cb-fab', attrs: {'aria-label': 'Quick add', title: 'Quick add (Ctrl+K)'}, onclick: open},
-      PA.icon ? PA.icon('plus', 24) : '+');
-    document.body.append(fab);
-    const modalEl = document.getElementById('modal');
-    const sync = () => { fab.hidden = !!(modalEl && !modalEl.hidden) || PA.isActive?.('ask'); };
-    PA.on?.('route', sync); // Ask has its own big composer: no floating button there
-    if (modalEl) new MutationObserver(sync).observe(modalEl, {attributes: true, attributeFilter: ['hidden']});
-    sync();
-    /* Tuck the button away while scrolling down (so it never sits on top of what you are reading), bring it back on scroll up or near the bottom/top. */
-    let lastY = window.scrollY, ticking = false;
-    window.addEventListener('scroll', () => {
-      if (ticking) return; ticking = true;
-      requestAnimationFrame(() => {
-        ticking = false;
-        const y = window.scrollY, atEnd = y + innerHeight >= document.documentElement.scrollHeight - 8;
-        if (Math.abs(y - lastY) < 6) return;
-        const down = y > lastY && y > 40 && !atEnd;
-        fab.classList.toggle('tuck', down);
-        if (down && document.activeElement === fab) fab.blur();
-        lastY = y;
-      });
-    }, {passive: true});
-    document.addEventListener('focusin', e => { if (e.target === fab) fab.classList.remove('tuck'); });
+    PA.quickAdd = open;
     document.addEventListener('keydown', e => {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); open(); }
     });

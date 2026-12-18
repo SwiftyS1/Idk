@@ -177,12 +177,18 @@
   const doneTodayCount = all => all.filter(t => { const at = t.done ? t.doneAt : t.repeat ? t.lastDone : 0; return at > 0 && D.isToday(new Date(at)); }).length;
   // an existing task with changes, normalised by PA.newTask; extra fields (anchor, lastDone) are kept
   const upd = (cur, ch) => ({...cur, ...ch, ...PA.newTask({...cur, ...ch})});
-  const slug = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+/, '').slice(0, 20).replace(/-+$/, '');
+  // short tag from the first 2-3 words, at most 20 chars, cut at a word boundary
+  const slug = s => {
+    const w = String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).slice(0, 3);
+    let out = w.join('-');
+    while (out.length > 20 && w.length > 1) { w.pop(); out = w.join('-'); }
+    return out.slice(0, 20);
+  };
 
   const TK_CSS = `
 .tk-head{align-items:center;flex-wrap:nowrap;margin-bottom:14px}.tk-ht{flex:1 1 auto}
 .tk-sub{display:flex;flex-wrap:wrap;align-items:center;column-gap:6px}
-.tk-sub .tk-over{color:var(--dangerx);font-weight:600}
+.tk-sub>span{white-space:nowrap}.tk-sub .tk-over{color:var(--dangerx);font-weight:600}
 .tk-sub button.ghost{min-height:44px;margin:-12px 0 -12px -8px;padding:0 8px;font-size:15px}
 .tk-tools{display:flex;gap:6px;flex:none;align-self:flex-start;margin-top:4px}
 .tk-tools button.icon{width:44px;padding:0;border-radius:50%}
@@ -202,7 +208,7 @@
 .tk-find{margin:12px 0 0}
 .tk-find input[type=search]{width:100%;border-radius:999px;padding:8px 18px;background:var(--card);box-shadow:var(--sh1),var(--sh1b)}
 .tk-tags{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;scrollbar-width:none;margin:12px -16px 0;padding:2px 16px}.tk-tags::-webkit-scrollbar{display:none}.tk-tags:empty{display:none}
-.tk-tagbtn{flex:none;min-height:36px;padding:0 14px;font-size:14px}
+.tk-tagbtn{flex:none;min-height:44px;padding:0 16px;font-size:14px}
 .tk-nudge{display:flex;align-items:center;gap:10px;margin:14px 0 0;padding:10px 14px;border-radius:var(--r2);background:var(--sun-t);color:var(--ink);font-size:15px}
 .tk-nudge>svg{flex:none;color:var(--sun-x)}.tk-nudge b{font-weight:700}
 .tk-list{margin-top:16px;padding:6px 18px 6px}
@@ -227,7 +233,7 @@
 .tk-row .tk-title:hover{background:none;box-shadow:none}
 .tk-row.is-done .tk-title{text-decoration:line-through;color:var(--muted)}
 .tk-notes{overflow-wrap:anywhere;margin:-8px 0 4px;line-height:1.35}
-.tk-meta{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin:-8px 0 2px}
+.tk-meta{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin:0 0 2px}
 .tk-c,.tk-due{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:600;line-height:1.3;color:var(--muted)}
 .tk-c svg,.tk-due svg{opacity:.85}
 .tk-c.tg{color:var(--cx)}
@@ -254,7 +260,7 @@
 .tk-2 select{appearance:none;-webkit-appearance:none;padding-right:36px;background:var(--card2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8d99' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") right 12px center/16px no-repeat}
 .tk-seg{display:flex;width:100%}.tk-seg>button{flex:1 1 0;padding:0 8px}
 .tk-ests{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.tk-ests>button{min-height:40px;padding:0 14px;font-size:14px}
+.tk-ests>button{min-height:44px;padding:0 16px;font-size:14px}
 .tk-ests>input{flex:1 1 110px;min-width:96px}
 .tk-help{margin:18px 0 6px;padding:14px 16px;border-radius:var(--r2);background:var(--card2)}
 .tk-help h4{margin:0 0 10px;font-size:14px;display:flex;align-items:center;gap:6px;color:var(--ink)}
@@ -262,6 +268,8 @@
 .tk-help .row{gap:8px}.tk-help .row>button{background:var(--card)}
 .tk-help .tk-picks{margin-top:10px}
 .tk-picks ul{margin:6px 0 10px}
+.tk-picks{scroll-margin-bottom:96px}
+@media(max-width:260px){.tk-add{flex-wrap:wrap;border-radius:var(--r2,20px);padding:4px 8px 8px 12px}.tk-add input{flex:1 1 100%;order:-1}.tk-add button.primary{flex:1 1 auto}.tk-head{flex-wrap:wrap}.tk-dumpbtn{width:44px;padding:0;justify-content:center}.tk-dumpbtn span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.tk-sub{font-size:13px}}
 .tk-pick{display:flex;gap:12px;align-items:center;min-height:44px;cursor:pointer;overflow-wrap:anywhere}
 .tk-pick input[type=checkbox]{width:22px;height:22px;margin:0}
 .tk-foot{position:sticky;bottom:-20px;z-index:2;background:var(--card);border-top:1px solid var(--line);margin:14px -20px -20px;padding:12px 20px calc(12px + env(safe-area-inset-bottom))}
@@ -598,6 +606,7 @@
             h('p', {class: 'small muted', style: 'margin:0', text: 'Pick the subtasks to add' + (ptag ? ' as #' + ptag : '') + '.'}),
             h('ul', {class: 'list'}, steps.map((x, i) => h('li', {style: 'padding:0;min-height:0'}, h('label', {class: 'tk-pick'}, boxes[i], h('span', {text: x}))))),
             addBtn);
+          stepBox.scrollIntoView?.({block: 'center', behavior: 'smooth'});
         }
       } catch (e) { if (stepBox.isConnected) stepBox.replaceChildren(h('p', {class: 'err', text: PA.ai.errText(e)})); }
       stepBtn.disabled = false;
@@ -816,7 +825,7 @@
         else if (search) { findInput.value = search = ''; render(); }
       }}, icon('search', 20));
       findEl.id = 'tk-find';
-      dumpBtn = h('button', {type: 'button', class: 'tk-dumpbtn', hidden: true, onclick: () => brainDump()}, icon('sparkle', 18), h('span', {text: 'Brain dump'}));
+      dumpBtn = h('button', {type: 'button', class: 'tk-dumpbtn', hidden: true, attrs: {'aria-label': 'Brain dump'}, onclick: () => brainDump()}, icon('sparkle', 18), h('span', {text: 'Brain dump'}));
       PA.ai.available().then(ok => { dumpBtn.hidden = !ok; }, () => {});
       el.append(h('div', {class: 'tk-wrap'},
         h('div', {class: 'head tk-head'}, h('div', {class: 'tk-ht'}, h('h2', {text: 'Tasks'}), subEl), h('div', {class: 'tk-tools'}, dumpBtn, findBtn)),

@@ -69,6 +69,10 @@
 #view-calendar>.head{margin-bottom:12px;flex-wrap:nowrap;align-items:flex-start}
 #view-calendar>.head>div:first-child{min-width:0;flex:1}
 .cal-acts{display:flex;align-items:center;gap:8px}
+.cal-stale{min-height:44px;padding:0 8px;font-size:15px}
+#view-calendar>.head>div:first-child>p{overflow-wrap:normal}
+@media(max-width:260px){#view-calendar>.head{flex-wrap:wrap}#view-calendar>.head>div:first-child{flex:1 1 100%}}
+.cal-prepbox .cal-showall{min-height:44px;margin:4px 0 0}
 .cal-acts .primary{gap:8px}
 .cal-menuwrap{position:relative}
 .cal-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:210px;padding:6px;border-radius:var(--r2);background:var(--card);box-shadow:var(--sh2),0 0 0 1px var(--line);display:grid;gap:2px}
@@ -76,6 +80,7 @@
 .cal-menu button{display:flex;align-items:center;gap:10px;justify-content:flex-start;width:100%;min-height:44px;padding:0 12px;border-radius:12px;background:none;box-shadow:none;color:var(--ink);font-weight:600;text-align:left}
 .cal-menu button:hover,.cal-menu button:focus-visible{background:var(--ct);color:var(--cx)}
 .cal-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 14px}
+@media(max-width:260px){.cal-top{flex-wrap:wrap}.cal-top .seg{width:100%}.cal-top .seg>button{flex:1 1 0}}
 .cal-range{color:var(--muted);font-size:14px;font-weight:600}
 .cal-strip{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:0 0 18px}
 .cal-pill{flex-direction:column;gap:3px;height:auto;min-height:64px;padding:8px 0;border-radius:18px;background:var(--card);box-shadow:var(--sh1),var(--sh1b);color:var(--ink);position:relative}
@@ -345,7 +350,7 @@
   function armMidnight() {
     clearTimeout(midT);
     const n = new Date(), nx = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 0, 0, 3);
-    midT = setTimeout(() => { armMidnight(); if (PA.isActive('calendar') && !noMcp) load(); else render(); }, Math.max(1000, nx - n));
+    midT = setTimeout(() => { armMidnight(); render(); }, Math.max(1000, nx - n));   // no network from a timer: the view shows as out of date and refreshes on the next show or tap
   }
 
   /* ---------- week strip ---------- */
@@ -497,14 +502,15 @@
   function statusText() {
     if (busy && !events) return 'Loading…';
     if (!events) return err ? 'Could not load' : 'Not loaded yet';
-    if (dayRolled()) return 'Refreshing…';
+    if (dayRolled()) return busy ? 'Refreshing…' : 'Out of date.';
     const today = forDay(PA.today()), mins = busyIv(PA.today()).reduce((n, [a, b]) => n + b - a, 0);
     if (!today.length) return 'Nothing on the calendar today.';
-    return `${today.length} ${today.length === 1 ? 'event' : 'events'} today` + (mins ? ` · ${untilText(Math.round(mins))} booked` : '');
+    return `${today.length} ${today.length === 1 ? 'event' : 'events'} today` + (mins ? ` · ${untilText(Math.round(mins)).replace(/ /g, '\u00a0')}\u00a0booked` : '');
   }
   function doRender() {
     if (!root) return;
     headP.textContent = statusText();
+    if (dayRolled() && !busy && !noMcp) headP.append(' ', h('button', {type: 'button', class: 'ghost cal-stale', text: 'Tap to refresh', onclick: userRefresh}));
     const wide = !!wideMQ?.matches;
     root.classList.toggle('cal-wrap', true);
     const nx = events && mode === 'week' ? nextEvent() : null;
@@ -729,9 +735,11 @@
       if (st[src + 'Err']) body = h('div', {class: 'err', text: st[src + 'Err']});
       else if (st[src + 'Skip']) body = h('p', {class: 'muted small', text: st[src + 'Skip']});
       else if (!st[src].length) body = h('p', {class: 'muted small', text: src === 'mail' ? 'No recent email found.' : 'No files found.'});
-      else body = h('ul', {class: 'list'}, st[src].map(i => h('li', {}, h('div', {class: 'grow', style: 'min-width:0;overflow-wrap:anywhere'},
+      else body = h('ul', {class: 'list'}, (st.all?.[src] ? st[src] : st[src].slice(0, 3)).map(i => h('li', {}, h('div', {class: 'grow', style: 'min-width:0;overflow-wrap:anywhere'},
         (i.url ? link(i.url, i.title) : null) || h('span', {text: i.title}), i.note ? h('div', {class: 'small muted', text: i.note}) : ''))));
-      return h('div', {}, h('h3', {text: title}), body);
+      const more = !st[src + 'Err'] && !st[src + 'Skip'] && st[src].length > 3 && !st.all?.[src]
+        ? h('button', {type: 'button', class: 'ghost cal-showall', text: 'Show all ' + st[src].length, onclick: () => { (st.all ||= {})[src] = true; st.paint(); }}) : null;
+      return h('div', {}, h('h3', {text: title}), body, more);
     };
     kids.push(group('Related email', 'mail', 'Searching Gmail…'), group('Related files', 'drive', 'Searching Drive…'));
     return kids.filter(Boolean);
@@ -755,7 +763,7 @@
     if (st.busy) return;
     Object.assign(st, {busy: true, done: false, mail: null, drive: null, mailErr: '', driveErr: '', mailSkip: '', driveSkip: '', sum: '', sumState: ''});
     st.paint();
-    const words = keyWords(e.title), people = e.attendees.slice(0, 4);
+    const words = keyWords(e.title), people = e.attendees.filter(a => /^[a-z0-9._%+-]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(a)).slice(0, 4);   // plain addresses only: no Gmail operators from an untrusted invite
     const mailParts = [...words.map(w => `"${w.replace(/"/g, '')}"`), ...people.flatMap(a => [`from:${a}`, `to:${a}`])];
     const mail = !mailParts.length ? (st.mailSkip = 'Nothing in the title or guest list to search for.', Promise.resolve())
       : PA.mcp.call('Gmail', 'search_threads', {query: `newer_than:90d (${mailParts.join(' OR ')})`, pageSize: 5, view: 'THREAD_VIEW_SUMMARY'}).then(r => {
