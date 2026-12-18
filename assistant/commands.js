@@ -39,8 +39,10 @@
         out.push({type, title, due: a.due || '', time: a.time || '', priority: pri, tag});
       } else if (type === 'event') {
         const title = str(a.title, 200);
-        if (!title || !isDate(a.date) || !isTime(a.start) || !isTime(a.end) || a.end <= a.start) continue;
-        out.push({type, title, date: a.date, start: a.start, end: a.end, location: str(a.location, 200)});
+        if (!title || !isDate(a.date) || !isTime(a.start) || !isTime(a.end)) continue;
+        // an end at or before the start means the event runs past midnight: it ends the next day
+        const endDate = a.end <= a.start ? PA.dateStr(new Date(PA.parseDate(a.date).getTime() + 26 * 36e5)) : a.date;
+        out.push({type, title, date: a.date, start: a.start, end: a.end, endDate, location: str(a.location, 200)});
       } else if (type === 'draft') {
         const subject = str(a.subject, 200), body = typeof a.body === 'string' ? a.body.trim().slice(0, 5000) : '';
         const to = str(a.to, 254);
@@ -64,7 +66,7 @@
   function summary(a) {
     switch (a.type) {
       case 'task': return {main: a.title, sub: [when(a.due, a.time) || 'No date', a.priority === 'normal' ? '' : a.priority + ' priority', a.tag ? '#' + a.tag : ''].filter(Boolean).join(' · ')};
-      case 'event': return {main: a.title, sub: `${PA.fmtDate(a.date)}, ${hm(a.start)} to ${hm(a.end)}${a.location ? ' · ' + a.location : ''}`};
+      case 'event': return {main: a.title, sub: `${PA.fmtDate(a.date)}, ${hm(a.start)} to ${hm(a.end)}${a.endDate !== a.date ? ' (' + PA.fmtDate(a.endDate) + ')' : ''}${a.location ? ' · ' + a.location : ''}`};
       case 'draft': return {main: a.subject, sub: 'To ' + a.to + ' · saved as a draft, not sent', body: a.body};
       default: return {main: `${a.type === 'income' ? '+' : ''}${PA.money(a.amount)} ${a.category}`, sub: [PA.fmtDate(a.date), a.note].filter(Boolean).join(' · ')};
     }
@@ -84,26 +86,26 @@
       if (a.type === 'task') {
         c.status = 'busy';
         PA.store.put('tasks', {title: a.title, notes: '', due: a.due, time: a.time, priority: a.priority, done: false, doneAt: 0, repeat: '', tag: a.tag, estimate: 0, eventId: ''});
-        PA.sound?.('add'); PA.toast('Task added');
+        PA.sound?.('add'); PA.toast('Task added.');
       } else if (a.type === 'expense' || a.type === 'income') {
         c.status = 'busy';
         PA.store.put('money', {kind: a.type, amount: a.amount, date: a.date, category: a.category, note: a.note});
         PA.emit('money:changed'); PA.refreshBadges();
-        PA.sound?.(a.type === 'income' ? 'coin' : 'spend'); PA.toast(a.type === 'income' ? 'Income added' : 'Expense added');
+        PA.sound?.(a.type === 'income' ? 'coin' : 'spend'); PA.toast(a.type === 'income' ? 'Income added.' : 'Expense added.');
       } else if (a.type === 'event') {
         c.confirming = true;
-        const yes = await PA.confirm(`Add "${a.title}" on ${PA.fmtDate(a.date)}, ${hm(a.start)} to ${hm(a.end)} to your Google Calendar?`, 'Add event');
+        const yes = await PA.confirm(`Add "${a.title}" on ${PA.fmtDate(a.date)}, ${hm(a.start)} to ${hm(a.end)}${a.endDate !== a.date ? ' on ' + PA.fmtDate(a.endDate) : ''} to your Google Calendar?`, 'Add event');
         c.confirming = false;
         present();
         if (!yes) return;
         c.status = 'busy'; render();
-        const input = {summary: a.title, startTime: `${a.date}T${a.start}:00`, endTime: `${a.date}T${a.end}:00`};
+        const input = {summary: a.title, startTime: `${a.date}T${a.start}:00`, endTime: `${a.endDate}T${a.end}:00`};
         if (a.location) input.location = a.location;
         await PA.mcp.call(SERVER, 'create_event', input);
-        PA.sound?.('event'); PA.haptic?.('success'); PA.toast('Event added');
+        PA.sound?.('event'); PA.haptic?.('success'); PA.toast('Event added.');
       } else if (a.type === 'draft') {
         c.confirming = true;
-        const yes = await PA.confirm(`Save a draft to ${a.to} with the subject "${a.subject}" in Gmail? It will NOT be sent. You send it yourself from Gmail.`, 'Save draft');
+        const yes = await PA.confirm(`Save a draft to ${a.to} with the subject "${a.subject}" in Gmail? It will not be sent. You can send it yourself from Gmail.`, 'Save draft');
         c.confirming = false;
         present();
         if (!yes) return;
@@ -148,7 +150,7 @@
       const r = await PA.ai.json(prompt, {tier: 'quick'});
       if (seq !== st.seq) return;
       st.cards = validate(r).map(a => ({a, status: 'pending', error: '', link: ''}));
-      if (!st.cards.length) st.msg = 'I could not turn that into anything I can do. Try rephrasing.';
+      if (!st.cards.length) st.msg = 'I could not turn that into a task, event, draft or money entry. Try saying it another way.';
       else PA.sound?.('notify');
     } catch (e) {
       if (seq !== st.seq) return;
@@ -185,9 +187,9 @@
     area.replaceChildren(...[
       st.busy ? h('p', {class: 'muted', text: 'Claude is working it out…'}) : null,
       st.msg ? h('p', {class: 'err', attrs: {role: 'alert'}, text: st.msg}) : null,
-      st.cards.length ? h('p', {class: 'small muted', text: 'Nothing happens until you approve it.'}) : null,
+      
       st.cards.length ? h('ul', {class: 'cb-list'}, st.cards.map(cardEl)) : null,
-      pendLocal > 1 ? h('button', {type: 'button', class: 'cb-all', text: 'Approve all ' + pendLocal + ' local', onclick: approveAll}) : null].filter(Boolean));
+      pendLocal > 1 ? h('button', {type: 'button', class: 'cb-all', text: 'Approve all ' + pendLocal + ' tasks and money items', onclick: approveAll}) : null].filter(Boolean));
   }
   function present() {
     input = h('input', {type: 'text', class: 'cb-input', value: st.text, placeholder: 'Tell me what to do…', maxLength: 1000,
@@ -200,11 +202,13 @@
       onFinal: t => { st.text = ((st.text ? st.text + ' ' : '') + t).slice(0, 1000); input.value = st.text; }});
     const goBtn = h('button', {type: 'button', class: 'primary cb-go', text: 'Go', onclick: go});
     area = h('div', {class: 'cb-area', attrs: {'aria-live': 'polite'}});
-    modal = PA.modal(h('h2', {text: 'Command bar'}),
-      h('p', {class: 'small muted', text: 'Say it in one sentence. Claude stages it; you approve each step.'}),
-      h('div', {class: 'cb-row'}, input, mic, goBtn), area);
+    modal = PA.modal(h('h2', {text: 'Quick add'}),
+      h('p', {class: 'small muted', text: 'Say it in one sentence. Claude suggests each step. Nothing happens until you approve it.'}),
+      h('div', {class: 'cb-row'}, input, mic, goBtn),
+      h('div', {class: 'cb-ex', attrs: {role: 'group', 'aria-label': 'Examples'}}, ['Gym 6pm tomorrow', '$12 lunch', 'Dentist Friday 9am'].map(t =>
+        h('button', {type: 'button', class: 'chip', text: t, onclick: () => { st.text = t; input.value = t; input.focus(); }}))), area);
     // The FAB is hidden while the sheet is open, so focus can only go back to it after it is shown again.
-    modal.onclose = () => { const f = document.querySelector('.cb-fab'); if (f) f.hidden = false; if (backTo && backTo.isConnected) { try { backTo.focus(); } catch {} } };
+    modal.onclose = () => { const f = document.querySelector('.cb-fab'); if (f) f.hidden = !!PA.isActive?.('ask'); const back = backTo && backTo !== document.body && backTo.isConnected && backTo.getClientRects().length ? backTo : document.querySelector('#tabs [aria-selected=true]'); if (back) { try { back.focus(); } catch {} } };
     render();
     if (!st.asked) input.focus();
   }
@@ -220,13 +224,14 @@
 
   /* ---------- floating button, shortcut, styles ---------- */
   const css = `
-.cb-fab{position:fixed;z-index:7;right:16px;bottom:calc(var(--bar) + 16px + env(safe-area-inset-bottom));width:56px;height:56px;min-height:56px;padding:0;border-radius:50%;
+.cb-fab{position:fixed;z-index:7;right:16px;bottom:calc(var(--bar) + 12px + env(safe-area-inset-bottom));width:52px;height:52px;min-height:52px;padding:0;border-radius:50%;
   display:grid;place-items:center;border:0;cursor:pointer;background:var(--c);color:var(--con);box-shadow:0 6px 18px rgba(0,0,0,.28),0 1px 3px rgba(0,0,0,.2);transition:transform .25s var(--ease),filter .2s,opacity .2s}
 .cb-fab:hover{background:var(--c);filter:brightness(.94);transform:scale(1.06)}
 .cb-fab:active{transform:scale(.94)}
 .cb-fab[hidden]{display:none}
 .cb-fab.tuck{transform:translateY(calc(100% + 40px)) scale(.6);opacity:0;pointer-events:none}
 @media (min-width:760px){.cb-fab{right:28px;bottom:28px}}
+.cb-ex{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px}.cb-ex .chip{min-height:44px}
 .cb-row{display:flex;gap:8px;align-items:center;margin:10px 0 6px}
 .cb-input{flex:1 1 auto;min-width:0;font-size:18px;padding:14px 16px;border-radius:var(--r2,14px)}
 .cb-mic{flex:none}.cb-go{flex:none;min-height:48px}
@@ -242,11 +247,12 @@
 
   function init() {
     document.head.append(h('style', {text: css}));
-    const fab = h('button', {type: 'button', class: 'cb-fab', attrs: {'aria-label': 'Command bar', title: 'Command bar (Ctrl+K)'}, onclick: open},
-      PA.icon ? PA.icon('plus', 26) : '+');
+    const fab = h('button', {type: 'button', class: 'cb-fab', attrs: {'aria-label': 'Quick add', title: 'Quick add (Ctrl+K)'}, onclick: open},
+      PA.icon ? PA.icon('plus', 24) : '+');
     document.body.append(fab);
     const modalEl = document.getElementById('modal');
-    const sync = () => { fab.hidden = !!(modalEl && !modalEl.hidden); };
+    const sync = () => { fab.hidden = !!(modalEl && !modalEl.hidden) || PA.isActive?.('ask'); };
+    PA.on?.('route', sync); // Ask has its own big composer: no floating button there
     if (modalEl) new MutationObserver(sync).observe(modalEl, {attributes: true, attributeFilter: ['hidden']});
     sync();
     /* Tuck the button away while scrolling down (so it never sits on top of what you are reading), bring it back on scroll up or near the bottom/top. */

@@ -108,3 +108,28 @@ Swiss timetable look: white/black, signal red `#e4002b` accent, Archivo. Dark th
 5. **money.js**: **Scan Gmail for bills & subscriptions** button: search_threads `newer_than:60d (receipt OR invoice OR subscription OR renewal OR "your bill" OR statement)` pageSize 25, then Claude JSON extracts `[{vendor, amount, cycle, nextDate, category}]` from subjects+snippets (no bodies), user ticks which to add as bills (source 'gmail'); dedupe by vendor; **subscriptions total** per month/year; **starter budget** button (suggest a split from last month's spending or a default 50/30/20 split of a typed monthly income, editable before save); sticky Save in budget modal; fix bills added after their due day this month showing overdue (only overdue if the bill existed before its due date this month, i.e. `created` ≤ due date).
 6. **ask.js** (NEW tab 'Ask'): one big question box (+ mic) — "Ask about your stuff". On submit: in parallel search Drive (`fullText contains` the 2–3 key words; pageSize 5), Gmail (search_threads with the key words, pageSize 5, SUMMARY view), local tasks and money entries (simple text match); show the found sources as a list immediately; then Claude answers using ONLY those sources (titles, snippets; for the top Drive file read_file_content capped at 6000 chars) with numbered citations [1] that map to the listed sources (links via PA.safeUrl). Key words are extracted locally (stopword filter), not by Claude. Recent questions kept in prefs `ask.recent` (max 10, no answers stored). Example chips for empty state. Never sends anything; read-only.
 7. **core.js / app.css / index.html**: the API and CSS above, the schema, toast placement, modal Close, focus ring for inputs in Money, and `ask.js` script tag.
+
+# Release 6, phase 2 (Shell squad) — chrome API and tokens. Owner of this file: Shell (app.css, core.js chrome, commands.js, settings.js, index.html).
+
+## Header and chrome
+- Phone: ONE row, at most 64px (`#top`). Left: `#brand` (h1). Right: `.tools` = `#sync-btn` (dot only; the label "Not saved" and a danger style show only in state `error`), `#settings-btn`, `#more-btn`. No clock on the phone (`#clock` shows only in the wide sidebar).
+- `#more-btn` opens `#more-menu`: `#trust-btn` ("Activity and data") and `#sound-btn` ("Sounds", `aria-pressed`). Tests: click `#more-btn` first. Escape closes it and returns focus to the button. Do not add buttons to the header; put rare actions in your own tab's menu.
+- The sheet formerly called Trust centre is "Activity and data" (`PA.activity.open()`). The Quick add sheet was "Command bar" (`.cb-fab`, aria-label "Quick add", Ctrl+K).
+- `PA.paintSound()` repaints the Sounds menu item (settings.js calls it).
+
+## Quick add and the + button
+- 52px round button at `bottom: var(--bar) + 12px`; hidden on the Ask tab and while a sheet is open; tucks away while scrolling down.
+- `#views` bottom padding is `var(--bar) + 96px` on the phone and 104px on wide screens, so the last element of every tab clears the button. Do not add your own fixed bottom bars; if you need sticky actions, keep them inside the 96px.
+- Overnight events: an event whose end time is at or before its start ends the next day (`endDate`). Closing the sheet returns focus to the opener, else the selected tab.
+
+## Badges
+- `badge()` may return a number (red count: use ONLY for something the person must act on, such as overdue tasks or bills due), `{n, info:true}` (small accent dot, no number: for "FYI" counts), or null. The Calendar tab is treated as info.
+
+## Tokens (app.css; names unchanged, values changed)
+- Radii: `--r3`/`--r-card` 20px (cards, sheets), `--r2`/`--r-ctl` 14px (inputs, controls), `--r1` 10px (small), `--r-pill` 999px (chips, buttons, FAB, tab pills). Use these three; do not invent new radii.
+- Section fills are darkened so white text reaches 4.5:1: `--sun #c2410c`, `--blue #3560e6`, `--teal #0b7f73`, `--rose #d6304f`, `--green #15803d`, `--indigo #5a5fe0`; every `--*-on` is `#fff` (flow r6-shell checks this). Use `var(--con)` on `var(--c)` fills. Text on tints still uses the `-x` variants.
+- `.chip`, `.seg`, `.tag`, `.card`, `.list` are unchanged. `#tabs .dot.info` is the informational dot.
+- `#views` has `overflow-x:clip` as a safety net, so nothing can make a tab scroll sideways; still build rows to wrap at 195px (200% zoom), because clipped content is lost content. At 300px wide and under the tab bar scrolls sideways instead of squeezing.
+
+## Settings and setup
+- Settings sheet: swatches show the chosen name below them; the banner shows only until setup is done; "Replay setup" (not welcome). Closing the setup sheet any way other than Done restores the saved accent.

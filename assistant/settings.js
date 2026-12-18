@@ -4,7 +4,7 @@
 (() => {
   const h = PA.h;
   const ACCENTS = [['sun', 'Orange'], ['blue', 'Blue'], ['teal', 'Teal'], ['rose', 'Rose'], ['green', 'Green'], ['indigo', 'Indigo']];
-  const HEX = {sun: '#ff8a3d', blue: '#3560e6', teal: '#0f9f8f', rose: '#ec4863', green: '#1e9e5a', indigo: '#5a5fe0'};  // literal: the vars get remapped by the accent
+  const HEX = {sun: '#c2410c', blue: '#3560e6', teal: '#0b7f73', rose: '#d6304f', green: '#15803d', indigo: '#5a5fe0'};  // literal: the vars get remapped by the accent
   const GREET = [['friendly', 'Friendly'], ['minimal', 'Minimal'], ['motivating', 'Motivating']];
   const MAX_FACTS = 10, MAX_LEN = 140, CAP = 600;
   const reduced = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -20,6 +20,7 @@
     ACCENTS.filter(([b]) => b !== a).map(([b]) => SFX.map(s => `--${b}${s}:var(--${a}${s})`).join(';')).join(';') + '}').join('\n') + `
 .st-sec{margin:0 0 22px}.st-sec>h3{font-size:15px;font-weight:700;margin:0 0 4px}.st-sec>p{margin:0 0 10px;color:var(--muted);font-size:13px}
 .st-sw{display:flex;flex-wrap:wrap;gap:6px}
+.st-cap{flex:1 1 100%;margin:4px 0 0;color:var(--muted);font-size:13px;font-weight:600}
 .st-sw button{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;border:0;display:grid;place-items:center;color:#fff;transition:transform .2s cubic-bezier(.2,.8,.2,1)}
 .st-sw button[aria-pressed=true]{background:var(--sw);box-shadow:0 0 0 3px var(--card),0 0 0 5px var(--sw);color:#fff;transform:scale(1.06)}
 .st-sw button svg{opacity:0}.st-sw button[aria-pressed=true] svg{opacity:1}
@@ -78,19 +79,22 @@
     const b = document.getElementById('sound-btn'); if (!b) return;
     const on = !!PA.sound?.enabled?.();
     b.setAttribute('aria-pressed', String(on)); b.classList.toggle('off', !on); b.title = on ? 'Sounds on' : 'Sounds off';
+    PA.paintSound?.();
   };
 
   /* ---------- shared widgets ---------- */
   const swatches = (cur, onPick) => {
     const wrap = h('div', {class: 'st-sw', attrs: {role: 'group', 'aria-label': 'Accent colour'}});
-    const paint = v => [...wrap.children].forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
+    const cap = h('p', {class: 'st-cap', attrs: {'aria-live': 'polite'}});
+    const paint = v => { [...wrap.children].forEach(b => { if (b === cap) return; const on = b.dataset.v === v; b.setAttribute('aria-pressed', String(on)); if (on) cap.textContent = b.getAttribute('aria-label'); }); };
     const mk = (v, label, bg) => {
       const b = h('button', {type: 'button', attrs: {'aria-label': label, 'aria-pressed': 'false', 'data-v': v, title: label},
         onclick: () => { paint(v); PA.sound?.('tap'); onPick(v); }}, PA.icon ? PA.icon('check', 20) : '');
       b.style.setProperty('--sw', bg); b.style.background = bg; wrap.append(b);
     };
-    mk('', 'Per tab', `conic-gradient(${HEX.sun},${HEX.rose},${HEX.indigo},${HEX.blue},${HEX.teal},${HEX.green},${HEX.sun})`);
+    mk('', 'Each tab keeps its own colour', `conic-gradient(${HEX.sun},${HEX.rose},${HEX.indigo},${HEX.blue},${HEX.teal},${HEX.green},${HEX.sun})`);
     for (const [k, l] of ACCENTS) mk(k, l, HEX[k]);
+    wrap.append(cap);
     paint(cur || '');
     return wrap;
   };
@@ -135,7 +139,7 @@
     const startIn = h('input', {type: 'time', value: hrs.start}), endIn = h('input', {type: 'time', value: hrs.end});
     const commit = () => saveDay(nameIn.value, {start: startIn.value, end: endIn.value});
     for (const i of [nameIn, startIn, endIn]) i.addEventListener('change', commit);
-    const banner = PA.settings.needsWelcome() ? h('div', {class: 'st-banner'}, PA.icon ? PA.icon('sparkle', 20) : null, h('span', {text: 'New here? Take a 30 second setup.'}),
+    const banner = PA.settings.needsWelcome() ? h('div', {class: 'st-banner'}, PA.icon ? PA.icon('sparkle', 20) : null, h('span', {text: 'New here? Setup takes about 30 seconds.'}),
       h('button', {type: 'button', class: 'primary', text: 'Set up', onclick: () => welcome()})) : null;
     const m = PA.modal(h('h2', {text: 'Settings'}), banner,
       sec('Look', 'Pick one colour for the whole app, or let each tab keep its own.', swatches(g.accent, setAccent)),
@@ -144,8 +148,8 @@
       sec('Things Claude should know', 'Short facts that help Claude help you. You decide what is here.', factsEditor()),
       sec('Your day', 'Used to plan around your name and hours.', h('div', {class: 'st-row'}, field('Name', nameIn), field('Work starts', startIn), field('Work ends', endIn))),
       sec('More', null, h('div', {class: 'st-links'},
-        h('button', {type: 'button', text: 'Trust centre', onclick: () => { m.close(); PA.activity?.open?.(); }}),
-        h('button', {type: 'button', text: 'Replay welcome', onclick: () => welcome()}))));
+        h('button', {type: 'button', text: 'Activity and data', onclick: () => { m.close(); PA.activity?.open?.(); }}),
+        h('button', {type: 'button', text: 'Replay setup', onclick: () => welcome()}))));
     m.onclose = () => commit();
     return m;
   }
@@ -171,10 +175,10 @@
       let body;
       if (step === 0) {
         const i = h('input', {type: 'text', maxLength: 40, value: st.name, autocomplete: 'given-name', attrs: {'aria-label': 'Your name'}, oninput: e => { st.name = e.target.value; }});
-        body = h('div', {class: 'st-step'}, h('h3', {text: 'Hi, I am your assistant'}), h('p', {text: 'What should I call you?'}), i);
+        body = h('div', {class: 'st-step'}, h('h3', {text: 'Hi, I\'m your assistant.'}), h('p', {text: 'What should I call you?'}), i);
       } else if (step === 1) {
-        body = h('div', {class: 'st-step'}, h('h3', {text: 'When do you work?'}), h('p', {text: 'I will plan your day around these hours.'}),
-          h('div', {class: 'st-row'}, field('Starts', h('input', {type: 'time', value: st.start, onchange: e => { st.start = e.target.value; }})), field('Ends', h('input', {type: 'time', value: st.end, onchange: e => { st.end = e.target.value; }}))));
+        body = h('div', {class: 'st-step'}, h('h3', {text: 'When do you work?'}), h('p', {text: 'I\'ll plan your day around these hours.'}),
+          h('div', {class: 'st-row'}, field('Work starts', h('input', {type: 'time', value: st.start, onchange: e => { st.start = e.target.value; }})), field('Work ends', h('input', {type: 'time', value: st.end, onchange: e => { st.end = e.target.value; }}))));
       } else {
         body = h('div', {class: 'st-step'}, h('h3', {text: 'Make it yours'}), h('p', {text: 'Pick a colour, and tell Claude one thing about you if you like.'}),
           swatches(st.accent, v => { st.accent = v; if (v) document.documentElement.dataset.accent = v; else delete document.documentElement.dataset.accent; }),
@@ -187,9 +191,9 @@
           step > 0 ? h('button', {type: 'button', text: 'Back', onclick: () => { step--; render(); }}) : null,
           step < 2 ? h('button', {type: 'button', class: 'primary', text: 'Next', onclick: () => { step++; PA.sound?.('tap'); render(); }})
                    : h('button', {type: 'button', class: 'primary', text: 'Done', onclick: () => finish(false)})));
-      const kids = [h('h2', {text: 'Welcome'}), dots, body, nav];
+      const kids = [h('h2', {text: 'Setup'}), dots, body, nav];
       if (m) { [...m.body.children].slice(1).forEach(n => n.remove()); m.body.append(...kids.slice(1)); m.body.querySelector('.st-step input,.st-step button')?.focus(); }
-      else { m = PA.modal(...kids); }
+      else { m = PA.modal(...kids); m.onclose = () => applyAccent(); } // Escape, the X or the backdrop drop an unsaved colour preview
     };
     render();
     return m;
