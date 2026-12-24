@@ -20,7 +20,8 @@ Flat team: the master plus only the workers needed. No helpers (`T3` off, `T4` o
 | T1 | Plan, build, renders, README, merge | master | everything not listed below |
 | F1 | Phone and desktop viewer | FAST | `viewer/index.html` |
 | Q2 | Independent inspection of one exact commit | BALANCED | nothing, never fixes |
-| Q3 | Last look at the finished pictures and character sheet, then the video | BALANCED | nothing, never fixes |
+| Q3 | First look at the finished pictures and character sheet: FAIL, sent back | BALANCED | nothing, never fixes |
+| Q4 | Second look with new eyes after the fixes, then the video | BALANCED | nothing, never fixes |
 
 - Order lines: `REF GOAL PATHS LIMITS DONE-CHECK ROSTER CONTRACT`, plus `BRANCH` for QA.
 - Report: first line `DONE|FAIL|BLOCKED <REF>`, then files changed, checks with results, open risks. At most 15 lines.
