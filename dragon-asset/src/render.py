@@ -99,11 +99,12 @@ def stills():
     if bad: print('FAILED framing:',bad); sys.exit(1)
 def encode(files,mp4,fps):
     import imageio.v2 as iio
-    w=iio.get_writer(mp4,fps=fps,codec='libx264',quality=8,macro_block_size=16,pixelformat='yuv420p')
+    w=iio.get_writer(mp4,fps=fps,codec='libx264',quality=8,macro_block_size=16,pixelformat='yuv420p',
+        ffmpeg_params=['-vf','atadenoise='+':'.join(f'{i}a=.02:{i}b=.04' for i in range(3))+':s=5'])      # evens out render noise between frames where a pixel changes by under 2 %
     for f in files: w.append_data(iio.imread(f))
     w.close(); print('DONE',mp4,len(files),'frames',f'{len(files)/fps:.1f}s')
 def reel():
-    setup(A.res or 960,A.samples or 24); c=S.cycles; c.max_bounces=4; c.diffuse_bounces=2; c.glossy_bounces=2; c.transmission_bounces=2; c.seed=0; c.use_animated_seed=False; c.denoising_prefilter='ACCURATE'; S.render.image_settings.quality=97; ortho(False); cam=O['CAM_rig_pose']; S.camera=cam; cam.data.lens=60
+    setup(A.res or 960,A.samples or 6); c=S.cycles; c.max_bounces=4; c.diffuse_bounces=2; c.glossy_bounces=2; c.transmission_bounces=2; c.seed=0; c.use_animated_seed=False; c.denoising_prefilter='FAST'; S.render.image_settings.quality=97; ortho(False); cam=O['CAM_rig_pose']; S.camera=cam; cam.data.lens=60
     for o in parts:
         for m in o.modifiers:
             if m.type=='SUBSURF': m.render_levels=0
