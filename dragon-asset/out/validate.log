@@ -1,4 +1,4 @@
-Read blend: "/tmp/claude-0/s/039046603321/scratchpad/work/fin/out/dragon.blend"
+Read blend: "/tmp/claude-0/s/039046603321/scratchpad/work/fin/out2/dragon.blend"
 
 ## Geometry
 PASS DRG_body | 23346 faces, 1 part(s), quads 99.6%, open edges 0, >2-face edges 0, loose verts 0, flipped edges 0, zero-area faces 0, inward-facing parts 0
@@ -27,13 +27,13 @@ PASS DRG_spikes | 3840 faces, 48 part(s), quads 80.0%, open edges 0, >2-face edg
 PASS DRG_spikes is left/right symmetric | p99 0.000 mm, max 0.00 mm (limit p99 1 mm)
 PASS DRG_tailtip | 672 faces, 6 part(s), quads 85.7%, open edges 0, >2-face edges 0, loose verts 0, flipped edges 0, zero-area faces 0, inward-facing parts 0
 PASS DRG_tailtip is left/right symmetric | p99 0.000 mm, max 0.00 mm (limit p99 1 mm)
-PASS DRG_tongue | 182 faces, 1 part(s), quads 84.6%, open edges 0, >2-face edges 0, loose verts 0, flipped edges 0, zero-area faces 0, inward-facing parts 0
+PASS DRG_tongue | 238 faces, 1 part(s), quads 88.2%, open edges 0, >2-face edges 0, loose verts 0, flipped edges 0, zero-area faces 0, inward-facing parts 0
 PASS DRG_tongue is left/right symmetric | p99 0.000 mm, max 0.00 mm (limit p99 1 mm)
 PASS DRG_wings_bones | 2640 faces, 14 part(s), quads 89.7%, open edges 0, >2-face edges 0, loose verts 0, flipped edges 0, zero-area faces 0, inward-facing parts 0
 PASS DRG_wings_bones is left/right symmetric | p99 0.000 mm, max 0.00 mm (limit p99 1 mm)
 PASS DRG_wings_membrane | 2588 faces, 2 part(s), quads 95.4%, open edges 0, >2-face edges 0, loose verts 0, flipped edges 0, zero-area faces 0, inward-facing parts 0
 PASS DRG_wings_membrane is left/right symmetric | p99 0.000 mm, max 0.00 mm (limit p99 1 mm)
-INFO total faces | 78812
+INFO total faces | 78868
 
 ## Anatomy
 PASS four separate feet on the ground (mesh) | 4
@@ -72,7 +72,7 @@ PASS DRG_spikes has usable UVs | range 0.00..1.00, zero-area faces 0/3840
 PASS DRG_spikes has Principled materials | ['Spike']
 PASS DRG_tailtip has usable UVs | range 0.00..1.00, zero-area faces 0/672
 PASS DRG_tailtip has Principled materials | ['Spike']
-PASS DRG_tongue has usable UVs | range 0.00..1.00, zero-area faces 0/182
+PASS DRG_tongue has usable UVs | range 0.00..1.00, zero-area faces 0/238
 PASS DRG_tongue has Principled materials | ['Tongue']
 PASS DRG_wings_bones has usable UVs | range 0.00..1.00, zero-area faces 0/2640
 PASS DRG_wings_bones has Principled materials | ['WingBone', 'Horn']
@@ -193,23 +193,23 @@ PASS GLB size | 15.1 MB
 PASS no required glTF extensions | none
 PASS textures are PNG or JPEG | 34 images
 INFO optional extensions | ['KHR_materials_clearcoat', 'KHR_materials_transmission', 'KHR_materials_specular', 'KHR_materials_ior', 'KHR_materials_sheen']
-06:16:46 | INFO: Data are loaded, start creating Blender stuff
-06:16:46 | INFO: Blender create Mesh node DRG_brows
-06:16:46 | INFO: Blender create Mesh node DRG_claws
-06:16:46 | INFO: Blender create Mesh node DRG_ears_bones
-06:16:46 | INFO: Blender create Mesh node DRG_ears_membrane
-06:16:46 | INFO: Blender create Mesh node DRG_eyes
-06:16:46 | INFO: Blender create Mesh node DRG_horns
-06:16:46 | INFO: Blender create Mesh node DRG_lids
-06:16:46 | INFO: Blender create Mesh node DRG_plates
-06:16:46 | INFO: Blender create Mesh node DRG_scales
-06:16:46 | INFO: Blender create Mesh node DRG_spikes
-06:16:46 | INFO: Blender create Mesh node DRG_tailtip
-06:16:46 | INFO: Blender create Mesh node DRG_tongue
-06:16:46 | INFO: Blender create Mesh node DRG_wings_bones
-06:16:46 | INFO: Blender create Mesh node DRG_wings_membrane
-06:16:46 | INFO: Blender create Mesh node DRG_body
-06:16:47 | INFO: glTF import finished in 0.94s
+06:38:24 | INFO: Data are loaded, start creating Blender stuff
+06:38:24 | INFO: Blender create Mesh node DRG_brows
+06:38:24 | INFO: Blender create Mesh node DRG_claws
+06:38:24 | INFO: Blender create Mesh node DRG_ears_bones
+06:38:24 | INFO: Blender create Mesh node DRG_ears_membrane
+06:38:24 | INFO: Blender create Mesh node DRG_eyes
+06:38:24 | INFO: Blender create Mesh node DRG_horns
+06:38:24 | INFO: Blender create Mesh node DRG_lids
+06:38:24 | INFO: Blender create Mesh node DRG_plates
+06:38:24 | INFO: Blender create Mesh node DRG_scales
+06:38:24 | INFO: Blender create Mesh node DRG_spikes
+06:38:24 | INFO: Blender create Mesh node DRG_tailtip
+06:38:24 | INFO: Blender create Mesh node DRG_tongue
+06:38:24 | INFO: Blender create Mesh node DRG_wings_bones
+06:38:24 | INFO: Blender create Mesh node DRG_wings_membrane
+06:38:24 | INFO: Blender create Mesh node DRG_body
+06:38:25 | INFO: glTF import finished in 0.93s
 PASS textures present, 2K or smaller | [('body_basecolor', (2048, 2048)), ('body_normal', (2048, 2048)), ('body_roughness', (2048, 2048)), ('eye_basecolor', (2048, 2048)), ('eye_emission', (2048, 2048)), ('eye_normal', (2048, 2048)), ('eye_roughness', (2048, 2048)), ('horn_basecolor', (1024, 1024)), ('horn_normal', (1024, 1024)), ('horn_roughness', (1024, 1024)), ('lash_basecolor', (1024, 1024)), ('lash_normal', (1024, 1024)), ('lash_roughness', (1024, 1024)), ('lid_basecolor', (1024, 1024)), ('lid_normal', (1024, 1024)), ('lid_roughness', (1024, 1024)), ('membrane_basecolor', (2048, 1024)), ('membrane_normal', (2048, 1024)), ('membrane_roughness', (2048, 1024)), ('plate_basecolor', (1024, 1024)), ('plate_normal', (1024, 1024)), ('plate_roughness', (1024, 1024)), ('scale_basecolor', (2048, 1024)), ('scale_normal', (2048, 1024)), ('scale_roughness', (2048, 1024)), ('spike_basecolor', (1024, 1024)), ('spike_normal', (1024, 1024)), ('spike_roughness', (1024, 1024)), ('tongue_basecolor', (1024, 1024)), ('tongue_normal', (1024, 1024)), ('tongue_roughness', (1024, 1024)), ('wingbone_basecolor', (1024, 1024)), ('wingbone_normal', (1024, 1024)), ('wingbone_roughness', (1024, 1024))] (blend uses 34)
 PASS has a skeleton | 93 bones
 PASS deform bones only | yes
@@ -241,4 +241,4 @@ PASS clip Sit matches the blend | p99 0.01 mm, max 0.01 mm (DRG_horns, frame 38)
 PASS clip Curious matches the blend | p99 0.01 mm, max 0.01 mm (DRG_horns, frame 54); length 72/72 frames
 PASS clip WingFold matches the blend | p99 0.01 mm, max 0.01 mm (DRG_wings_bones, frame 28); length 72/72 frames
 
-192 passed, 6 failed, 47s
+192 passed, 6 failed, 43s

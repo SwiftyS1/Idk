@@ -341,5 +341,8 @@ def brows(g):
         n=g.grad(X[i:i+1])[0]; d=nz(X[i+2]-X[i]); up=np.cross(n,d); up=up*np.sign(up[2]); v,f,uv=blade(X[i]+up*.004,d+up*.75+n*.12,L,.014,.007,curl=-up*.10+d*.1,side=n,n=8,seg=6,base=.7); P.add(v,f,uv,0,{'brow.L':1.})
     return P.mirror()
 def tongue():
-    P=Part(); s=np.linspace(0,1,12); y=-.12-.44*s; pr=np.sin(np.pi*np.clip(.18+.80*s,0,1))**.5
-    Q=np.array([[0,yy,float(mouth_z(np.array([[0.15,yy,0]]))[0])-.024] for yy in y]); v,f,uv=sweep(H+Q,.102*pr,.014*pr,seg=14,cap0=True); P.add(v,f,uv,0,{'tongue':1.}); return P
+    P=Part(); s=np.linspace(0,1,16); y=-.12-.42*s; pr=np.sin(np.pi*np.clip(.18+.755*s,0,1))**.5
+    base=np.array([float(mouth_z(np.array([[0.15,q,0]]))[0]) for q in y])-.024; lo=base-.014*pr
+    # the crown reaches just above the parted lips, so nobody can look sideways through the closed mouth
+    top=np.interp(-y,[.24,.31,.35,.39,.43,.47,.51,.54],[0,-.1445,-.159,-.171,-.179,-.182,-.1845,-.1855]); top=np.where(y>-.31,np.interp(-y,[.12,.31],[0,1])*(np.interp(.31,-y,base)*0-.1445-np.interp(.31,-y,base+.014*pr))+base+.014*pr,top)
+    v,f,uv=sweep(H+np.stack([0*y,y,(top+lo)/2],1),.102*pr,(top-lo)/2,seg=14,cap0=True); P.add(v,f,uv,0,{'tongue':1.}); return P

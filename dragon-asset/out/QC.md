@@ -43,13 +43,13 @@ Made by `src/validate.py`. The GLB and FBX were re-imported into Blender and the
 | PASS | DRG_spikes is left/right symmetric | p99 0.000 mm, max 0.00 mm (limit p99 1 mm) |
 | PASS | DRG_tailtip | 672 faces, 6 part(s), quads 85.7%, open edges 0, >2-face edges 0, loose verts 0, flipped edges 0, zero-area faces 0, inward-facing parts 0 |
 | PASS | DRG_tailtip is left/right symmetric | p99 0.000 mm, max 0.00 mm (limit p99 1 mm) |
-| PASS | DRG_tongue | 182 faces, 1 part(s), quads 84.6%, open edges 0, >2-face edges 0, loose verts 0, flipped edges 0, zero-area faces 0, inward-facing parts 0 |
+| PASS | DRG_tongue | 238 faces, 1 part(s), quads 88.2%, open edges 0, >2-face edges 0, loose verts 0, flipped edges 0, zero-area faces 0, inward-facing parts 0 |
 | PASS | DRG_tongue is left/right symmetric | p99 0.000 mm, max 0.00 mm (limit p99 1 mm) |
 | PASS | DRG_wings_bones | 2640 faces, 14 part(s), quads 89.7%, open edges 0, >2-face edges 0, loose verts 0, flipped edges 0, zero-area faces 0, inward-facing parts 0 |
 | PASS | DRG_wings_bones is left/right symmetric | p99 0.000 mm, max 0.00 mm (limit p99 1 mm) |
 | PASS | DRG_wings_membrane | 2588 faces, 2 part(s), quads 95.4%, open edges 0, >2-face edges 0, loose verts 0, flipped edges 0, zero-area faces 0, inward-facing parts 0 |
 | PASS | DRG_wings_membrane is left/right symmetric | p99 0.000 mm, max 0.00 mm (limit p99 1 mm) |
-| INFO | total faces | 78812 |
+| INFO | total faces | 78868 |
 
 ## Anatomy
 
@@ -94,7 +94,7 @@ Made by `src/validate.py`. The GLB and FBX were re-imported into Blender and the
 | PASS | DRG_spikes has Principled materials | ['Spike'] |
 | PASS | DRG_tailtip has usable UVs | range 0.00..1.00, zero-area faces 0/672 |
 | PASS | DRG_tailtip has Principled materials | ['Spike'] |
-| PASS | DRG_tongue has usable UVs | range 0.00..1.00, zero-area faces 0/182 |
+| PASS | DRG_tongue has usable UVs | range 0.00..1.00, zero-area faces 0/238 |
 | PASS | DRG_tongue has Principled materials | ['Tongue'] |
 | PASS | DRG_wings_bones has usable UVs | range 0.00..1.00, zero-area faces 0/2640 |
 | PASS | DRG_wings_bones has Principled materials | ['WingBone', 'Horn'] |
