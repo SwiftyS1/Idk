@@ -5,46 +5,58 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#e6dfd6,#2b2735);--panel:light-dark(#fffdfa,#1d1a26);--ink:light-dark(#2c2540,#f3eff8);--soft:light-dark(#645c78,#b9b1cb);--key:light-dark(#efe9f5,#332d43);--on:light-dark(#4a3f73,#bde8ff);--onink:light-dark(#fff,#1d1a26)}
+:root{color-scheme:light dark;--bg:light-dark(#cbc5bc,#25222e);--glow:light-dark(#e4dfd8,#4a4458);--ground:light-dark(#d8d2ca,#322e3d);--panel:light-dark(#fffdfa,#1b1824);--ink:light-dark(#2c2540,#f3eff8);--soft:light-dark(#5d5572,#b9b1cb);--key:light-dark(#f0ebf4,#2e293b);--on:light-dark(#4a3f73,#bde8ff);--onink:light-dark(#fff,#1d1a26)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Fredoka,ui-rounded,system-ui,sans-serif;display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden}
-main{position:relative;overflow:hidden}
-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline-offset:-4px}
+body{margin:0;background:var(--panel);color:var(--ink);font:16px/1.4 Fredoka,ui-rounded,system-ui,sans-serif;display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
+main{position:relative;overflow:hidden;margin-bottom:-22px;background:radial-gradient(90% 62% at 50% 40%,var(--glow),transparent),linear-gradient(var(--bg) 45%,var(--ground))}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline-offset:-4px;cursor:grab;opacity:0;transition:opacity .7s}
+canvas.in{opacity:1}canvas:active{cursor:grabbing}
 h1{position:absolute;left:20px;top:14px;margin:0;font-size:clamp(26px,5vw,42px);line-height:1.05;font-weight:600;pointer-events:none}
-#load{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;text-align:center;padding:24px}
+#load{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:24px}
 #load[hidden]{display:none}#load p{margin:0;max-width:34ch}
-progress{width:220px;height:10px;accent-color:var(--on)}
-#panel{background:var(--panel);padding:10px 16px 14px;border-radius:22px 22px 0 0}
-nav{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-bottom:10px}
-button{font:inherit;font-weight:500;color:var(--ink);background:var(--key);border:0;border-radius:14px;min-height:44px;padding:8px 14px;cursor:pointer;touch-action:manipulation}
+progress{appearance:none;width:200px;height:8px;border:0;border-radius:4px;overflow:hidden;background:var(--key);color:var(--on)}
+progress::-webkit-progress-bar{background:var(--key)}progress::-webkit-progress-value{background:var(--on);border-radius:4px;transition:width .2s}progress::-moz-progress-bar{background:var(--on);border-radius:4px}
+#hint{position:absolute;left:20px;top:46px;margin:0;color:var(--soft);font-size:16px;pointer-events:none;opacity:0;transition:opacity .5s}
+#hint.in{opacity:1}
+#panel{position:relative;background:var(--panel);padding:10px 16px 14px;border-radius:22px 22px 0 0}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-bottom:12px;padding:4px;border-radius:18px;background:var(--key)}
+button{font:inherit;font-weight:500;color:var(--ink);background:var(--key);border:0;border-radius:14px;min-height:48px;padding:8px 14px;cursor:pointer;touch-action:manipulation;transition:background .18s,color .18s,transform .12s}
+button:active{transform:scale(.96)}
 button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid var(--on);outline-offset:2px}
 button[aria-pressed=true]{background:var(--on);color:var(--onink)}
-nav button{background:none;color:var(--soft);border-radius:0;border-bottom:3px solid transparent}
-nav button[aria-pressed=true]{background:none;color:var(--ink);border-color:var(--on)}
+nav button{background:none;color:var(--soft);min-height:44px}
+nav button[aria-pressed=true]{background:var(--panel);color:var(--ink)}
 section{height:200px;overflow-y:auto}section[hidden]{display:none}
 h2{display:none;font-size:19px;font-weight:600;margin:0 0 10px}
 .keys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.keys+.keys{margin-top:8px}
-.keys button{padding-inline:4px}
+.keys button{padding-inline:4px;min-height:56px}
 #views{grid-template-columns:repeat(5,minmax(0,1fr))}
 .keys.two{grid-template-columns:repeat(2,minmax(0,1fr))}
-#sliders{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px}#reset,.off{grid-column:1/-1}
-label{display:block;line-height:1.2;font-size:15px}
-input[type=range]{display:block;width:100%;height:32px;margin:0;accent-color:var(--on)}
+#sliders{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px}#reset,.off{grid-column:1/-1}#reset{min-height:44px}
+label{display:block;line-height:18px;font-size:15px}
+input[type=range]{display:block;width:100%;height:44px;margin:-10px 0 0;accent-color:var(--on);cursor:pointer;touch-action:pan-y}
 .off{color:var(--soft);margin:4px 0}
+.wide{display:none}
 @media(min-width:900px){
+ .wide{display:inline}
  body{grid-template:minmax(0,1fr)/minmax(0,1fr) 340px}
+ main{grid-row:1;grid-column:1;margin:0}
  h1{position:fixed;left:auto;right:24px;width:292px;top:24px;font-size:34px;z-index:1}
- #panel{border-radius:0;padding:0 24px 24px;margin-top:80px;overflow-y:auto}body{background:linear-gradient(90deg,var(--bg) calc(100% - 340px),var(--panel) 0)}main{grid-row:1;grid-column:1;overflow:visible}canvas{overflow:hidden}nav{display:none}h2{display:block}
- section,section[hidden]{display:block;height:auto;overflow:visible;margin-bottom:30px}.keys{grid-template-columns:repeat(2,minmax(0,1fr))}#views{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #panel{border-radius:0;padding:0 24px 24px;margin-top:80px;overflow-y:auto}nav{display:none}h2{display:block}#hint{left:28px;top:32px}.slim{display:none}
+ section,section[hidden]{display:block;height:auto;overflow:visible;margin-bottom:26px}.keys{grid-template-columns:repeat(2,minmax(0,1fr))}#views{grid-template-columns:repeat(3,minmax(0,1fr))}
+ button,.keys button{min-height:44px}button:not([aria-pressed=true]):hover{background:color-mix(in srgb,var(--key),var(--on) 14%)}
 }
-@media(max-height:560px) and (max-width:899px){section{height:104px}}
+@media(max-height:620px) and (max-width:899px){section{height:156px}.keys button{min-height:46px}}
+@media(max-height:480px) and (max-width:899px){section{height:100px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
 <main>
- <canvas id="view" tabindex="0" role="img" aria-label="3D dragon. Drag to turn, pinch or scroll to zoom, two fingers or right-drag to move. Arrow keys turn it."></canvas>
+ <canvas id="view" tabindex="0" role="img" aria-label="3D dragon. Drag to turn, pinch or scroll to zoom, two fingers or right-drag to move. Tap the dragon or press Enter to make it happy. Arrow keys turn it, plus and minus zoom."></canvas>
  <h1>Pearl dragon</h1>
- <div id="load"><p id="msg">Bringing the dragon in…</p><progress id="bar"></progress></div>
+ <div id="load"><p id="msg" role="status">Bringing the dragon in…</p><progress id="bar" max="1" aria-label="Loading"></progress></div>
+ <p id="hint" aria-hidden="true">Drag to turn, tap to say hi</p>
 </main>
 <div id="panel">
  <nav id="tabs"><button data-t="moves" aria-pressed="true">Moves</button><button data-t="face" aria-pressed="false">Face</button><button data-t="look" aria-pressed="false">View</button></nav>
@@ -59,133 +71,228 @@ const $=i=>document.getElementById(i), still=matchMedia('(prefers-reduced-motion
 const press=(b,v)=>b.setAttribute('aria-pressed',v), pressed=b=>b.getAttribute('aria-pressed')==='true';
 const fail=t=>{$('load').hidden=false;$('bar').hidden=true;$('msg').textContent=t};
 const V=(x,y,z)=>new T.Vector3(x,z,-y);            // Blender (Z up, faces -Y) to glTF (Y up, faces +Z)
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)), ease=x=>x*x*(3-2*x);
+let awake=60;const wake=()=>{awake=60};             // while paused, only draw when something changed
 
 /* ---------- tabs ---------- */
 $('tabs').onclick=e=>{const t=e.target.dataset.t;if(!t)return;for(const b of $('tabs').children){press(b,b===e.target);$(b.dataset.t).hidden=b!==e.target}};
 
 /* ---------- stage ---------- */
 const canvas=$('view');let R;
-try{R=new T.WebGLRenderer({canvas,antialias:true,alpha:true})}catch(e){fail('This browser could not start 3D graphics. Try another browser or device.');throw e}
-R.toneMapping=T.NeutralToneMapping;R.toneMappingExposure=.92;R.shadowMap.enabled=true;R.shadowMap.type=T.VSMShadowMap;
-R.setPixelRatio(Math.min(devicePixelRatio,2));
-const scene=new T.Scene(),cam=new T.PerspectiveCamera(28,1,.05,60),pm=new T.PMREMGenerator(R);
-scene.environment=pm.fromScene(new T.RoomEnvironment(),.05).texture;scene.environmentIntensity=.42;
-scene.add(new T.HemisphereLight(0xfff4e6,0xb9acd0,.5));
-const lamp=(c,i,p,sh)=>{const l=new T.DirectionalLight(c,i);l.position.copy(p);l.target.position.set(0,.8,0);scene.add(l,l.target);
-  if(sh){l.castShadow=true;l.shadow.mapSize.set(1024,1024);l.shadow.radius=sh;l.shadow.blurSamples=16;l.shadow.bias=-.0006;l.shadow.normalBias=.02;Object.assign(l.shadow.camera,{left:-2.6,right:2.6,top:2.6,bottom:-2.6,near:.5,far:14})}return l};
-lamp(0xfff0dc,1.9,V(-3,-4.2,5),7); lamp(0xd9e6ff,.55,V(4,-2,2)); lamp(0xdff3ff,1.5,V(2.5,4.5,4));
-const floor=new T.Mesh(new T.PlaneGeometry(14,14),new T.ShadowMaterial({color:0x120c1c,opacity:.26,transparent:true}));
+try{R=new T.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'})}catch(e){fail('This browser could not start 3D graphics. Try another browser or device.');throw e}
+const RATIO=Math.min(devicePixelRatio,2);
+R.toneMapping=4;R.toneMappingExposure=1.07;   // ACES filmic: closest to the render's soft highlights
+R.shadowMap.enabled=true;R.shadowMap.type=T.VSMShadowMap;R.shadowMap.autoUpdate=false;
+R.setPixelRatio(RATIO);
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(26,1,.05,60);
+// The same studio as src/studio.py. It turns with the camera, so every view keeps the flattering light,
+// as if the dragon stood on a turntable.
+const studio=new (Object.getPrototypeOf(T.Mesh))();scene.add(studio);
+const KEY=V(-2.7,-4.2,5.4),FILL=V(4.4,-3.4,2),RIML=V(-3.2,3.6,3.7),RIMR=V(3.4,3.4,3.3);
+const lamp=(c,i,p)=>{const l=new T.DirectionalLight(c,i);l.position.copy(p);l.target.position.set(0,.9,0);studio.add(l,l.target);return l};
+const key=lamp(0xffeeda,1.85,KEY),fill=lamp(0xdbe8ff,.22,FILL),rimL=lamp(0xd6e8ff,1.5,RIML),rimR=lamp(0xffe9d2,1.1,RIMR);
+key.castShadow=true;key.shadow.mapSize.set(1024,1024);Object.assign(key.shadow,{radius:14,blurSamples:14,bias:-.0006,normalBias:.025});
+Object.assign(key.shadow.camera,{left:-2.5,right:2.5,top:2.5,bottom:-2.5,near:.5,far:14});
+const sky=new T.HemisphereLight(0xf4f1ff,0xcdb9a4,.12);scene.add(sky);
+// soft boxes for the reflections in the eyes, horns and scales
+let env;
+function light(){
+  const s=new T.Scene(),pm=new T.PMREMGenerator(R);s.background=new T.Color(.34,.335,.35);
+  const box=(p,w,h,c,i)=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color:new T.Color(c).multiplyScalar(i),side:2}));m.position.copy(p);m.lookAt(0,0,0);s.add(m)};
+  box(V(-3.2,-4.4,3.6),3,3,0xffefdc,9);box(V(4.6,-3.2,1.4),2.6,3.6,0xdde9ff,2.2);box(V(-3.6,3.6,3),1.4,4,0xd8e8ff,8);box(V(3.8,3.6,2.8),1.3,4,0xffecd8,6);box(V(0,0,6),6,6,0xffffff,1.1);box(V(0,0,-3),16,16,0xe8d9c6,.55);
+  env?.dispose();env=pm.fromScene(s,.01);pm.dispose();scene.environment=env.texture;scene.traverse(o=>{for(const m of[].concat(o.material||[]))if(m.userData.gloss)m.envMap=env.texture})}
+light();scene.environmentIntensity=.55;
+const floor=new T.Mesh(new T.PlaneGeometry(14,14),new T.ShadowMaterial({color:0x2a2026,opacity:.24,transparent:true}));
 floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
-// soft contact pool: a blurred disc that fades as the body leaves the ground
-const disc=document.createElement('canvas');disc.width=disc.height=128;{const c=disc.getContext('2d'),r=c.createRadialGradient(64,64,4,64,64,64);r.addColorStop(0,'rgba(18,12,28,.62)');r.addColorStop(.45,'rgba(18,12,28,.28)');r.addColorStop(1,'rgba(18,12,28,0)');c.fillStyle=r;c.fillRect(0,0,128,128)}
-const pool=new T.Mesh(new T.PlaneGeometry(1.7,2.3),new T.MeshBasicMaterial({map:new T.CanvasTexture(disc),transparent:true,depthWrite:false,toneMapped:false}));
-pool.rotation.x=-Math.PI/2;pool.position.set(0,.002,-.05);scene.add(pool);
+// contact shadows: one wide pool under the body, a small one under each foot; they fade as things leave the ground
+const disc=document.createElement('canvas');disc.width=disc.height=128;{const c=disc.getContext('2d'),r=c.createRadialGradient(64,64,0,64,64,64);for(let i=0;i<=8;i++)r.addColorStop(i/8,`rgba(34,24,30,${(1-ease(i/8)).toFixed(3)})`);c.fillStyle=r;c.fillRect(0,0,128,128)}
+const dmap=new T.CanvasTexture(disc),blob=(w,h,a)=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:dmap,transparent:true,opacity:a,depthWrite:false,toneMapped:false}));m.rotation.x=-Math.PI/2;m.position.y=.002;m.userData.a=a;scene.add(m);return m};
+const pool=blob(1.7,2.4,.42),pads=[];
 const ctl=new T.OrbitControls(cam,canvas);
-Object.assign(ctl,{enableDamping:!still,dampingFactor:.08,minDistance:.7,maxDistance:16,maxPolarAngle:Math.PI*.56,rotateSpeed:.8,screenSpacePanning:true});
+Object.assign(ctl,{enableDamping:!still,dampingFactor:.07,minDistance:1.2,maxDistance:18,maxPolarAngle:Math.PI*.53,rotateSpeed:.75,zoomSpeed:.8,screenSpacePanning:true});
 
 /* ---------- views ---------- */
-const VIEWS=[['Hero',[.72,-1,.24]],['Front',[0,-1,.04]],['Side',[1,0,.06]],['Rear',[0,1,.1]],['Face',[.42,-1,.08]]];
+const VIEWS=[['Hero',[.42,-1,.08]],['Front',[0,-1,.05]],['Side',[1,0,.06]],['Rear',[.3,1,.16]],['Face',[.34,-1,.03]]];
 let box=new T.Box3(new T.Vector3(-1.7,0,-2.3),new T.Vector3(1.7,2.5,1.4)),view='Hero',move=null,lift=0;
 const faceBox=new T.Box3(new T.Vector3(-.5,1.3,.1),new T.Vector3(.5,2.2,1.3));
 const corners=b=>[...Array(8)].map((_,i)=>new T.Vector3(i&1?b.max.x:b.min.x,i&2?b.max.y:b.min.y,i&4?b.max.z:b.min.z));
 let shape=[];                                      // sample of model points, for tight framing
 function frame(name,jump){
-  view=name;const d=V(...VIEWS.find(v=>v[0]===name)[1]).normalize(),b=name==='Face'?faceBox:box,t=b.getCenter(new T.Vector3());
-  const r=new T.Vector3(0,1,0).cross(d).normalize(),u=d.clone().cross(r),full=Math.tan(cam.fov*Math.PI/360),pad=innerWidth<900?44/canvas.clientHeight:0,ty=full*(1-pad),tx=full*cam.aspect,   // pad keeps the title clear
-   p=new T.Vector3(),pts=[];
+  wake();view=name;const d=V(...VIEWS.find(v=>v[0]===name)[1]).normalize(),b=name==='Face'?faceBox:box,t=b.getCenter(new T.Vector3());
+  const phone=innerWidth<900,H=canvas.clientHeight||1,top=(phone?44:0)/H,low=(phone?22:0)/H;   // keep clear of the title and the rounded panel
+  const r=new T.Vector3(0,1,0).cross(d).normalize(),u=d.clone().cross(r),full=Math.tan(cam.fov*Math.PI/360),ty=full*(1-top-low),tx=full*cam.aspect,p=new T.Vector3(),pts=[];
   for(const c of name==='Face'||!shape.length?corners(b):shape){p.copy(c).sub(t);pts.push([p.dot(r),p.dot(u),p.dot(d)])}
-  let D=1;for(let n=0;n<4;n++){                      // fit the silhouette, then re-centre it, a few rounds
-    D=Math.max(...pts.map(q=>q[2]+Math.max(Math.abs(q[0])/tx,Math.abs(q[1])/ty)));
-    const e=[0,1].map(i=>{const w=pts.map(q=>q[i]/(D-q[2]));return(Math.max(...w)+Math.min(...w))/2*D});for(const q of pts){q[0]-=e[0];q[1]-=e[1]}t.addScaledVector(r,e[0]).addScaledVector(u,e[1])}
-  t.addScaledVector(u,D*full*pad);t.y+=lift;const c=t.clone().addScaledVector(d,D*1.07);
-  if(jump||still){ctl.target.copy(t);cam.position.copy(c);ctl.update();move=null}else move={t0:ctl.target.clone(),c0:cam.position.clone(),t,c,k:0};
+  let D=1;for(let n=0;n<5;n++){                      // fit the silhouette, then re-centre it, a few rounds
+    D=0;for(const q of pts)D=Math.max(D,q[2]+Math.max(Math.abs(q[0])/tx,Math.abs(q[1])/ty));
+    const e=[0,1].map(i=>{let a=-1e9,z=1e9;for(const q of pts){const w=q[i]/(D-q[2]);a=Math.max(a,w);z=Math.min(z,w)}return(a+z)/2*D});for(const q of pts){q[0]-=e[0];q[1]-=e[1]}t.addScaledVector(r,e[0]).addScaledVector(u,e[1])}
+  D*=name==='Face'?1.02:1.07;t.addScaledVector(u,D*full*(top-low));t.y+=lift;const c=t.clone().addScaledVector(d,D);
+  if(jump||still){ctl.target.copy(t);cam.position.copy(c);ctl.update();move=null}else move={t0:ctl.target.clone(),c0:cam.position.clone(),t,c,k:0,s:.8};
   for(const b of $('views').children)press(b,b.textContent===name)}
 $('views').innerHTML=VIEWS.map(v=>`<button>${v[0]}</button>`).join('');
 $('views').onclick=e=>e.target.tagName==='BUTTON'&&frame(e.target.textContent);
-const loose=()=>{move=null;view=null;for(const b of $('views').children)press(b,false)};
-ctl.addEventListener('start',loose);
-canvas.onkeydown=e=>{const a={ArrowLeft:[-.12,0],ArrowRight:[.12,0],ArrowUp:[-.1],ArrowDown:[.1]}[e.key],z={'+':.9,'=':.9,'-':1.1}[e.key];if(!a&&!z)return;e.preventDefault();loose();
+const loose=()=>{hint(false);move=null;view=null;for(const b of $('views').children)press(b,false)};
+canvas.addEventListener('wheel',loose,{passive:true});
+canvas.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();return cheer()}
+  const a={ArrowLeft:[-.12,0],ArrowRight:[.12,0],ArrowUp:[-.1],ArrowDown:[.1]}[e.key],z={'+':.9,'=':.9,'-':1.1}[e.key];if(!a&&!z)return;e.preventDefault();loose();wake();
   const o=cam.position.clone().sub(ctl.target),up=new T.Vector3(0,1,0);if(z)o.multiplyScalar(z);else if(a.length===2)o.applyAxisAngle(up,a[0]);else{const s=o.clone().applyAxisAngle(up.cross(o).normalize(),a[0]);if(Math.abs(s.y/s.length())<.97)o.copy(s)}cam.position.copy(ctl.target).add(o)};
-const ro=new ResizeObserver(()=>{const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();if(view)frame(view,true)});ro.observe(canvas);
+const ro=new ResizeObserver(()=>{const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();wake();if(view)frame(view,true)});ro.observe(canvas);
+
+/* ---------- pointer: the gaze follows it, a tap on the dragon cheers it up ---------- */
+const ptr={x:0,y:0,till:0},downs=new Map();let tapOK=false,downAt=0;
+const seen=(e,ms)=>{const b=canvas.getBoundingClientRect();ptr.x=(e.clientX-b.left)/b.width*2-1;ptr.y=1-(e.clientY-b.top)/b.height*2;ptr.till=performance.now()+ms};
+addEventListener('pointermove',e=>{if(e.pointerType==='mouse')seen(e,3500)},{passive:true});
+document.documentElement.addEventListener('pointerleave',()=>ptr.till=0);
+canvas.addEventListener('pointerdown',e=>{seen(e,1600);wake();downs.set(e.pointerId,[e.clientX,e.clientY]);tapOK=downs.size===1&&e.button===0;downAt=e.timeStamp});
+canvas.addEventListener('pointermove',e=>{const d=downs.get(e.pointerId);if(!d)return;seen(e,1600);wake();if(Math.hypot(e.clientX-d[0],e.clientY-d[1])>7&&(tapOK||view||move)){tapOK=false;loose()}});
+canvas.addEventListener('pointercancel',e=>downs.delete(e.pointerId));
+canvas.addEventListener('pointerup',e=>{downs.delete(e.pointerId);if(!tapOK||e.timeStamp-downAt>450||!model)return;tapOK=false;
+  const b=canvas.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;
+  if(sample(model).some(p=>{p.project(cam);return Math.hypot((p.x+1)/2*b.width-x,(1-p.y)/2*b.height-y)<30}))cheer()});
+let happy=0,hinted;function cheer(){hint(false);wake();if(!happy)happy=1e-6}
+function hint(on){if(on&&hinted!==undefined)return;clearTimeout(hinted);$('hint').classList.toggle('in',on);hinted=on?setTimeout(()=>$('hint').classList.remove('in'),6000):0}
 
 /* ---------- face: works straight on bones, so it layers over any animation ---------- */
 // Lid axes and edge angles match src/parts.py (EYED, UPE, LOE).
 const SL=[['blink','Blink'],['wink','Wink'],['smile','Smile',-1],['cheek','Cheeks up'],['jaw','Open mouth'],['look','Follow you']];
-const face={},bone={},morph={},rad=Math.PI/180,q=new T.Quaternion(),q2=new T.Quaternion(),v1=new T.Vector3(),v2=new T.Vector3(),X=new T.Vector3(1,0,0);
+const face={},auto={},bone={},morph={},rad=Math.PI/180,q=new T.Quaternion(),q2=new T.Quaternion(),v1=new T.Vector3(),v2=new T.Vector3(),X=new T.Vector3(1,0,0),Y=new T.Vector3(0,1,0),Z=new T.Vector3(0,0,1);
 function setupFace(){
   for(const s of[1,-1]){const n=s>0?'.L':'.R';face['ax'+n]=new T.Vector3(0,1,0).cross(V(.36*s,-1,.03)).normalize();   // +angle tips the gaze down
     face['gz'+n]=V(.13*s,-1,0).normalize()}
   const has={blink:bone['lid_up.L'],wink:bone['lid_up.L'],jaw:bone.jaw,smile:morph.Smile,cheek:morph.CheekUp,look:bone['eye.L']},use=SL.filter(s=>has[s[0]]);
   $('sliders').innerHTML=use.map(([k,n,lo=0])=>`<label for="s-${k}">${n}<input type="range" id="s-${k}" min="${k==='smile'&&!morph.Frown?0:lo}" max="1" step=".01" value="0"></label>`).join('')+(use.length?'<button id="reset">Reset face</button>':'<p class="off">This model has no face controls.</p>');
-  $('sliders').oninput=e=>face[e.target.id.slice(2)]=+e.target.value;
-  if($('reset'))$('reset').onclick=()=>{for(const i of $('sliders').querySelectorAll('input')){i.value=0;face[i.id.slice(2)]=0}}}
+  $('sliders').oninput=e=>{face[e.target.id.slice(2)]=+e.target.value;wake()};
+  if($('reset'))$('reset').onclick=()=>{wake();for(const i of $('sliders').querySelectorAll('input')){i.value=0;face[i.id.slice(2)]=0}}}
 // rotate a bone about an axis given in the model's bind space, whatever the bone's roll
 function turn(b,axis,a){if(!b||!a)return;v2.copy(axis).applyQuaternion(q2.copy(b.userData.bindQ).invert());b.quaternion.multiply(q.setFromAxisAngle(v2,a));b.updateMatrixWorld(true)}
+let blinkIn=2,blinkK=0,gazeW=0;const gaze=new T.Vector3(),aim=new T.Vector3();
+// how far the running clip has already closed a lid, 0..1
+const shut=n=>{const b=bone['lid_up'+n];return b?clamp(b.quaternion.angleTo(b.userData.open)/(55*rad)):0};
+function live(dt,on){                               // small signs of life on top of the clip: blinks, gaze, joy
+  auto.blink=auto.smile=auto.cheek=auto.look=0;
+  if(happy){happy+=dt/1.9;if(happy>=1)happy=0;wake()}
+  const joy=happy?ease(clamp(Math.min(happy/.16,(1-happy)/.3))):0;
+  if(joy){auto.smile=joy;auto.cheek=joy;auto.blink=joy*.42;
+    if(!still){const w=Math.sin(happy*Math.PI*6)*joy;turn(bone.head,Z,(9*joy+3*w)*rad);turn(bone.head,X,-5*rad*joy);
+      for(const n of['.L','.R'])turn(bone['ear1'+n],Y,(n==='.L'?1:-1)*9*w*rad);for(let i=1;i<5;i++)turn(bone['tail'+i],Y,5*Math.sin(happy*Math.PI*6-i*.6)*joy*rad)}}
+  if(on&&!face.blink&&!face.wink&&!happy){
+    if(blinkK){blinkK+=dt/.2;if(blinkK>=1){blinkK=0;blinkIn=Math.random()<.18?.12:2+Math.random()*3.6}else auto.blink=Math.sin(Math.PI*blinkK**.75)}
+    else if((blinkIn-=dt)<0){if(shut('.L')>.08||shut('.R')>.08)blinkIn=1;else blinkK=1e-6}}else blinkK=0;
+  // gaze point: in front of the camera, pushed towards the pointer
+  const b=bone.head;if(!b)return;const go=on&&!face.look&&performance.now()<ptr.till;gazeW+=((go?1:0)-gazeW)*(1-Math.exp(-dt*4));if(gazeW<.002){gazeW=0;return}
+  if(go){b.getWorldPosition(v1);const D=cam.position.distanceTo(v1),h=Math.tan(cam.fov*rad/2)*D;v1.project(cam);
+    aim.set((ptr.x-v1.x)*h*cam.aspect*1.6,(ptr.y-v1.y)*h*1.3,0).applyQuaternion(cam.quaternion).add(cam.position);if(gazeW<.1)gaze.lerp(aim,.5);gaze.lerp(aim,1-Math.exp(-dt*7))}
+  auto.look=gazeW*.85}
 function poseFace(){
-  const f=k=>face[k]||0;
-  for(const n of['.L','.R']){const c=Math.max(f('blink'),n==='.L'?f('wink'):0);turn(bone['lid_up'+n],face['ax'+n],55*rad*c);turn(bone['lid_lo'+n],face['ax'+n],-44*rad*c)}
+  const f=k=>Math.max(face[k]||0,auto[k]||0);
+  for(const n of['.L','.R']){const h=shut(n),c=Math.max(0,Math.max(f('blink'),n==='.L'?f('wink'):0)-h);turn(bone['lid_up'+n],face['ax'+n],55*rad*c);turn(bone['lid_lo'+n],face['ax'+n],-44*rad*c)}
   turn(bone.jaw,X,24*rad*f('jaw'));
-  if(f('look')&&bone.head)for(const [k,gz,lim,amt]of[['head',V(0,-1,0),26,.55],['eye.L',face['gz.L'],20,.9],['eye.R',face['gz.R'],20,.9]]){const b=bone[k];if(!b)continue;   // head part-way, eyes the rest
-    b.updateWorldMatrix(true,false);b.getWorldPosition(v1);v1.subVectors(cam.position,v1).normalize();b.getWorldQuaternion(q).multiply(q2.copy(b.userData.bindQ).invert());v1.applyQuaternion(q.invert());   // camera direction in bind space
-    const a=Math.min(gz.angleTo(v1)*amt,lim*rad)*f('look');if(a>1e-3)turn(b,new T.Vector3().crossVectors(gz,v1).normalize(),a)}
-  const add=(k,x)=>{for(const [m,i]of morph[k]||[])m.morphTargetInfluences[i]=Math.min(1,m.morphTargetInfluences[i]+x)};
-  add('Smile',Math.max(0,f('smile')));add('Frown',Math.max(0,-f('smile')));add('CheekUp',f('cheek'))}
+  const to=face.look?cam.position:gaze,w=face.look||auto.look;
+  if(w&&bone.head)for(const [k,gz,lim,amt]of[['head',Z,26,.55],['eye.L',face['gz.L'],20,.9],['eye.R',face['gz.R'],20,.9]]){const b=bone[k];if(!b)continue;   // head part-way, eyes the rest
+    b.updateWorldMatrix(true,false);b.getWorldPosition(v1);v1.subVectors(to,v1).normalize();b.getWorldQuaternion(q).multiply(q2.copy(b.userData.bindQ).invert());v1.applyQuaternion(q.invert());   // direction in bind space
+    const g=gz.angleTo(v1),a=Math.min(g*amt,lim*rad)*w*(1-ease(clamp((g/rad-75)/50)));if(a>1e-3)turn(b,new T.Vector3().crossVectors(gz,v1).normalize(),a)}   // gives up on things behind it
+  const add=(k,x)=>{if(x)for(const [m,i]of morph[k]||[])m.morphTargetInfluences[i]=Math.min(1,m.morphTargetInfluences[i]+x)};
+  add('Smile',Math.max(0,f('smile')));add('Frown',face.smile<0&&!happy?-face.smile:0);add('CheekUp',f('cheek'))}
+
+/* ---------- surface: finishing touches on the model's own materials and textures ---------- */
+const PEARL={Skin:.1,Skin_Lid:.1,Scale:.3,Spike:.3,WingBone:.2};
+function finish(m){
+  for(const k of['map','normalMap','roughnessMap'])if(m[k])m[k].anisotropy=Math.min(8,R.capabilities.getMaxAnisotropy());
+  if(m.name in PEARL&&'iridescence'in m){m.iridescence=PEARL[m.name];m.iridescenceIOR=1.5;m.iridescenceThicknessMaximum=330}
+  if(m.name==='Eye'){m.envMap=env.texture;m.envMapIntensity=.8;m.userData.gloss=true;m.clearcoat=1;m.clearcoatRoughness=.03}
+  if(m.name==='Membrane'){m.transmission=0;m.sheen=.35;                 // real transmission draws the whole scene twice; this glow is nearly free
+    m.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+      #if NUM_DIR_LIGHTS > 0
+      for(int i=0;i<NUM_DIR_LIGHTS;i++){vec3 L=directionalLights[i].direction;float th=saturate(dot(-normal,L))*(.55+.8*pow(saturate(dot(-L,normalize(vViewPosition))),3.));
+        reflectedLight.directDiffuse+=directionalLights[i].color*th*diffuseColor.rgb*vec3(1.,.8,.92)*.2;}
+      #endif`)}}}
 
 /* ---------- model ---------- */
-const sample=(root,out=[],drop=0)=>{root.traverse(o=>{if(o.isMesh)for(let i=0,n=o.geometry.attributes.position.count,k=Math.max(1,n/60|0);i<n;i+=k){const p=o.getVertexPosition(i,new T.Vector3()).applyMatrix4(o.matrixWorld);p.y-=drop;out.push(p)}});return out};
+// vertices worth watching in each mesh: an even spread plus the outermost tips
+function tips(o){if(o.userData.tips)return o.userData.tips;const P=o.geometry.attributes.position,n=P.count,s=new Set(),k=Math.max(1,n/40|0),best=[];for(let i=0;i<n;i+=k)s.add(i);
+  const dirs=[];for(let a=-1;a<2;a++)for(let b=-1;b<2;b++)for(let c=-1;c<2;c++)if(a||b||c)dirs.push([a,b,c]);
+  for(let i=0;i<n;i++){const x=P.getX(i),y=P.getY(i),z=P.getZ(i);dirs.forEach((d,j)=>{const v=x*d[0]+y*d[1]+z*d[2];if(!best[j]||v>best[j][0])best[j]=[v,i]})}
+  for(const b of best)s.add(b[1]);return o.userData.tips=[...s]}
+const sample=(root,out=[],drop=0)=>{root.traverse(o=>{if(o.isMesh)for(const i of tips(o)){const p=o.getVertexPosition(i,new T.Vector3()).applyMatrix4(o.matrixWorld);p.y-=drop;out.push(p)}});return out};
 const reach={};                                    // what each clip needs in frame
-let mixer,acts={},cur,helper,cog,cogY=0,rest=[];
+let mixer,model,acts={},cur,helper,cog,cogY=0,rest=[];
 const ORDER=['Idle','Walk','Run','Jump','Fly','Sit','Curious','WingFold'],rank=n=>(ORDER.indexOf(n)+99)%99;
-const label=n=>n==='WingFold'?'Fold wings':n.replace(/([a-z])([A-Z])/g,'$1 $2');
-function play(n){const a=acts[n];if(!a||a===cur)return;a.reset().play();if(cur)cur.crossFadeTo(a,.35,false);cur=a;shape=reach[n].pts;const h=reach[n].head;faceBox.min.set(h.x-.5,h.y-.25,h.z-.43);faceBox.max.set(h.x+.5,h.y+.65,h.z+.77);if(view)frame(view);for(const b of $('clips').children)press(b,b.dataset.c===n);if(pressed($('pause')))$('pause').click()}
+const label=n=>n.replace(/([a-z])([A-Z])/g,'$1 $2');
+// every clip keeps its own weight, so switching mid-blend never pops
+const BLEND=.5;
+function weigh(dt){let s=0;for(const a of Object.values(acts)){a.k=clamp(a.k+(a===cur?1:-1)*dt/BLEND);s+=ease(a.k)}
+  for(const a of Object.values(acts)){const w=s?ease(a.k)/s:a===cur?1:0;if(w){if(!a.isRunning())a.play();a.setEffectiveWeight(w)}else if(a.isRunning())a.stop()}}
+function play(n){const a=acts[n];if(!a||a===cur)return;wake();
+  if(!a.k){a.reset().play();const g=cur?.getClip().name;if((n==='Walk'||n==='Run')&&(g==='Walk'||g==='Run'))a.time=cur.time/cur.getClip().duration*a.getClip().duration}   // keep step from walk to run
+  const first=!cur;cur=a;if(first)a.k=1;weigh(0);
+  shape=reach[n].pts;const h=reach[n].head;faceBox.min.set(h.x-.62,h.y-.3,h.z-.43);faceBox.max.set(h.x+.62,h.y+.86,h.z+.77);if(view)frame(view);for(const b of $('clips').children)press(b,b.dataset.c===n);if(pressed($('pause')))$('pause').click()}
 async function get(){const r=await fetch(MODEL);if(!r.ok)throw Error('HTTP '+r.status);const tot=+r.headers.get('content-length')||0,rd=r.body.getReader(),ch=[];let n=0;
-  for(;;){const{done,value}=await rd.read();if(done)break;ch.push(value);n+=value.length;$('msg').textContent=`Bringing the dragon in… ${(n/1048576).toFixed(1)} MB`;if(tot>=n)$('bar').value=n/tot}
+  for(;;){const{done,value}=await rd.read();if(done)break;ch.push(value);n+=value.length;if(tot>=n){$('bar').value=n/tot;$('bar').setAttribute('aria-valuetext',Math.round(n/tot*100)+'%')}}
   const o=new Uint8Array(n);let k=0;for(const c of ch){o.set(c,k);k+=c.length}return o.buffer}
+const breathe=()=>new Promise(r=>setTimeout(r));    // lets the page repaint between heavy steps
 async function boot(){
-  const buf=await get();$('msg').textContent='Polishing scales…';
+  const buf=await get();$('msg').textContent='Polishing the scales…';$('bar').removeAttribute('value');await breathe();
   // decode textures through <img>, because the page policy can block fetch() of blob: addresses
   const cib=self.createImageBitmap;self.createImageBitmap=undefined;let G;try{G=await new T.GLTFLoader().parseAsync(buf,'')}finally{self.createImageBitmap=cib}
-  const clean=T.PropertyBinding.sanitizeNodeName,by={};
-  G.scene.traverse(o=>{by[o.name]=o;if(!o.isMesh)return;o.castShadow=o.receiveShadow=true;o.frustumCulled=false;for(const m of[].concat(o.material))for(const k of['map','normalMap'])if(m[k])m[k].anisotropy=4;
+  const clean=T.PropertyBinding.sanitizeNodeName,by={},mats=new Set();model=G.scene;
+  model.traverse(o=>{by[o.name]=o;if(!o.isMesh)return;o.receiveShadow=true;o.frustumCulled=false;for(const m of[].concat(o.material))mats.add(m);
+    o.castShadow=![].concat(o.material).every(m=>['Scale','Eye','Lash','Tongue','Plate'].includes(m.name));   // these sit on the body, whose shadow already covers them
     for(const [k,i]of Object.entries(o.morphTargetDictionary||{}))(morph[k]??=[]).push([o,i]);
     if(o.isSkinnedMesh)o.skeleton.bones.forEach((b,i)=>{b.userData.bindQ??=new T.Quaternion().setFromRotationMatrix(o.skeleton.boneInverses[i].clone().invert())})});
-  for(const n of['head','jaw','eye.L','eye.R','lid_up.L','lid_up.R','lid_lo.L','lid_lo.R']){const b=by[clean(n)];if(b?.userData.bindQ)bone[n]=b}
+  mats.forEach(finish);
+  for(const n of['head','jaw','eye.L','eye.R','lid_up.L','lid_up.R','lid_lo.L','lid_lo.R','ear1.L','ear1.R','tail1','tail2','tail3','tail4']){const b=by[clean(n)];if(b?.userData.bindQ){bone[n]=b;b.userData.open=b.quaternion.clone()}}
+  for(const n of['forefoot.L','forefoot.R','hindfoot.L','hindfoot.R']){const b=by[clean(n)];if(b){const m=blob(.5,.62,.5);m.userData.b=b;pads.push(m)}}
   cog=by.COG||by.pelvis||by.root;
-  scene.add(G.scene);G.scene.updateMatrixWorld(true);if(cog)cogY=cog.getWorldPosition(v1).y;
-  shape=sample(G.scene);box=new T.Box3().setFromPoints(shape);const headAt=()=>bone.head?bone.head.getWorldPosition(new T.Vector3()):new T.Vector3(0,1.55,.53);
-  helper=new T.SkeletonHelper(G.scene);helper.material.depthTest=false;helper.visible=false;helper.renderOrder=9;helper.setColors?.(new T.Color(0x4a3f73),new T.Color(0x18a0d8));scene.add(helper);
-  mixer=new T.AnimationMixer(G.scene);for(const c of G.animations)acts[c.name]=mixer.clipAction(c);
-  for(const n in acts){const a=acts[n].play(),pts=[],hd=new T.Vector3();for(let k=0;k<5;k++){mixer.setTime(a.getClip().duration*k/5);G.scene.updateMatrixWorld(true);const up=cog?Math.max(0,cog.getWorldPosition(v1).y-cogY)*.85:0;sample(G.scene,pts,up);hd.add(headAt());hd.y-=up}
-    reach[n]={pts,head:hd.divideScalar(5)};mixer.stopAllAction()}
-  mixer.setTime(0);G.scene.updateMatrixWorld(true);
+  scene.add(model);model.updateMatrixWorld(true);if(cog)cogY=cog.getWorldPosition(v1).y;for(const p of pads)p.userData.y=p.userData.b.getWorldPosition(v1).y;
+  shape=sample(model);box=new T.Box3().setFromPoints(shape);const headAt=()=>bone.head?bone.head.getWorldPosition(new T.Vector3()):new T.Vector3(0,1.55,.53);
+  helper=new T.SkeletonHelper(model);helper.material.depthTest=false;helper.visible=false;helper.renderOrder=9;helper.setColors?.(new T.Color(0x4a3f73),new T.Color(0x18a0d8));scene.add(helper);
+  mixer=new T.AnimationMixer(model);for(const c of G.animations)if(c.duration>0){acts[c.name]=mixer.clipAction(c);acts[c.name].k=0}
+  for(const n in acts){const a=acts[n].play(),pts=[],hd=new T.Vector3(),N=8;for(let k=0;k<N;k++){mixer.setTime(a.getClip().duration*k/N);model.updateMatrixWorld(true);const up=cog?Math.max(0,cog.getWorldPosition(v1).y-cogY)*.85:0;sample(model,pts,up);hd.add(headAt());hd.y-=up}
+    reach[n]={pts,head:hd.divideScalar(N)};mixer.stopAllAction();await breathe()}
+  mixer.setTime(0);model.updateMatrixWorld(true);
   const names=Object.keys(acts).sort((a,b)=>rank(a)-rank(b));
-  for(const n of names){const b=document.createElement('button');b.textContent=label(n);b.dataset.c=n;press(b,false);b.onclick=()=>play(n);$('clips').append(b)}
+  for(const n of names){const b=document.createElement('button');b.textContent=label(n);b.dataset.c=n;if(n==='WingFold')b.innerHTML='<span class="wide">Fold wings</span><span class="slim" aria-hidden="true">Wings</span>',b.setAttribute('aria-label','Fold wings');press(b,false);b.onclick=()=>play(n);$('clips').append(b)}
   if(!names.length)$('clips').innerHTML='<p class="off">No animations.</p>';
-  // everything the face sliders touch is restored before each mixer step, so offsets never pile up
-  G.scene.traverse(o=>{if(o.isBone)rest.push([o,o.quaternion.clone()]);if(o.morphTargetInfluences)rest.push([o,o.morphTargetInfluences.slice(),1])});
+  // everything the live layer touches is restored before each mixer step, so offsets never pile up
+  model.traverse(o=>{if(o.isBone)rest.push([o,o.quaternion.clone()]);if(o.morphTargetInfluences)rest.push([o,o.morphTargetInfluences.slice(),1])});
   setupFace();if(names.length)play(names[0]);if(still)$('pause').click();
-  frame('Hero',true);$('load').hidden=true;self.viewer={mixer,acts,bone,morph,cam,ctl,R,face,scene,play,frame}}
+  frame('Hero',true);if(R.extensions.has('KHR_parallel_shader_compile'))await R.compileAsync(scene,cam);else R.compile(scene,cam);
+  if(!still){move={t0:ctl.target.clone(),t:ctl.target.clone(),c:cam.position.clone(),c0:cam.position.clone().sub(ctl.target).multiplyScalar(1.12).applyAxisAngle(Y,.4).add(ctl.target),k:0,s:1.5};cam.position.copy(move.c0)}
+  booted=true;$('load').hidden=true;canvas.classList.add('in');ready=performance.now()+2500;setTimeout(()=>hint(true),1800);wake();
+  self.viewer={mixer,acts,bone,morph,cam,ctl,R,face,scene,key,fill,rimL,rimR,sky,floor,play,frame,wake,cheer,settle(){for(const n in acts)acts[n].k=acts[n]===cur?1:0;weigh(0);wake()},hold(){ready=Infinity},get quality(){return tier},get happy(){return happy},auto}}
 
 /* ---------- toggles ---------- */
-const flip=(id,fn)=>$(id).onclick=()=>{const v=!pressed($(id));press($(id),v);fn?.(v)};
+const flip=(id,fn)=>$(id).onclick=()=>{const v=!pressed($(id));press($(id),v);wake();fn?.(v)};
 flip('pause',v=>$('pause').textContent=v?'Play':'Pause');flip('slow');
-flip('wire',v=>scene.traverse(o=>{if(o.isMesh&&o!==floor&&o!==pool)for(const m of[].concat(o.material))m.wireframe=v}));
+flip('wire',v=>model?.traverse(o=>{if(o.isMesh)for(const m of[].concat(o.material))m.wireframe=v}));
 flip('bones',v=>helper&&(helper.visible=v));
 
 /* ---------- loop ---------- */
-const clock=new T.Timer();let slowFor=0,tier=0;
-// step quality down on devices that cannot keep up
-function pace(ms){slowFor=ms>45?slowFor+1:Math.max(0,slowFor-2);if(slowFor<25||tier>2)return;slowFor=0;tier++;if(tier<3)R.setPixelRatio(Math.min(devicePixelRatio,tier===1?1.25:1));else{R.shadowMap.enabled=false;scene.traverse(o=>{if(o.isLight)o.castShadow=false})}}
-R.setAnimationLoop(t=>{clock.update(t);const raw=clock.getDelta(),dt=Math.min(raw,.05);if(mixer&&raw<1)pace(raw*1000);
-  if(mixer){for(const [o,b,m]of rest)if(m)b.forEach((x,i)=>o.morphTargetInfluences[i]=x);else o.quaternion.copy(b);
-    mixer.update(pressed($('pause'))?0:dt*(pressed($('slow'))?.5:1));
-    for(const r of rest)if(r[2])r[1]=r[0].morphTargetInfluences.slice();else r[1].copy(r[0].quaternion);
-    poseFace();
-    if(cog){cog.getWorldPosition(v1);const up=Math.max(0,v1.y-cogY),s=(up*.85-lift)*Math.min(1,dt*5);lift+=s;ctl.target.y+=s;cam.position.y+=s;if(move)for(const k of['t','c','t0','c0'])move[k].y+=s;
-      pool.position.x=v1.x;pool.material.opacity=1/(1+up*3.5)}}
-  if(move){move.k=Math.min(1,move.k+dt/.6);const e=1-(1-move.k)**3;ctl.target.lerpVectors(move.t0,move.t,e);   // swing round the dragon, not through it
+// Quality steps down, never up, when a device cannot hold about 40 frames a second.
+const clock=new T.Timer(),TIERS=[[RATIO,2],[1.5,2],[1.2,3],[1,4],[1,0]];let booted=false,tier=0,ready=Infinity,sum=0,cnt=0,tick=0,last=0,shown=true;
+function pace(ms){if(performance.now()<ready||ms>400)return;sum+=ms;if(++cnt<40)return;const avg=sum/cnt;sum=cnt=0;if(avg<25||tier>=TIERS.length-1)return;
+  do tier++;while(tier<TIERS.length-1&&TIERS[tier][0]>=RATIO&&RATIO>1);
+  R.setPixelRatio(Math.min(RATIO,TIERS[tier][0]));if(!TIERS[tier][1]){key.castShadow=false;floor.visible=false;pool.userData.a=.6}ready=performance.now()+700}
+function draw(t){if(t-last<10)return;const raw=(t-last)/1000;last=t;clock.update(t);const dt=clamp(raw,0,.05),paused=pressed($('pause'));if(!booted)return;
+  if(paused&&!move&&awake--<=0)return;
+  pace(raw*1000);
+  for(const [o,b,m]of rest)if(m)b.forEach((x,i)=>o.morphTargetInfluences[i]=x);else o.quaternion.copy(b);
+  if(!paused)weigh(dt);mixer.update(paused?0:dt*(pressed($('slow'))?.5:1));
+  for(const r of rest)if(r[2])r[1]=r[0].morphTargetInfluences.slice();else r[1].copy(r[0].quaternion);
+  model.updateMatrixWorld(true);live(dt,!paused);poseFace();
+  if(cog){cog.getWorldPosition(v1);const up=Math.max(0,v1.y-cogY),s=(up*.85-lift)*Math.min(1,dt*5);lift+=s;ctl.target.y+=s;cam.position.y+=s;if(move)for(const k of['t','c','t0','c0'])move[k].y+=s;
+    pool.position.x=v1.x;pool.position.z=v1.z+.12;pool.material.opacity=pool.userData.a/(1+up*4)}
+  for(const p of pads){p.userData.b.getWorldPosition(v1);p.position.x=v1.x;p.position.z=v1.z+.1;p.material.opacity=p.userData.a*clamp(1-(v1.y-p.userData.y)*6)}
+  if(move){move.k=Math.min(1,move.k+dt/move.s);const e=1-(1-move.k)**3;ctl.target.lerpVectors(move.t0,move.t,e);   // swing round the dragon, not through it
     const a=move.c0.clone().sub(move.t0),b=move.c.clone().sub(move.t),l=a.length()+(b.length()-a.length())*e,az=Math.atan2(a.x,a.z),bz=Math.atan2(b.x,b.z),pa=Math.asin(a.y/a.length()),pb=Math.asin(b.y/b.length());
-    const h=az+(((bz-az+Math.PI*3)%(Math.PI*2))-Math.PI)*e,p=pa+(pb-pa)*e;cam.position.copy(ctl.target).add(v1.set(Math.sin(h)*Math.cos(p),Math.sin(p),Math.cos(h)*Math.cos(p)).multiplyScalar(l));if(move.k===1)move=null}
-  ctl.update();R.render(scene,cam)});
+    const h=az+(((bz-az+Math.PI*3)%(Math.PI*2))-Math.PI)*e,p=pa+(pb-pa)*e;cam.position.copy(ctl.target).add(v1.set(Math.sin(h)*Math.cos(p),Math.sin(p),Math.cos(h)*Math.cos(p)).multiplyScalar(l));if(move.k===1)move=null;wake()}
+  if(ctl.update())wake();
+  const yaw=Math.atan2(cam.position.x-ctl.target.x,cam.position.z-ctl.target.z);studio.rotation.y=scene.environmentRotation.y=yaw;for(const m of glossy())m.envMapRotation.y=yaw;
+  const every=TIERS[tier][1];R.shadowMap.needsUpdate=!!every&&tick++%every===0;
+  R.render(scene,cam)}
+let gl;const glossy=()=>gl??=(()=>{const s=new Set();model.traverse(o=>{for(const m of[].concat(o.material||[]))if(m.userData.gloss)s.add(m)});return[...s]})();
+const run=()=>{const on=shown&&!document.hidden;last=performance.now();ready=Math.max(ready,last+1000);sum=cnt=0;wake();R.setAnimationLoop(on?draw:null)};
+document.addEventListener('visibilitychange',run);new IntersectionObserver(e=>{const v=e[e.length-1].isIntersecting;if(v!==shown){shown=v;run()}}).observe(canvas);
+canvas.addEventListener('webglcontextlost',e=>e.preventDefault());canvas.addEventListener('webglcontextrestored',()=>{light();wake()});
+run();
 boot().catch(e=>{console.error(e);fail('The dragon model did not load. Check your connection and reload the page.')});
 </script></body></html>

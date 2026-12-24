@@ -6,23 +6,25 @@ Written by the master (T1). Only the master changes it. The owner asked to enhan
 - It must stay recognisably the same dragon as the owner's drawing: pose, big round head, large glossy black eyes, smile, ribbed curved horns, crest, ear fins, bat wings, scales, four legs, one tail.
 - Palette: body #F2F0F5, belly #FFF0D6, scales #C7D2E5, membranes #C8BDD9 with #8F87A7 shadows, horns and claws #E8DDC8, eyes #10121D, accents #BDE8FF.
 - No object, bone, slider, action or material may be renamed or removed. Names are in `src/CONTRACT.md`.
-- `src/validate.py` and its limits are never edited. The 192 passing checks must still pass. The six scale-sinking failures must not get worse.
+- `src/validate.py` and its limits are never edited. The candidate passes 197 of 198 checks. Those must still pass, and the one failure (scales sinking in Run) must not get worse.
 - GLB at most 25 MB. No downloads, no installs.
 
-## Working copies
-Each worker has a private copy: `<swarm>/<REF>/asset` (sources) and `<swarm>/<REF>/w` (intermediates, use as `DRAGON_WORK`). Work only there. The master merges the owned files into the real asset, so a change in a file you do not own is lost.
+## Round 1 (closed)
+E1 face mesh, E2 colour and surface, E3 horns, claws and scales, E4 light and cameras, E5 animation, E6 viewer. Each worked on a private copy. The master merged them into `src/`, `data/`, `textures/` and `viewer/`.
 
-| Ref | Area | Owns |
-|---|---|---|
-| E1 | Face mesh: eye rims, nostrils, lip front | `src/touchup.py`, `src/retopo.py`, `data/body_quads.npz` |
-| E2 | Colour and surface | `src/materials.py`, `src/tex_parts.py`, `src/tex_eye.py`, `textures/` |
-| E3 | Horns, crest, claws, scales, fins, brows | `src/parts.py`, `src/parts_run.py` |
-| E4 | Light, cameras, render quality | `src/studio.py`, `src/render.py` |
-| E5 | Animation acting | `src/anim.py` |
-| E6 | Phone and desktop viewer | `viewer/index.html` |
-| Q2 | Final inspection, never fixes | nothing |
+## Round 2 (running), under the owner's 85-agent spec, version 2
+Flat team: the master plus only the workers needed. No helpers (`T3` off, `T4` off). The model files in `out/`, `src/`, `data/` and `textures/` are frozen; the master alone changes them, one fix at a time, and re-runs every check.
 
-`sculpt.py`, `base.py`, `rig.py`, `build.py`, `export.py`, `sheet.py` belong to the master. If you need a change there, report the exact change.
+| Ref | Area | Tier | Owns |
+|---|---|---|---|
+| T1 | Plan, build, renders, README, merge | master | everything not listed below |
+| F1 | Phone and desktop viewer | FAST | `viewer/index.html` |
+| Q2 | Independent inspection of one exact commit | BALANCED | nothing, never fixes |
+
+- Order lines: `REF GOAL PATHS LIMITS DONE-CHECK ROSTER CONTRACT`, plus `BRANCH` for QA.
+- Report: first line `DONE|FAIL|BLOCKED <REF>`, then files changed, checks with results, open risks. At most 15 lines.
+- `FAIL` gets one retry one tier higher. `BLOCKED` gets no retry: stop and report. Nothing is final while QA says `FAIL`, unless the owner decides otherwise.
+- The owner gives the final yes after seeing the pictures.
 
 ## Machine
-4 cores, 15 GB, shared by everyone. Run Blender or any heavy script only through `job <command>` in the scratch folder (it queues). Rendering also takes the render lock first: `flock <scratch>/render.lock <scratch>/job <command>`. Test renders at 700 px and 16 samples or less, cropped to your area. Each command under two minutes.
+4 cores, 15 GB, shared by everyone. Only the master renders. Workers never wait for a render and keep each command under two minutes. No downloads, no installs.

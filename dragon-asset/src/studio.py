@@ -65,13 +65,13 @@ def apply(ctx):
     objs=[o for o in bpy.data.objects if o.type=='MESH' and o.name.startswith('DRG_')]; memb=[o for o in objs if o.name.endswith('_membrane')]; eyes=[o for o in objs if o.name=='DRG_eyes']
     k=area('KEY_soft',(-4.2,-2.4,3.9),(0,0,1.1),2.4,680,(1,.935,.85))
     f=area('FILL_soft',(4.6,-3.2,1.8),(0,0,1.0),3.6,14,(.80,.89,1))
-    rl=area('RIM_L',(-3.0,3.4,3.4),(0,0,1.4),.9,300,(.88,.94,1),2.6); rr=area('RIM_R',(3.2,3.0,3.0),(0,0,1.3),.9,340,(.92,.96,1),2.6)
+    rl=area('RIM_L',(-3.0,3.4,3.4),(0,0,1.4),.9,240,(.88,.94,1),2.6); rr=area('RIM_R',(3.2,3.0,3.0),(0,0,1.3),.9,272,(.92,.96,1),2.6)
     g=area('GLOW_wings',(0,3.2,2.2),(0,0,1.3),3.0,310,(1,.86,.88),2.0)
-    b=area('BACKDROP',(0,-1.,4),(0,5,1),2.6,175,(1,.955,.89)); b.data.spread=D2R(80)
+    b=area('BACKDROP',(0,-1.,4),(0,5,1),2.6,130,(1,.955,.89)); b.data.spread=D2R(80)
     w=area('EYE_window',(2.1,-3.7,4.4),(0,-.8,1.8),2.2,130,(1,.98,.95)); window(w.data)
     if objs: link(g,memb,memb); link(w,eyes,eyes); link(k,eyes,on=False); link(f,eyes,on=False)
     link(b,sets,sets)
-    for l in(rl,rr): link(l,sets,on=False)      # they stand close to the wall and would draw hard edges on it
+    for l in(rl,rr): l.data.spread=D2R(80)      # they stand close to the wall; a wider beam draws hard edges on it
     W=bpy.data.worlds.new('StudioWorld'); W.use_nodes=True; b=W.node_tree.nodes['Background']; b.inputs[0].default_value=(.90,.94,1,1); b.inputs[1].default_value=.075; S.world=W
     def cam(n,ortho): 
         c=bpy.data.cameras.new('CAM_'+n); o=bpy.data.objects.new('CAM_'+n,c); C.objects.link(o); c.clip_end=60
