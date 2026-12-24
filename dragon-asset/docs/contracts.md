@@ -6,7 +6,7 @@ Written by the master (T1). Only the master changes it. The owner asked to enhan
 - It must stay recognisably the same dragon as the owner's drawing: pose, big round head, large glossy black eyes, smile, ribbed curved horns, crest, ear fins, bat wings, scales, four legs, one tail.
 - Palette: body #F2F0F5, belly #FFF0D6, scales #C7D2E5, membranes #C8BDD9 with #8F87A7 shadows, horns and claws #E8DDC8, eyes #10121D, accents #BDE8FF.
 - No object, bone, slider, action or material may be renamed or removed. Names are in `src/CONTRACT.md`.
-- `src/validate.py` and its limits are never edited. The candidate passes 197 of 198 checks. Those must still pass, and the one failure (scales sinking in Run) must not get worse.
+- `src/validate.py` and its limits are never edited. The candidate passes all 198 checks, and `src/check_legs.py`. Both must still pass.
 - GLB at most 25 MB. No downloads, no installs.
 
 ## Round 1 (closed)

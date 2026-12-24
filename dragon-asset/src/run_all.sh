@@ -24,7 +24,7 @@ for s in "$@"; do say "$s"; case "$s" in
   build) script build.py "$BLEND" ;;
   render) script render.py "$BLEND" "$ASSET/renders" ;;
   export) script export.py "$BLEND" "$ASSET/out" ;;
-  validate) script validate.py "$BLEND" "$ASSET/out" ;;
+  validate) script validate.py "$BLEND" "$ASSET/out"; script check_legs.py "$BLEND" ;;
   demo) script render.py "$BLEND" --demo --out "$DRAGON_WORK/reel"; cp "$DRAGON_WORK/reel/demo.mp4" "$ASSET/out/demo.mp4" ;;
   sheet) script sheet.py "$ASSET/renders" "$ASSET/out/character_sheet.png" ;;
   *) echo "unknown stage: $s" >&2; exit 2 ;;

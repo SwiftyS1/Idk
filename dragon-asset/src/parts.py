@@ -79,21 +79,21 @@ def fingn(i): return [f'wing_finger{i+1}_{j}.L' for j in(1,2,3)]
 def wings(g_=None):
     B=Part(); M=Part()
     def tube(P,a,wf,ref=(0,1,0),**k):
-        v,f,uv=sweep(P,a,ref=ref,seg=10,**k); n=len(P); ws=[wf(min(i//10,n-1)/(n-1)) for i in range(len(v))]
+        v,f,uv=sweep(P,a,ref=ref,seg=16,**k); n=len(P); ws=[wf(min(i//16,n-1)/(n-1)) for i in range(len(v))]
         if k.get('cap0'): ws[-1]=wf(0.)      # start-cap centre is appended last
         B.add(v,f,uv,0,ws)
     j=lambda s,a,b:mixw(a,b,float(ss((s-.0)/1.)))
     U,F={'wing_upper.L':1.},{'wing_fore.L':1.}
-    s=np.linspace(0,1,9); tube(bez([S-[.05,.02,.05],(S+E_)/2+[-.03,.0,.05],E_],9),.047-.012*s+.008*np.exp(-((s-1)/.1)**2),lambda t:mixw(U,F,float(ss((t-.88)/.24))),cap0=True)
-    tube(bez([E_,(E_+W)/2+[-.03,.02,.04],W],9),.036-.008*s+.012*np.exp(-((s-1)/.12)**2),lambda t:mixw(U,F,float(ss((t+.12)/.24))),cap0=True)
+    s=np.linspace(0,1,17); tube(bez([S-[.05,.02,.05],(S+E_)/2+[-.03,.0,.05],E_],17),.047-.012*s+.008*np.exp(-((s-1)/.1)**2),lambda t:mixw(U,F,float(ss((t-.88)/.24))),cap0=True)
+    tube(bez([E_,(E_+W)/2+[-.03,.02,.04],W],17),.036-.008*s+.012*np.exp(-((s-1)/.12)**2),lambda t:mixw(U,F,float(ss((t+.12)/.24))),cap0=True)
     curves=[]
     for i,c in enumerate(FING):
-        P=bez(c,25); s=np.linspace(0,1,25); r=(.021-.0145*s+.0055*(np.exp(-((s-.36)/.045)**2)+np.exp(-((s-.68)/.04)**2)))*(1.1 if i==0 else 1)
+        P=bez(c,49); s=np.linspace(0,1,49); r=(.021-.0145*s+.0055*(np.exp(-((s-.36)/.045)**2)+np.exp(-((s-.68)/.04)**2)))*(1.1 if i==0 else 1)
         tube(P,r,lambda t,i=i:chainw(fingn(i),t),cap0=True)
     # little hooked claws: wing thumb + finger tips
     v,f,uv=blade(W+[0,-.01,.02],(.05,-.55,1),.12,.022,.019,curl=(0,-.5,-.25),base=.95); B.add(v,f,uv,1,F)
     sides=[(bez(c,60),fingn(i)) for i,c in enumerate(FING)]+[(bez(TERT,60),['wing_tert_1.L','wing_tert_2.L']),(bez(ROOTB,60),['spine'])]
-    nt=10; V=[];Fc=[];UV=[];Ws=[]; idx={}
+    nt=16; V=[];Fc=[];UV=[];Ws=[]; idx={}
     for p in range(len(sides)-1):
         (A,na),(C,nb)=sides[p],sides[p+1]; sc=[.27,.27,.26,.22,.14][p]
         nrm=nz(np.cross(A[40]-A[0],C[40]-A[0])); nrm=nrm*np.sign(nrm[1])
@@ -138,9 +138,9 @@ def ears(g_=None):
         b_=g_.project(np.array(base),25); base=list(b_-.016*g_.grad(b_))      # root the ribs in the skull, no gap at the jaw
     C=[]; wf=lambda s:mixw({'ear1.L':1.},{'ear2.L':1.},float(ss((s-.25)/.45)))
     for b,t,k in zip(base,tips,bow):
-        P=bez([b,(b+b+np.array(t))/2+np.array(k),b+np.array(t)],14); C.append(P); s=np.linspace(0,1,14)
-        P2=np.vstack([[b-np.array([.05,0,0])],P]); v,f,uv=sweep(P2,np.r_[.024,.022-.0165*s],ref=(0,1,0),seg=8); B.add(v,f,uv,0,[wf(max(0,min(i//8,14)-1)/13) for i in range(len(v))])
-    nt=7;ns=10;V=[];UV=[];Ws=[];idx={};Fc=[]
+        Q=[b,(b+b+np.array(t))/2+np.array(k),b+np.array(t)]; C.append(bez(Q,14)); P=bez(Q,27); s=np.linspace(0,1,27)
+        P2=np.vstack([[b-np.array([.05,0,0])],P]); v,f,uv=sweep(P2,np.r_[.024,.022-.0165*s],ref=(0,1,0),seg=14); B.add(v,f,uv,0,[wf(max(0,min(i//14,27)-1)/26) for i in range(len(v))])
+    nt=14;ns=10;V=[];UV=[];Ws=[];idx={};Fc=[]
     for p in range(3):
         for a in range(ns):
             for t_ in range(nt+1):
@@ -267,8 +267,8 @@ def plates(g,trim=True):
 CREASE=np.array([20,27,29,20,46,32,21,23,29,21,51,33,22,25,26,22,29,26,23,8,46,23,18,28,23,21,27,24,-2,49,24,15,31,24,23,24,24,45,29,24,56,36,25,2,49,25,19,25,25,49,30,26,0,52,26,8,50,26,12,46,26,13,34,26,15,27,26,26,22,27,-5,52,27,4,53,27,22,22,27,53,32,27,60,39,28,-3,56,28,3,67,28,9,54,28,12,30,28,12,70,28,13,50,29,-33,40,29,-13,34,29,-4,64,29,18,23,29,24,20,30,-33,44,30,-8,46,30,11,34,30,13,27,30,13,65,31,-8,42,31,-8,51,31,11,38,31,17,69,31,20,21,31,50,31,31,52,25,31,57,36,32,11,30,32,15,24,33,-34,33,33,-33,48,33,-10,37,33,-10,55,33,13,42,33,17,23,34,-8,46,34,11,34,34,12,27,34,25,19,34,52,34,34,59,40,35,-33,36,35,-33,53,35,-32,44,35,20,21,36,-10,50,36,-9,41,36,11,31,36,15,25,36,22,20,36,48,32,36,53,38,37,-18,27,37,27,19,37,51,25,38,-13,54,38,13,28,38,18,23,38,25,20,38,47,27,38,48,35,39,-10,45,39,44,31,40,12,34,40,22,22,41,-15,38,41,-13,49,41,27,22,41,44,26,42,15,30,43,24,24,44,19,27,44,23,26,9999,9999,9999]).reshape(-1,3)/100
 # ... and none at all where a scale would bridge the two sides of a fold and lift off
 DROP=np.array([24,23,24,25,49,30,27,1,72,27,53,32,27,60,39,33,-10,55,34,59,40,36,48,32,9999,9999,9999]).reshape(-1,3)/100
-# measured on the finished rig, in mm: every action for lift, all but Run for sinking. shortcut: these spots fit this scale layout only, measure again after changing it
-DROP=np.vstack([DROP,np.array([310,-337,366,292,-343,333,313,-354,302,305,564,357,217,402,290,369,-117,374,203,457,321,314,503,312,263,474,242,330,-331,400,289,-60,594,297,-78,464,258,-70,477,238,272,236,238,564,360]).reshape(-1,3)/1000])
+# measured on the finished rig in every action, in mm. shortcut: these spots fit this scale layout only, measure again after changing it
+DROP=np.vstack([DROP,np.array([310,-337,366,292,-343,333,313,-354,302,305,564,357,217,402,290,369,-117,374,203,457,321,314,503,312,263,474,242,330,-331,400,289,-60,594,297,-78,464,258,-70,477,238,272,236,238,564,360,292,-77,551,67,64,932,402,160,256,417,200,242,309,269,186,180,549,367]).reshape(-1,3)/1000])
 def scales(g,platev,sk):
     """individually modelled shingle scales on staggered rings, snapped to the surface"""
     from scipy.spatial import cKDTree

@@ -121,12 +121,13 @@ def idle(f,n):
     b=blink(f,8,42,78,85); br=beats(f,n,[(11,1),(46,.2),(80,0)],3,.8); brows(p,.9*br-.4*b,.5*br-.4*b); p.p.update(blink_L=b,blink_R=b,smile=.30+.18*beats(f,n,[(50,1),(82,0)],1.5,.8),cheek=.12*br)
     e=6*beats(f,n,[(7,-1),(20,0),(41,-1),(56,0)],3.2,.45); p.both('ear1',('z',e)); p.both('ear2',('z',.8*e)); p.rot('ear1.L',('z',11*twitch(f,30))); p.rot('ear2.L',('z',9*twitch(f,32))); p.rot('ear1.R',('z',-9*twitch(f,66))); p.rot('ear2.R',('z',-8*twitch(f,68)))
     g=beats(f,n,[(66,1),(72,0)],2.2,.6); p.both('wing_upper',('y',-5*g)); drape(p,1,2*u,up=-4,fold=.15,tip=s['wing'][f]); return p
-STRIDE=dict(Walk=(.30,.64),Run=(.36,.34))        # stance length, duty factor
-def gait(p,name,u,feet,lift,flex,fore=0.,roll=26):
-    """fore = shifts the fore-foot stance back under the shoulder (+Y)"""
+STRIDE=dict(Walk=(.30,.64),Run=(.32,.34))        # stance length, duty factor
+def gait(p,name,u,feet,lift,flex,fore=0.,aft=0.,roll=26):
+    """fore, aft = move the ground contact of the fore / hind feet back (+Y). In Run the two must stay about .22 apart: when all four feet
+    gather under the body, closer steps push the front legs through the hind legs (10 cm deep with fore=.10, aft=0)"""
     L,d=STRIDE[name]
     for ft,off in feet.items():
-        x=(u-off)%1.; o=fore if ft.startswith('fore') else 0.
+        x=(u-off)%1.; o=fore if ft.startswith('fore') else aft
         if x<d:                                                    # planted: constant velocity backwards (+Y)
             p.foot(ft,0,o-L/2+L*x/d,0,roll*ss((x/d-.72)/.28))
         else:
@@ -156,7 +157,7 @@ def run_sec(n):
     z=track(lambda f:run_z(f/n),n); flex=track(lambda f:cos(TAU*(f/n-.95)),n)
     return dict(ear=drag(z,3.2,.3)*190,ear2=drag(z,2.4,.3)*230,wing=drag(z,2.6,.35)*110,tip=drag(z,2.,.3)*170,tz=chain(11*flex-drag(z,2.4,.4)*60,7,3.2,.5,1.04),ty=chain(track(lambda f:5*sin(TAU*f/n),n),7,3.,.5,1.03))
 def run(f,n):
-    p=Pose(); u=f/n; a=TAU*u; q=run_sec(n); gait(p,'Run',u,{'hindfoot.L':.0,'hindfoot.R':.10,'forefoot.L':.46,'forefoot.R':.56},.15,34,fore=.10)
+    p=Pose(); u=f/n; a=TAU*u; q=run_sec(n); gait(p,'Run',u,{'hindfoot.L':.0,'hindfoot.R':.10,'forefoot.L':.46,'forefoot.R':.56},.15,34,fore=-.06,aft=.16)
     c=cos(TAU*(u-.18)); h=cos(TAU*(u-.95)); p.loc('COG',0,-.015*sin(a),run_z(u)); p.rot('COG',('x',-5*cos(TAU*(u-.27))))
     p.rot('pelvis',('x',-5*h)); p.rot('spine',('x',2.8*h)); p.rot('chest',('x',2*h))
     p.rot('neck1',('x',6+4*c)); p.rot('neck2',('x',4-1.5*c)); p.world('head',('x',1+3.4*sin(a-.7)),('y',2.2*sin(a-.4)),('z',-1.6*sin(a-.9)))

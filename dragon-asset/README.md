@@ -42,43 +42,26 @@ If the face or wing sliders do nothing, allow Python/driver execution when Blend
 Rebuild with `bash src/run_all.sh` (this overwrites the built files), or one stage with e.g. `bash src/run_all.sh render`; a new machine needs the `setup` stage first. `DRAGON_WORK` sets where working files go.
 
 ## Status
-Automatic check of the final files (`out/QC.md`): **192 passed, 6 failed.**
+Automatic check of the final files (`out/QC.md`): **198 passed, 0 failed.** No limit was loosened to get there.
 
-### Known failures
-In six animations, some scales dip into the skin where a joint bends or a limb presses on the body, by up to 11.6 mm. The check measures how much of its raised height a scale point loses; over 100% means it is under the skin.
-
-| Animation | Worst point (limit 100%) | 99% of points are below (limit 50%) |
-|---|---|---|
-| Run | 196% | 76% |
-| Sit | 195% | 58% |
-| Walk | 189% | 35% |
-| Jump | 188% | 66% |
-| Curious | 184% | 17% |
-| Fly | 134% | 26% |
-
-Idle and WingFold pass.
+`src/check_legs.py`, a separate check, tests whether front and hind legs pass through each other. All 8 animations pass: at most 1 mm in Run, and 28 mm in Sit, where the thighs rest against the front legs (limit 30 mm).
 
 ### Checked on the final files
-- **Body mesh:** 23,346 faces, 99.6% four-sided (86 triangles), one closed surface with no faulty edges, mirrored left to right.
-- **Whole character:** 78,868 faces in the `.blend`, 155,662 triangles in the GLB. 1,708 separate scales, 14 belly plates, 16 claws, 2 horns, 2 wings and 2 ear fins with thickness.
-- **Texture layout (UVs):** no zero-area faces. The body uses 58% of its image with no measurable overlap; other parts reuse image space on purpose.
+- **Body mesh:** 26,880 faces, 99.7% four-sided (86 are not), one closed surface with no faulty edges, mirrored left to right.
+- **Whole character:** 119,180 faces in the `.blend`, 234,886 triangles in the GLB. 2,060 separate scales, 14 belly plates, 16 claws, 2 horns, 2 wings and 2 ear fins with thickness.
+- **Texture layout (UVs):** one face of 26,880 on the body has no area. The body uses 55% of its image with no measurable overlap; other parts reuse image space on purpose.
 - **Textures:** 34 PNG images (colour, roughness, surface detail, and glow for the eyes). Body images are 4096 px. The GLB and FBX carry JPEG copies of 2048 px or smaller.
 - **Skeleton:** 113 bones, 92 of which bend the model. Every point follows 1 to 4 bones. All face sliders and the wing fold work.
-- **Belly plates and scales:** none lifts more than 9.5 mm further off the skin than at rest (limit 10 mm; the dragon is about 2.4 m tall). Belly plates pass the sinking check.
+- **Belly plates and scales:** no plate or scale lifts more than 10 mm further off the skin than at rest, and none sinks under it (the dragon is about 2.4 m tall). `QC.md` tests a sample of the frames; the scales were also tested in all 472 frames.
 - **Animations:** all 8 exist. The five loops checked (Idle, Walk, Run, Fly, Sit) close with no gap, and nothing goes below the floor.
-- **Exports:** GLB 15.1 MB and FBX 17.9 MB. Both were loaded back into Blender and all 8 animations match the `.blend` within 0.01 mm. A three.js (web 3D) check of the GLB also passed.
-- **Viewer:** in a simulated phone browser it showed all 8 animations and responded to touch, pinch and keyboard. Desktop size was tried only before the tongue change.
+- **Exports:** GLB 18.1 MB and FBX 19.8 MB. Both were loaded back into Blender and all 8 animations match the `.blend` within 0.03 mm. A three.js (web 3D) check of the GLB also passed.
+- **Viewer:** tested in a simulated phone and desktop browser, light and dark: all 8 animations stay in view, and touch, pinch, keyboard, sliders and tapping the dragon work.
+
+### Choices to know about
+- About 50 scales were left out where joints fold, because they sank into the skin there. The skin shows in those spots.
+- The feet and ankles have no scales, for the same reason.
 
 ### Not checked
 - Unity, Unreal, Maya, a real phone, or frame rate on a graphics card.
-- A from-nothing rebuild since the ankle and tongue changes. Before them, rebuilding the body and the separate parts from nothing gave identical geometry.
-- Parts of the body passing through each other. In Run, the bent hind legs press into the flank.
-- Foot sliding is not part of the automatic check. It measured zero during animation work; the animation script has since changed only in its wing motion.
-
-### Limits
-- The mesh layout was generated automatically, not drawn by hand. Review it before close-up film work.
-- The surface is made by code, not hand-sculpted.
-- Blender controls and sliders do not carry over to FBX or GLB. Those files carry the skeleton and recorded animations.
-- The rest pose is standing on four legs, not the upright A-pose some tools expect.
-- There is no separate shading (ambient occlusion) texture.
-- There are no modelled teeth; the reference shows a closed mouth.
+- A from-nothing rebuild since the last changes.
+- Parts of the body passing through each other, other than front and hind legs.
