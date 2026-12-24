@@ -45,24 +45,24 @@ In six animations, some scales dip into the skin where a joint bends sharply or 
 
 | Animation | Worst point (limit 100%) | 99% of points are below (limit 50%) |
 |---|---|---|
-| Fly | 248% | 49% |
-| Jump | 204% | 84% |
-| Run | 199% | 88% |
+| Run | 196% | 76% |
 | Sit | 195% | 58% |
-| Curious | 184% | 21% |
-| Walk | 175% | 34% |
+| Walk | 189% | 35% |
+| Jump | 188% | 66% |
+| Curious | 184% | 17% |
+| Fly | 134% | 26% |
 
 Idle and WingFold pass.
 
 ### Checked on the final files
 - **Body mesh:** 23,346 faces, 99.6% quads (86 triangles), one closed surface, no non-manifold edges, mirrored left to right.
-- **Whole character:** 81,372 faces in the `.blend`, 160,670 triangles in the GLB. 1,836 separately modelled scales, 14 belly plates, 16 claws, 2 horns, 2 wings and 2 ear fins with thickness.
+- **Whole character:** 78,812 faces in the `.blend`, 155,550 triangles in the GLB. 1,708 separately modelled scales, 14 belly plates, 16 claws, 2 horns, 2 wings and 2 ear fins with thickness.
 - **UVs:** every mesh has UVs with no zero-area faces. The body layout covers 58% of its texture with no measurable overlap. The other parts reuse shared texture space on purpose.
 - **Textures:** 34 PNG maps (colour, roughness, normal, and glow for the eyes). Body maps are 4096 px. The GLB and FBX carry JPEG versions.
 - **Rig:** 113 bones, 92 of them deforming. Every vertex is weighted, with at most 4 bones each. Blink, smile, frown, cheeks, jaw and wing fold all move the mesh.
 - **Belly plates and scales:** they stay within 10 mm of their place on the skin in every animation (the dragon is about 2.4 m tall). Belly plates do not sink in.
 - **Animations:** all 8 exist. The five looping ones checked (Idle, Walk, Run, Fly, Sit) close with no gap, and nothing goes below the floor.
-- **Exports:** GLB 15.4 MB and FBX 18.1 MB. Both were imported back into Blender and all 8 animations match the `.blend` within 0.01 mm. A separate check of the GLB in three.js also passed.
+- **Exports:** GLB 15.1 MB and FBX 17.9 MB. Both were imported back into Blender and all 8 animations match the `.blend` within 0.01 mm. A separate check of the GLB in three.js also passed.
 - **Viewer:** loads the final GLB, plays all 8 animations and accepts touch, pinch and keyboard input in simulated phone and desktop browsers.
 - **Rebuild:** running the sculpt, remesh and parts stages from nothing gives identical geometry.
 
