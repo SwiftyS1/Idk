@@ -264,6 +264,7 @@ def scales(g,platev):
                 X=O[j]+D[j]*k[j]
                 w_=np.abs(X)*[1,0,0]+X*[0,1,1]-S; ax_=E_-S; u=np.clip(w_@ax_/(ax_@ax_),0,1)
                 if np.linalg.norm(w_-u*ax_)<.075: continue      # the bump the wing bone grows out of stays smooth: scales there stand off and show their underside
+                if (nm=='fore' and X[2]<.245 and X[1]>-.26) or (nm in('hind','hock') and X[2]<.255 and .15<X[1]<.315): continue      # ankles crease here: scales would vanish and reappear in plain view, so the bare foot starts a little higher
                 if X[0]<-1e-3 or (nm in('fore','hind','hock') and X[0]<.07): continue      # left half; mirrored below
                 if np.linalg.norm(X-S)<.085 or (nm=='body' and np.linalg.norm(X-(S+E_)/2)<.12): continue   # wing root
                 if nm=='hind' and X[1]>.66: continue
@@ -280,6 +281,7 @@ def scales(g,platev):
             s+=(.001 if nm=='skull' else size0*.86); row+=1
     # close holes: surface points ringed by scales but not covered
     q=g.mesh()[0]; q=q[(q[:,0]>-1e-3)&(q[:,2]>.10)]; q=q[::2]
+    q=q[~(((q[:,1]<0)&(q[:,1]>-.26)&(q[:,2]<.245)&(q[:,0]>.15))|((q[:,1]>.15)&(q[:,1]<.315)&(q[:,2]<.255)&(q[:,0]>.15)))]      # no fillers in the bare ankle zone either
     for lim_ in(1.0,.86,.74,.68):
         for _ in range(250):
             A_=np.array(acc); Z=np.array(accs); full=np.vstack([A_,A_*[-1,1,1]]); Z2=np.r_[Z,Z]; T2=np.vstack([np.array(accv),np.array(accv)*[-1,1,1]]); K=cKDTree(full); D_,I_=K.query(q,k=9); loc=Z2[I_].mean(1)
