@@ -161,9 +161,10 @@ def ears(g_=None):
     M.add(np.vstack([V+N*.004,V-N*.004]),FF,list(np.array(UV)*.994)+list(np.array(UV)*.994+.006),0,Ws*2); return B.mirror(),M.mirror()
 
 def horns():
-    P_=Part(); s=np.linspace(0,1,64); P=bez([H+np.array(q) for q in[(.185,.09,.28),(.225,.17,.53),(.40,.38,.52),(.53,.37,.74)]],64)
-    r=(.122*(1-s)+.046*s)*(1+.021*np.sin(s*np.pi*2*13)*np.clip((.80-s)/.45,0,1)*ss(s/.06)); r=r*np.where(s>.88,np.sqrt(np.maximum(1-((s-.88)/.1202)**2,.003)),1)      # rounded tip
-    v,f,uv=sweep(P,r,seg=20,cap0=True); P_.add(v,f,uv,0,{'head':1.}); return P_.mirror()
+    P_=Part(); s=np.r_[np.linspace(0,.88,53),.88+.12*np.sin(np.radians(np.linspace(0,86,12)[1:]))]; s=np.round(s*4e3)/4e3      # rings of the round tip lie at equal angles, or the tip gets a corner
+    P=bez([H+np.array(q) for q in[(.185,.09,.28),(.225,.17,.53),(.40,.38,.52),(.53,.37,.74)]],4001)[np.round(s*4e3).astype(int)]
+    r=(.122*(1-s)+.046*s)*(1+.021*np.sin(s*np.pi*2*13)*np.clip((.80-s)/.45,0,1)*ss(s/.06)); r=r*np.sqrt(1-(np.maximum(s-.88,0)/.1202)**2)
+    v,f,uv=sweep(P,r,seg=20,cap0=True); uv[:1280,1]=.02+.96*np.repeat(s,20); v[1280]=P[-1]; P_.add(v,f,uv,0,{'head':1.}); return P_.mirror()
 def spine_blade(P,p,d,L,w,t,curl,side=(1,0,0),n=9,seg=12,w8=None):
     v,f,uv=blade(p,d,L,w,t,curl=curl,side=side,n=n,seg=seg)
     o=[0,6,1,5,7,11,3,9] if seg==12 else list(range(0,16,2)); o+=[i for i in range(len(v)) if i not in o]      # rig.py places a spike by its first 8 vertices: keep them centred on the root

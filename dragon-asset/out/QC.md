@@ -223,12 +223,12 @@ Made by `src/validate.py`. The GLB and FBX were re-imported into Blender and the
 | PASS | deform bones only | yes |
 | PASS | all skinned meshes present | 15 |
 | PASS | rest geometry identical | max offset 0.011 mm |
-| PASS | clip Idle matches the blend | p99 0.00 mm, max 0.01 mm (DRG_horns, frame 38); length 96/96 frames |
+| PASS | clip Idle matches the blend | p99 0.00 mm, max 0.01 mm (DRG_horns, frame 48); length 96/96 frames |
 | PASS | clip Walk matches the blend | p99 0.00 mm, max 0.01 mm (DRG_horns, frame 32); length 32/32 frames |
 | PASS | clip Run matches the blend | p99 0.00 mm, max 0.01 mm (DRG_horns, frame 12); length 16/16 frames |
 | PASS | clip Jump matches the blend | p99 0.01 mm, max 0.01 mm (DRG_horns, frame 11); length 56/56 frames |
 | PASS | clip Fly matches the blend | p99 0.01 mm, max 0.01 mm (DRG_horns, frame 9); length 24/24 frames |
-| PASS | clip Sit matches the blend | p99 0.01 mm, max 0.01 mm (DRG_horns, frame 72); length 96/96 frames |
+| PASS | clip Sit matches the blend | p99 0.01 mm, max 0.01 mm (DRG_horns, frame 38); length 96/96 frames |
 | PASS | clip Curious matches the blend | p99 0.00 mm, max 0.01 mm (DRG_horns, frame 54); length 72/72 frames |
 | PASS | clip WingFold matches the blend | p99 0.00 mm, max 0.01 mm (DRG_horns, frame 28); length 72/72 frames |
 

@@ -4,7 +4,7 @@ Reel:      render.py f.blend --demo [--actions Walk,Run] [--step 1] [--max-secon
 Animation frames are resumable: rerun the same command until it prints DONE; the mp4 is encoded then."""
 import bpy,sys,os,json,hashlib,math,time,argparse,numpy as np
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from mathutils import Vector
+from mathutils import Vector,Matrix
 from studio import FULL,CLOSE,DOF,ORTHO_ASPECT,viewdir,setcam,aim_backdrop
 ACTIONS=['Idle','Curious','Walk','Run','Jump','Fly','WingFold','Sit']
 POSE=dict(hero='Sit',close_face='Sit',close_eyes='Sit',close_horns='Sit')            # everything else: rest pose
@@ -22,6 +22,12 @@ def rest():
         for k in p.keys():
             if isinstance(p[k],float): p[k]=0.0
     S.frame_set(1); bpy.context.view_layer.update()
+def stand():
+    """rest pose with the tail held up: seen straight from the front it would hang between the legs"""
+    rest()
+    for n,a in(('tail1',9),('tail2',7),('tail3',4)):
+        b=rig.pose.bones.get(n) if rig else None
+        if b: h=b.matrix.translation.copy(); b.matrix=Matrix.Translation(h)@Matrix.Rotation(math.radians(a),4,'X')@Matrix.Translation(-h)@b.matrix; bpy.context.view_layer.update()
 def action(n,frame=None):
     rest(); act=bpy.data.actions.get(n)
     if not (rig and act): 
@@ -78,11 +84,11 @@ def stills():
     # one shared scale for the orthographic sheets, whichever subset is asked for
     orth=[n for n in FULL if FULL[n][2] is None]; oscale=None
     if set(orth)&set(names):
-        rest(); P=points(1); ortho(True)
+        stand(); P=points(1); ortho(True)
         for n in orth: fit(O['CAM_'+n],P,*FULL[n][:2],FULL[n][3])
         oscale=max(O['CAM_'+n].data.ortho_scale for n in orth); json.dump({n:dict(ortho_scale=oscale) for n in orth},open(A.out+'/shots.json','w'))
     for n in names:
-        t=time.time(); cam=O['CAM_'+n]; S.camera=cam; action(POSE[n]) if n in POSE else rest(); print('shot',n)
+        t=time.time(); cam=O['CAM_'+n]; S.camera=cam; action(POSE[n]) if n in POSE else stand() if n in orth else rest(); print('shot',n)
         if n in FULL:
             az,el,lens,mg=FULL[n]; az+=head_yaw() if n=='hero' else 0; ortho(lens is None); P=points(1); fit(cam,P,az,el,mg); settle(cam,P)
             focus(cam,n,eye_point())
@@ -122,7 +128,7 @@ def reel():
         if act: 
             action(act); P=[]
             for f in fr[::max(1,len(fr)//8)]+[fr[-1]]: S.frame_set(f); P.append(points(6))
-            P=np.vstack(P); az,el={'Idle':(8,9),'Curious':(8,9),'Sit':(-17,7),'Fly':(24,6),'WingFold':(16,14)}.get(nm,(58,9)); fit(cam,P,az,el,1.12); check(cam,P,nm); settle(cam,P)      # angles at which no wing tip hangs under the chin
+            P=np.vstack(P); az,el={'Idle':(8,9),'Curious':(8,9),'Sit':(-17,7),'Fly':(14,-3),'WingFold':(16,14)}.get(nm,(58,9)); fit(cam,P,az,el,1.12); check(cam,P,nm); settle(cam,P)      # angles at which no wing tip hangs under the chin
         else: 
             rest(); P=points(6)
             r=np.abs(P[:,:2]).max(); z=P[:,2].max(); ring=np.array([[r*math.cos(t),r*math.sin(t),h] for t in np.linspace(0,6.28,24) for h in(0,z)])   # constant distance while turning

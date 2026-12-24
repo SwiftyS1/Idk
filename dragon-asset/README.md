@@ -59,6 +59,7 @@ Automatic check of the final files (`out/QC.md`): **198 passed, 0 failed.** No l
 - **Viewer:** tested in a simulated phone and desktop browser, light and dark: all 8 animations stay in view, and touch, pinch, keyboard, sliders and tapping the dragon work.
 
 ### Choices to know about
+- In the front, side and rear pictures the tail is held up. Hanging down, it shows between the legs from the front. `rig_pose.png` shows the true rest pose.
 - In `Sit`, the thigh bones grow to 1.33 times their size. The folded leg then forms the big round haunch of the drawing. A larger value looks even closer to the drawing, but stretches the scales past their limit.
 - 70 scales were left out where joints fold, because they sank into the skin there or were left standing alone. The skin shows in those spots.
 - The feet and ankles have no scales, for the same reason.
