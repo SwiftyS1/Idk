@@ -14,36 +14,43 @@ def flat(c,u): return np.broadcast_to(c,u.shape+(3,)).copy()
 def nrm(h,Su,Sv):
     """tangent normal from height h in scene units; Su,Sv = physical size of the 0..1 UV range"""
     H,W=h.shape; gy,gx=np.gradient(h); n=np.stack([-gx*W/Su,-gy*H/Sv,np.ones_like(h)],-1); return n/np.linalg.norm(n,axis=-1,keepdims=True)*.5+.5
+def grain(w,h,cx,cy,seed,s=1.):
+    """soft noise that tiles in u after the sweep fold: cx,cy = cells across"""
+    from scipy.ndimage import zoom
+    r=np.random.default_rng(seed).random((cy+4,cx+4)); a=zoom(r,(h/cy,w/cx),order=3)[:h,:w]; return ((a-a.mean())/a.std()*s).clip(-2.5,2.5)
 def t_horn(n=1024):
     u,v=uvg(n,n); wob=.004*np.sin(4*np.pi*u)+.0025*np.sin(12*np.pi*u+1.3); a=np.clip((.80-v)/.45,0,1)*st(.0,.06,v)      # same fade as the modelled ridges
-    ring=np.sin((v+wob)*2*np.pi*13); fine=np.sin((v+wob*1.6)*2*np.pi*39); lg=np.sin(28*np.pi*u+2*np.sin(v*7))      # 13 rings = the modelled ones
-    c=mx(flat(hc('CDBB9C'),u),HORN,st(.0,.35,v)); c=mx(c,hc('F6EEDF'),st(.55,1,v)*.75)
-    c=mx(c,hc('A8967F'),st(-.2,1,-ring)*a*.13); c=mx(c,hc('FBF5E8'),st(.0,1,ring)*a*.12); c=mx(c,hc('BFAF97'),st(.2,1,-fine)*a*.05); c=mx(c,hc('D8CAB0'),st(.4,1,lg)*.10)
-    return c,.30+.04*st(0,1,-ring)*a-.08*st(.6,1,v),nrm(.00012*fine*a+.0006*lg*(1-v),.45,.95)
+    ring=np.sin((v+wob)*2*np.pi*13); fine=np.sin((v+wob*1.6)*2*np.pi*52+.9*np.sin(v*31)); lg=np.sin(28*np.pi*u+2*np.sin(v*7)); fib=grain(n,n,84,7,3); cl=grain(n,n,5,9,8); tip=st(.62,.97,v)      # 13 rings = the modelled ones
+    c=mx(flat(hc('CDB899'),u),HORN,st(.0,.32,v)); c=mx(c,hc('F8F1E4'),st(.50,1,v)*.80); c=mx(c,hc('D9C6B4'),st(.2,1.6,cl)*.35*(1-tip)); c=mx(c,hc('F3E9DA'),st(.2,1.6,-cl)*.30)
+    c=mx(c,hc('9C8876'),st(-.1,1,-ring)**1.4*a*.30); c=mx(c,hc('FDF8EE'),st(.1,1,ring)*a*.26); c=mx(c,hc('B9A78F'),st(.1,1,-fine)*a*.10)
+    c=mx(c,hc('BCA98E'),st(.3,2.2,fib)*.30*(1-tip)); c=mx(c,hc('FBF4E7'),st(.4,2.2,-fib)*.22*(1-tip)); c=mx(c,hc('D8CAB0'),st(.4,1,lg)*.07*(1-tip)); c=mx(c,VIO,(1-st(0,.05,v))*.22)
+    return c,.37+.06*st(0,1,-ring)*a+.025*fib*(1-tip)-.21*tip,nrm(.00016*fine*a+.00016*fib*(1-tip)*st(0,.08,v)+.0004*lg*(1-v),.45,.95)
 def t_spike(n=1024):
-    u,v=uvg(n,n); e=np.exp(-((u-.25)/.045)**2); keel=np.exp(-(np.minimum(u,np.abs(.5-u))/.035)**2); fl=np.sin(2*np.pi*(16*u+.6*v))
-    c=mx(flat(PEARL,u),SILVER,st(.10,.60,v)*.8); c=mx(c,LAV,st(.5,1,v)*.85); c=mx(c,VIO,st(.78,1,v)*.35)
-    c=mx(c,PEARL,e*.55*(1-.5*v)); c=mx(c,ICE,keel*.35*st(.2,.7,v)); c=mx(c,VIO,st(.5,1,-fl)*.10)
-    return c,.40-.08*keel+.03*st(.5,1,-fl),nrm(.0009*keel+.0004*fl*(1-e),.22,.25)
+    u,v=uvg(n,n); e=np.exp(-((u-.25)/.045)**2); keel=np.exp(-(np.minimum(u,np.abs(.5-u))/.035)**2); fl=np.sin(2*np.pi*(16*u+.6*v)); fl2=np.sin(2*np.pi*(37*u-.5*v)+1.7*np.sin(9*v)); cl=grain(n,n,6,4,12)
+    c=mx(flat(PEARL,u),SILVER,st(.08,.55,v)*.72); c=mx(c,LAV,st(.32,.80,v)*.78); c=mx(c,hc('A9BFE2'),st(.55,.85,v)*.66); c=mx(c,ICE,st(.68,.97,v)*.85)      # pearl root, lavender body, icy tip
+    c=mx(c,hc('F6E9F0'),st(.2,1.8,cl)*.18*(1-st(.5,.8,v))); c=mx(c,hc('FAF8FC'),e*.50*(1-.4*v)); c=mx(c,ICE,keel*.45*st(.15,.6,v)); c=mx(c,VIO,st(.35,1,-fl)*.16*(1-st(.75,1,v))+st(.5,1,-fl2)*.06); c=mx(c,VIO,(1-st(.0,.20,v))*.16)
+    return c,.41-.09*keel+.03*st(.5,1,-fl)-.08*st(.75,1,v),nrm(.0009*keel+.0004*fl*(1-e)+.00010*fl2*(1-e),.22,.25)
 def t_wingbone(n=1024):
-    u,v=uvg(n,n); end=1-st(0,.16,v)*st(0,.16,1-v); und=.5-.5*np.cos(4*np.pi*u)
+    u,v=uvg(n,n); end=1-st(0,.16,v)*st(0,.16,1-v); und=.5-.5*np.cos(4*np.pi*u); cl=grain(n,n,5,8,21)
     wr=np.sin(2*np.pi*(46*v+.35*np.sin(4*np.pi*u))); sc=np.sin(24*np.pi*u+np.pi*np.floor(v*30))*np.sin(np.pi*((v*30)%1))
-    c=mx(flat(PEARL,u),SILVER,.30+.25*und); c=mx(c,LAV,end*.45); c=mx(c,VIO,st(.3,1,-wr)*end*.22); c=mx(c,SILVER*.93,st(0,1,-sc)*.16*(1-end)); c=mx(c,hc('FBFAFD'),st(.3,1,sc)*.30*(1-end))
-    return c,.42+.05*end,nrm(.0005*wr*end+.0005*sc*(1-end),.20,.70)
+    c=mx(flat(PEARL,u),SILVER,.20+.28*und); c=mx(c,hc('F6EBF1'),st(.0,1.8,cl)*.35); c=mx(c,hc('DDE6F6'),st(.0,1.8,-cl)*.35); c=mx(c,LAV,end*.50+.15*und); c=mx(c,VIO,st(.3,1,-wr)*end*.24); c=mx(c,SILVER*.93,st(0,1,-sc)*.18*(1-end)); c=mx(c,hc('FBFAFD'),st(.3,1,sc)*.32*(1-end))
+    return c,.41+.05*end-.03*(1-und),nrm(.0005*wr*end+.0005*sc*(1-end),.20,.70)
 def t_scale(n=512):
     A=[]
-    for t in np.random.default_rng(5).permutation(np.linspace(0,1,8)):           # tile order k = col + 4*row, row 0 = low v
+    for k_,t in enumerate(np.random.default_rng(5).permutation(np.linspace(0,1,8))):           # tile order k = col + 4*row, row 0 = low v
         a=(np.arange(n)+.5)/n; u,v=np.meshgrid((a-.03)/.94,(a-.02)/.96); u=np.clip(u,0,1); v=np.clip(v,0,1)      # undo the atlas gutter of remap()
-        x=(u-.5)*2; ang=np.arctan2(x,v+.35); rad=np.hypot(x*.8,v+.12); ray=np.sin(ang*26); gr=np.sin(13*np.pi*rad); keel=np.exp(-(x/.16)**2)*st(.05,.35,v)*(1-st(.75,1,v)); rim=st(.62,.80,np.maximum(v,np.abs(x)*.82))
-        base=mx(flat(PEARL,u),mx(SILVER[None],PEARL,np.array([.30]))[0],np.full_like(u,.24*t))      # pearl body, slight tonal variety
-        c=mx(base,SILVER,(1-st(.05,.50,v))*.62); c=mx(c,VIO,(1-st(.0,.22,v))*.30); c=mx(c,hc('FAF8FC'),keel*.45)
-        c=mx(c,SILVER,st(.35,1,-gr)*.12*(1-rim)); c=mx(c,ICE,rim*.10*st(.3,.7,v)); c=mx(c,mx(SILVER[None],VIO,np.array([.45]))[0],st(.90,1,np.maximum(v,np.abs(x)*.96))*.55)
-        A.append((c,.31+.06*st(0,1,-gr)-.06*keel+.05*t,nrm(.0009*keel+.00010*gr*(1-rim),.055,.075)))
+        x=(u-.5)*2; ang=np.arctan2(x,v+.35); rad=np.hypot(x*.8,v+.12); gr=np.sin(13*np.pi*rad); keel=np.exp(-(x/.16)**2)*st(.05,.35,v)*(1-st(.75,1,v)); m=np.maximum(v,np.abs(x)*.94); rim=np.exp(-((m-.80)/.075)**2)*st(.25,.6,v)
+        ray=np.sin(ang*34+1.3*np.sin(rad*9+k_))*st(.18,.5,v)*(1-st(.7,.85,m))
+        base=mx(flat(PEARL,u),mx(hc('F5EDF1')[None],hc('E4ECF8'),np.array([t]))[0],np.full_like(u,.55))      # mother-of-pearl: each scale leans to rose or blue
+        c=mx(base,SILVER,(1-st(.05,.55,v))*.66); c=mx(c,VIO,(1-st(.0,.24,v))*.34); c=mx(c,hc('FCF9F6'),keel*.50+.22*st(.35,.7,v)*(1-np.abs(x)))
+        c=mx(c,SILVER,st(.35,1,-gr)*.10*(1-rim)+st(.3,1,-ray)*.12); c=mx(c,ICE,st(.52,.80,v)*(1-.55*np.abs(x))*.42); c=mx(c,hc('FDFDFF'),rim*.62)      # icy tip, thin satin rim
+        c=mx(c,mx(SILVER[None],VIO,np.array([.50]))[0],st(.90,1,m)*.60)
+        A.append((c,.37+.05*st(0,1,-gr)-.05*keel+.05*t-.14*rim,nrm(.0009*keel+.00010*gr*(1-rim)+.00007*ray+.0005*rim,.055,.075)))
     return tuple(np.concatenate([np.concatenate([A[r*4+k][j] for k in range(4)],1) for r in range(2)],0) for j in range(3))
 def t_plate(n=1024):
     u,v=uvg(n,n); x=np.abs(u-.5)*2; bow=v+.05*x**2; ln=np.sin(2*np.pi*(9*bow+.12*np.sin(3*np.pi*(u-.5)+np.pi/2))); a=st(.12,.3,v)*(1-st(.72,.86,v))
     c=mx(flat(hc('E2D0B0'),u),IVORY,st(0,.42,v)); c=mx(c,hc('FFF8EA'),np.exp(-((bow-.58)/.16)**2)*(1-x**2)*.65); c=mx(c,CHAMP,np.exp(-((bow-.86)/.075)**2)*.80)
-    c=mx(c,hc('E6CFA4'),st(.35,1,-ln)*a*.12); c=mx(c,mx(IVORY[None],PEARL,np.array([.7]))[0],st(.72,1,x)*.75); c=mx(c,hc('C6AE88'),st(.94,1,v)*.6)
+    c=mx(c,hc('E6CFA4'),st(.35,1,-ln)*a*.12); c=mx(c,hc('F7E6D8'),(1-st(.15,.55,v))*.25*(1-x**2)); c=mx(c,mx(IVORY[None],PEARL,np.array([.40]))[0],st(.45,.98,x)*.94); c=mx(c,hc('C6AE88'),st(.94,1,v)*.6*(1-.75*st(.6,1,x)))      # sides fade into the cream of the skin (materials.CREAM)
     return c,.36-.08*np.exp(-((bow-.86)/.09)**2)+.04*st(.2,1,-ln)*a,nrm(.00018*ln*a*(1-x**4),.34,.11)
 def veins(W,H,seed=7):
     """tapered, branching veins that leave the bones and never cross into the next panel"""
@@ -61,11 +68,12 @@ def veins(W,H,seed=7):
     return gaussian_filter(np.asarray(im.resize((W,H),Image.LANCZOS),float)/255,.8*W/2048)
 def t_membrane(W=2048,H=1024):
     u,v=uvg(W,H); t=(u*5)%1; k=np.round(u*5); dist=np.abs(u*5-k); sg=np.array([1,1,1,1,.45,.35])[k.astype(int)]      # the last two edges carry no strut
-    near=np.exp(-(dist/.13)**1.5)*sg; tight=np.exp(-(dist/.045)**2)*sg; root=1-st(0,.30,v); vn=veins(W,H); soft=gaussian_filter(vn,7*W/2048)
-    m=np.sin(np.pi*t); fold=np.sin(6*np.pi*t+.8*np.sin(3*v))*m*st(.25,.9,v); edge=st(.955,.995,v)                      # m=0 on the bones: no seam there
-    c=mx(flat(LAV,u),hc('DCD3E8'),m**1.5*st(.1,.75,v)*.70); c=mx(c,VIO,near*.50+root*.35); c=mx(c,hc('766D92'),tight*.40); c=mx(c,hc('B3A7C9'),st(.2,1,-fold)*.35)
-    c=mx(c,hc('A493BE'),soft*.55); c=mx(c,VIO,vn*.62); c=mx(c,hc('E9E3F1'),st(.80,.95,v)*.25); c=mx(c,VIO,edge*.45)
-    return c,.46-.05*vn+.05*root,nrm(.0010*vn+.0022*fold,1.9,.85)
+    near=np.exp(-(dist/.17)**1.4)*sg; tight=np.exp(-(dist/.050)**2)*sg; root=1-st(0,.34,v); s_=W/2048; vn=veins(W,H); v2=veins(W,H,23); soft=gaussian_filter(vn,9*s_); mid=gaussian_filter(vn,2.2*s_); deep=gaussian_filter(v2,5*s_)      # crisp vein, its halo, and a second blurred layer below
+    m=np.sin(np.pi*t); fold=np.sin(6*np.pi*t+.8*np.sin(3*v))*m*st(.25,.9,v); edge=st(.955,.995,v); cl=grain(W,H,16,7,31)*m                      # m=0 on the bones: no seam there
+    c=mx(flat(LAV,u),hc('E2D9EC'),m**1.4*st(.1,.75,v)*.80); c=mx(c,hc('E9D5E4'),st(.0,1.8,cl)*.30); c=mx(c,hc('CBD3EC'),st(.0,1.8,-cl)*.30)
+    c=mx(c,VIO,near*.60+root*.42*(1-.4*near)); c=mx(c,hc('6F6690'),tight*.55); c=mx(c,hc('B3A7C9'),st(.2,1,-fold)*.35)
+    c=mx(c,hc('A596C4'),deep*.55); c=mx(c,hc('A08FBE'),soft*.75); c=mx(c,hc('8A7EAA'),mid*.38); c=mx(c,hc('7C709B'),vn*.40); c=mx(c,hc('EDE8F5'),st(.80,.95,v)*.30); c=mx(c,VIO,edge*.45)
+    return c,.45-.05*mid+.05*root,nrm(.0009*mid+.0004*deep+.0022*fold,1.9,.85)
 def tex_parts(out=None):
     out=out or OUT; os.makedirs(out,exist_ok=True)
     wr=lambda n,a:Image.fromarray((np.clip(a,0,1)*255+.5).astype(np.uint8)[::-1]).save(f'{out}/{n}.png',compress_level=7)

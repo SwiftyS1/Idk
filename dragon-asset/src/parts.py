@@ -44,6 +44,19 @@ def blade(p,d,L,w,t,curl=(0,0,0),side=(1,0,0),n=9,seg=8,base=.72):
     pr=np.where(s<.3,base+(1-base)*np.sin(s/.3*np.pi/2),np.cos((s-.3)/.7*np.pi/2)**.85); pr=np.maximum(pr,.03)
     ref=np.cross(d,nz(np.array(side,float))); return sweep(P,t*pr,w*pr,ref=ref,seg=seg,cap0=True)
 
+class Skin:
+    """the finished body mesh (what build.py loads), for parts that must meet the real skin and not just the sculpt grid"""
+    def __init__(s,path=None):
+        import os,bpy; from mathutils.bvhtree import BVHTree; import scipy.sparse as sp
+        q=np.load(path or os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','data','body_quads.npz')); v=q['v'].copy(); lo,top=v[:,2].min(),.06; k=v[:,2]<top
+        if lo<0: v[k,2]=(v[k,2]-lo)/(top-lo)*top      # same flat soles as base.py
+        F=[[int(i) for i in f if i>=0] for f in q['f']]; s.v=v; s.t=BVHTree.FromPolygons(v.tolist(),[(f[0],f[i],f[i+1]) for f in F for i in range(1,len(f)-1)])
+        e=np.array([(f[i],f[i-1]) for f in F for i in range(len(f))]); A=sp.coo_matrix((np.ones(len(e)*2),(np.r_[e[:,0],e[:,1]],np.r_[e[:,1],e[:,0]])),(len(v),)*2).tocsr(); A.data[:]=1; s.A=sp.diags(1/np.asarray(A.sum(1)).ravel())@A
+    def gap(s,p):
+        """signed distance to the skin, positive outside"""
+        o=np.empty(len(p))
+        for i,x in enumerate(np.asarray(p).tolist()): h,n,_,d=s.t.find_nearest(x); o[i]=d if sum((x[k]-h[k])*n[k] for k in range(3))>=0 else -d
+        return o
 # ------------------------------------------------------------------ landmarks for the wings (left side)
 S=np.array([.165,-.03,1.02]); E_=np.array([.44,.15,1.29]); W=np.array([.74,.05,1.60])
 FING=[[W,(1.22,.02,1.80),(1.58,.16,1.52),(1.66,.26,1.10)],[W,(1.02,.12,1.62),(1.27,.24,1.24),(1.30,.36,.86)],
@@ -150,38 +163,67 @@ def horns():
     P_=Part(); s=np.linspace(0,1,64); P=bez([H+np.array(q) for q in[(.185,.09,.28),(.225,.17,.53),(.40,.38,.52),(.53,.37,.74)]],64)
     r=(.122*(1-s)+.046*s)*(1+.021*np.sin(s*np.pi*2*13)*np.clip((.80-s)/.45,0,1)*ss(s/.06)); r=r*np.where(s>.88,np.sqrt(np.maximum(1-((s-.88)/.124)**2,.05)),1)
     v,f,uv=sweep(P,r,seg=20,cap0=True); P_.add(v,f,uv,0,{'head':1.}); return P_.mirror()
+def spine_blade(P,p,d,L,w,t,curl,side=(1,0,0),n=9,seg=12,w8=None):
+    v,f,uv=blade(p,d,L,w,t,curl=curl,side=side,n=n,seg=seg)
+    o=[0,6,1,5,7,11,3,9] if seg==12 else list(range(0,16,2)); o+=[i for i in range(len(v)) if i not in o]      # rig.py places a spike by its first 8 vertices: keep them centred on the root
+    r=np.argsort(o); P.add(v[o],[tuple(r[i] for i in q) for q in f],uv[o],0,w8)
 def spikes(g):
-    P=Part(); h=lambda y,z=.0:g.ray(H+[0,y,.0],[0,0,1.],.8)[0]
-    for i,(y,L,w,dy,cz) in enumerate([(-.150,.20,.066,.95,.45),(-.050,.30,.086,1.05,.45),(.060,.33,.090,1.25,.38),(.165,.28,.080,1.6,.20),(.255,.21,.062,2.4,-.1)]):
-        p=H+[0,y,h(y)-.025-.035*(i==0)]; v,f,uv=blade(p,(0,dy,1),L,w,.036,curl=(0,.30,cz)); P.add(v,f,uv,0,{'head':1.})
-    for x,y,L in[(.070,-.03,.24),(.085,.09,.26)]:
+    P=Part(); h=lambda y,z=.0:g.ray(H+[0,y,.0],[0,0,1.],.8)[0]; hd={'head':1.}
+    # crest: locks fan out from upright to swept back, so each tip stands clear of the lock behind it
+    for y,L,w,dy,cy,cz in[(-.165,.190,.046,.42,.42,.05),(-.085,.295,.060,.62,.46,.05),(.015,.345,.068,.92,.44,.10),(.125,.300,.064,1.35,.36,.10),(.225,.225,.052,2.1,.25,.02)]:
+        spine_blade(P,H+[0,y,h(y)-.030],(0,dy,1),L,w,.030,(0,cy,cz),n=16,seg=16,w8=hd)
+    for x,y,L,o_ in[(.078,-.055,.20,.45),(.098,.065,.24,.42)]:
         for sg in(1,-1):
-            o=H+[sg*x,y,0]; p=o+[0,0,g.ray(o,[0,0,1.],.8)[0]-.052]; v,f,uv=blade(p,(sg*.35,1.15,1),L,.060,.030,curl=(sg*.1,.25,.4)); P.add(v,f,uv,0,{'head':1.})
+            o=H+[sg*x,y,0]; p=o+[0,0,g.ray(o,[0,0,1.],.8)[0]-.040]; spine_blade(P,p,(sg*o_,.85 if y<0 else 1.35,1),L,.046,.024,(sg*.12,.38,.10),n=14,seg=16,w8=hd)
     # cheek ruff
     for a,L in[(8,.15),(-18,.21),(-44,.20)]:      # any lower and the spike lands on the neck instead of the jaw
         for sg in(1,-1):
             r=np.radians(a); o=H+[0,.165-.02*(a<-40),-.10]; d=np.array([sg*np.cos(r),0,np.sin(r)]); p=o+d*(g.ray(o,d,.7)[0]-.055)
-            v,f,uv=blade(p,(sg*.55*np.cos(r),1,.35*np.sin(r)-.15),L,.036,.015,curl=(sg*.35,0,-.1),side=np.cross([0,1,0],d)); 
-            v,f,uv=blade(p,(sg*1.05*np.cos(r),1,.5*np.sin(r)-.05),L+.035,.044,.018,curl=(sg*.3,0,-.1),side=d); P.add(v,f,uv,0,{'head':1.})
+            spine_blade(P,p,(sg*1.05*np.cos(r),1,.5*np.sin(r)-.05),L+.035,.044,.018,(sg*.3,0,-.1),side=d,n=12,w8=hd)
     # dorsal line: neck, back, tail
     ax=[np.array(x[:3]) for x in NECK[::-1]]+[np.array([0,.05,.66])]+[np.array(x[:3]) for x in TAIL]; ax=catmull(ax,14); 
     L=np.r_[0,np.cumsum(np.linalg.norm(np.diff(ax,axis=0),axis=1))]; T=nz(np.gradient(ax,axis=0)); s=.13
     while s<L[-1]-.10:
         o=np.array([np.interp(s,L,ax[:,k]) for k in range(3)]); t=nz(np.array([np.interp(s,L,T[:,k]) for k in range(3)])); d=np.cross([1,0,0],t); d=nz(d*(1 if d[1]*.5+d[2]>0 else -1))
         u=s/L[-1]; sz=.075+.030*np.sin(np.pi*min(1,u*1.25))-.030*max(0,(u-.6)/.4); k=g.ray(o,d,.6)[0]
-        v,f,uv=blade(o+d*(k-.014),d+t*.85,sz*1.25,sz*.42,sz*.19,curl=t*.35); P.add(v,f,uv,0,None); s+=sz*1.18
+        spine_blade(P,o+d*(k-.014),d+t*.85,sz*1.25,sz*.42,sz*.19,t*.35); s+=sz*1.18
     return P
 def tailtip():
-    P=Part(); p=np.array(TAIL[-1][:3]); d=nz(np.array([0,.92,.30])); w={'tail7':1.}
-    for a,L,wd in[(0,.40,.075),(34,.32,.066),(-34,.32,.066),(66,.21,.050),(-66,.21,.050)]:
-        r=np.radians(a); dd=nz(d*np.cos(r)+np.array([np.sin(r),0,.10])); v,f,uv=blade(p-d*(.035+.03*(a!=0)),dd,L,wd,.012,curl=np.array([-np.sin(r)*.25,.05,.28]),side=np.cross(dd,[np.cos(r),-np.sin(r),0]),n=13,base=.35); P.add(v,f,uv,0,w)
-    v,f,uv=blade(p-d*.05,d*.75+np.array([0,0,1.]),.27,.058,.012,curl=np.array([0,.45,-.05]),n=13,base=.35); P.add(v,f,uv,0,w)
-    return P
-def claws():
-    P=Part()
+    """small bat-like fin: a cupped fan of ribs with skin between them, one closed solid"""
+    P=Part(); p=np.array(TAIL[-1][:3]); d=nz(np.array([0,.92,.30])); n=np.array([0,-d[2],d[1]]); c0=p-d*.045
+    ang=np.radians([-100,-66,-33,0,33,66,100]); Lr=np.array([.17,.265,.345,.405,.345,.265,.17]); sub=[0,.07,.18,.32,.5,.68,.82,.93]; J=np.array([.03,.10,.17,.25,.34,.44,.54,.64,.74,.83,.905,.96,.988,1.])
+    col=[(-1,0.)]+[(k,t) for k in range(6) for t in sub]+[(5,1.),(6,0.)]; top=[];bot=[];UV=[]
+    for k,t in col:
+        rib=k<0 or k>5; a=(ang[0]-.055 if k<0 else ang[6]+.055) if rib else ang[k]*(1-t)+ang[k+1]*t
+        L=Lr[0]*.90 if rib else (Lr[k]*(1-t)+Lr[k+1]*t)*(1-.25*np.sin(np.pi*t)**.75)
+        for j in J:
+            r=j*L; l=r*np.sin(a); q=c0+d*r*np.cos(a)+np.array([1.,0,0])*l*.86+n*(.72*(np.sqrt(l*l+.035**2)-.035)+.62*r*r)
+            dist=r*(9 if rib else min(t*(ang[k+1]-ang[k]),(1-t)*(ang[k+1]-ang[k]))); b=np.exp(-(dist/.0085)**2)
+            h=(.0032+.0075*b*(1-.62*j)+.017*np.exp(-(r/.055)**2))*np.sqrt(max(0,1-max(0,(j-.86)/.14)**2)); h*=0 if rib or j<.05 or j==1 else 1
+            e=nz(np.array([-.72*np.sign(l)*min(1,abs(l)/.035),0,0])+n-d*1.1*r); top.append(q+e*h); bot.append(q-e*h); UV.append((.25 if rib else .25-.15*np.sin(np.pi*t)**.6,min(.93,.04+.90*j*(1-.10*b))))
+    R=len(J); C=len(col); idx=np.arange(C*R).reshape(C,R); V=list(top); U=list(UV); ib=idx.copy()
+    for c in range(1,C-1):
+        for j in range(1,R-1): ib[c,j]=len(V); V.append(bot[idx[c,j]]); U.append(UV[idx[c,j]])      # border vertices are shared by both sides
+    f=[(I[c,j],I[c+1,j],I[c+1,j+1],I[c,j+1])[::s_] for I,s_ in((idx,1),(ib,-1)) for c in range(C-1) for j in range(R-1)]
+    P.add(V,f,U,0,{'tail7':1.}); return P
+def claws(sk):
+    """claws with a rounded cuticle roll that follows the line where the horn leaves the skin of the toe"""
+    P=Part(); seg=28; th=np.arange(seg)/seg*2*np.pi; c_,s_=np.cos(th),np.sin(th)
     for T,b,k in((FT,'foretoe',1),(HT,'hindtoe',1.08)):
         for i,(o,kn,t) in enumerate(T):
-            d=nz((t-kn)*[1,1,0]); v,f,uv=blade(t-d*.012*k+[0,0,.004],d+[0,0,-.12],.122*k,.030*k,.026*k,curl=(0,0,-.32),base=.92); v[:,2]=np.maximum(v[:,2],.002); P.add(v,f,uv,0,{f'{b}{i+1}.L':1.})
+            d=nz((t-kn)*[1,1,0]); p=t-d*.012*k+[0,0,.004]; dd=nz(d+[0,0,-.12]); L=.122*k; U=nz(np.cross(dd,[0,0,1.])); W=np.cross(U,dd)
+            def at(s,off=0.):      # s, off: one value per column
+                pr=np.where(s<.3,.92+.08*np.sin(np.clip(s,-.3,.3)/.3*np.pi/2),np.cos((np.maximum(s,.3)-.3)/.7*np.pi/2)**.80); pr=np.maximum(pr,.045)
+                q=p+np.outer(s*L,dd)+np.outer(np.maximum(s,0)**2*L*-.32,[0,0,1.])+np.outer((.026*k*pr+off)*c_,U)+np.outer((.030*k*pr+off)*s_,W); q[:,2]=np.maximum(q[:,2],.002); return q
+            S_=np.linspace(-.25,.62,60); G=np.stack([sk.gap(at(np.full(seg,x))) for x in S_]); se=np.array([S_[np.where(G[:,j]<0)[0].max()] if (G[:,j]<0).any() else -.05 for j in range(seg)])
+            H_=np.stack([1+0*th,c_,s_],1); se=np.clip(se,-.12,.40); fit=H_@np.linalg.lstsq(H_,se,rcond=None)[0]; se=fit+max(0,np.sort(se-fit)[-3])+.008      # one smooth ring, just clear of the skin all around
+            se=np.clip(se,-.1,.5); mm=.001/L; rows=[(-24,-.0045),(-6,-.0004),(-3,.0007),(0,.0013),(3,.0014),(6,.0010),(9,.0004),(12,0.)]
+            R=[at(se+a*mm,o_) for a,o_ in rows]; s0=se+12*mm; vs=[s0*0+.60+.006*q for q in range(8)]      # upper part of the horn map: rings only at the root, polished tip
+            for q in np.linspace(0,1,9)[1:]: s=s0+(1-s0)*q**.9; R.append(at(s)); vs.append(.65+.33*q+0*s0)
+            n=len(R); v=np.vstack(R+[at(np.ones(seg)).mean(0)[None]+nz(dd+[0,0,-.64])*.0014*k,R[0].mean(0)[None]]); uv=[(j/seg if j<=seg/2 else 1-j/seg,vs[r][j]) for r in range(n) for j in range(seg)]+[(.25,.995),(.25,.005)]
+            f=[(r*seg+j,r*seg+(j+1)%seg,(r+1)*seg+(j+1)%seg,(r+1)*seg+j) for r in range(n-1) for j in range(seg)]+[((n-1)*seg+j,(n-1)*seg+(j+1)%seg,n*seg) for j in range(seg)]+[((j+1)%seg,j,n*seg+1) for j in range(seg)]
+            f=f if np.einsum('ij,ij->',v[[q[0] for q in f]]-v.mean(0),np.cross(v[[q[1] for q in f]]-v[[q[0] for q in f]],v[[q[2] for q in f]]-v[[q[0] for q in f]]))>0 else [q[::-1] for q in f]
+            v[:,2]=np.maximum(v[:,2],.002); P.add(v,f,uv,0,{f'{b}{i+1}.L':1.})
     return P.mirror()
 TRIM=.12      # stop plates this far (share of half width) before the leg
 def plates(g,trim=True):
@@ -221,7 +263,13 @@ def plates(g,trim=True):
         c=np.cross(X[f[40][1]]-X[f[40][0]],X[f[40][2]]-X[f[40][0]]); f=f if c@N[f[40][0]]>0 else [q[::-1] for q in f]
         P.add(X,f,UV,0,None)
     P.ends=E; return P
-def scales(g,platev):
+# where the skin folds hard while walking, running, jumping or sitting (cm, left side): scales lie almost flat there instead of being swallowed
+CREASE=np.array([20,27,29,20,46,32,21,23,29,21,51,33,22,25,26,22,29,26,23,8,46,23,18,28,23,21,27,24,-2,49,24,15,31,24,23,24,24,45,29,24,56,36,25,2,49,25,19,25,25,49,30,26,0,52,26,8,50,26,12,46,26,13,34,26,15,27,26,26,22,27,-5,52,27,4,53,27,22,22,27,53,32,27,60,39,28,-3,56,28,3,67,28,9,54,28,12,30,28,12,70,28,13,50,29,-33,40,29,-13,34,29,-4,64,29,18,23,29,24,20,30,-33,44,30,-8,46,30,11,34,30,13,27,30,13,65,31,-8,42,31,-8,51,31,11,38,31,17,69,31,20,21,31,50,31,31,52,25,31,57,36,32,11,30,32,15,24,33,-34,33,33,-33,48,33,-10,37,33,-10,55,33,13,42,33,17,23,34,-8,46,34,11,34,34,12,27,34,25,19,34,52,34,34,59,40,35,-33,36,35,-33,53,35,-32,44,35,20,21,36,-10,50,36,-9,41,36,11,31,36,15,25,36,22,20,36,48,32,36,53,38,37,-18,27,37,27,19,37,51,25,38,-13,54,38,13,28,38,18,23,38,25,20,38,47,27,38,48,35,39,-10,45,39,44,31,40,12,34,40,22,22,41,-15,38,41,-13,49,41,27,22,41,44,26,42,15,30,43,24,24,44,19,27,44,23,26,9999,9999,9999]).reshape(-1,3)/100
+# ... and none at all where a scale would bridge the two sides of a fold and lift off
+DROP=np.array([24,23,24,25,49,30,27,1,72,27,53,32,27,60,39,33,-10,55,34,59,40,36,48,32,9999,9999,9999]).reshape(-1,3)/100
+# measured on the finished rig, in mm: every action for lift, all but Run for sinking. shortcut: these spots fit this scale layout only, measure again after changing it
+DROP=np.vstack([DROP,np.array([310,-337,366,292,-343,333,313,-354,302,305,564,357,217,402,290,369,-117,374,203,457,321,314,503,312,263,474,242,330,-331,400,289,-60,594,297,-78,464,258,-70,477,238,272,236,238,564,360]).reshape(-1,3)/1000])
+def scales(g,platev,sk):
     """individually modelled shingle scales on staggered rings, snapped to the surface"""
     from scipy.spatial import cKDTree
     pt=cKDTree(platev); ch=[]
@@ -229,24 +277,16 @@ def scales(g,platev):
     fl=[FL[k] for k in('shoulder','elbow','wrist')]; h,kn,hk=[np.array(HL[k]) for k in('hip','knee','hock')]
     body=[(0,-.42,.92),(0,-.22,.80),(0,.05,.66),(0,.30,.64),(0,.52,.60)]
     ch.append(('fore',sp([np.array(fl[0])+[0,0,.13],fl[0],fl[1],fl[2],np.array(fl[2])-[0,.02,.035]]),13,None,(1,0,0),112,.0))
-    ch.append(('hind',sp([h+[.0,.10,.20],h+[.03,0,0],kn,(kn+hk)/2]),17,None,(1,0,0),108,.0))
-    ch.append(('hock',sp([(kn+hk)/2,hk,hk+[0,-.06,-.05]]),11,None,(1,0,0),108,.0))
+    ch.append(('hind',sp([h+[.0,.10,.20],h+[.03,0,0],kn,(kn+hk)/2]),17,None,(1,0,0),158,.0))
+    ch.append(('hock',sp([(kn+hk)/2,hk,hk+[0,-.06,-.05]]),11,None,(1,0,0),150,.0))
     ch.append(('tail',sp(TAIL),16,None,(0,0,1),128,.0)); ch.append(('body',sp(body),26,None,(0,0,1),94,.0)); ch.append(('neck',sp(NECK[::-1]),17,None,(0,1,0),106,.0))
     ch.append(('skull',sp([H+[0,.02,-.02],H+[0,.24,-.08],H+[0,.34,-.17],H+[0,.33,-.24]],10),40,None,(0,0,1),122,.0))
     P=Part(); acc=[]; accs=[]; accv=[]
     def put(X,t,size): acc.append(np.array(X,float)); accs.append(float(size)); accv.append(np.array(t,float))
     joints=np.array([FL['shoulder'],HL['hip'],HL['knee'],HL['hock'],FL['elbow'],[0.,-.30,.95],[0,-.46,1.22]])
-    def make(X,t,size):
-        ln=np.interp((np.linalg.norm(joints-np.abs(X)*[1,0,0]-X*[0,1,1],axis=1)).min(),[.16,.34],[.98,1.14])      # shorter where the skin bends
-        n_=g.grad(X[None])[0]; v_=nz(t-n_*(t@n_)); u_=np.cross(n_,v_)
-        # shield: rows along v
-        vv=np.array([-.55,-.15,.25,.55,.74,.76]); hw=np.array([.46,.56,.55,.40,.17,.165]); ht=np.array([.0,.050,.088,.105,.100,-.06]); V=[];UV=[]
-        for a in range(6):
-            for c in np.linspace(-1,1,5): V.append((c*hw[a]*size,(vv[a]-.10*c*c*(a>2))*size*ln,ht[a]*size*(1-.30*c*c-.85*c**4))); UV.append((c*.5+.5,a/5))
-        V=np.array(V); Q=X+np.outer(V[:,0],u_)+np.outer(V[:,1],v_); Q=g.project(Q,3); NN=g.grad(Q); Q=Q+NN*(V[:,2:]+.0008)
-        f=[(a*5+c,a*5+c+1,(a+1)*5+c+1,(a+1)*5+c) for a in range(5) for c in range(4)]; cn=np.cross(Q[f[5][1]]-Q[f[5][0]],Q[f[5][2]]-Q[f[5][0]]); f=f if cn@n_>0 else [q[::-1] for q in f]
-        P.add(Q,f,UV,0,None)
     foot=lambda y: np.interp(y,[.315,.56],[.255,.165])      # top edge of the bare hind foot: slopes down from the front of the ankle to the heel
+    def bare_hind(X):      # ... but the outer and front shin is scaled down to just above the ankle crease, so the leg does not look cut off at the thigh
+        v=(X-kn)[:,1:]; w=(hk-kn)[1:]; return (X[:,1]>.15)&(X[:,1]<.62)&(X[:,0]>.15)&(X[:,2]<foot(X[:,1]))&(v@w/(w@w)>.60)
     order=['fore','hind','hock','tail','neck','skull','body']
     for nm in order:
         _,A,cnt,_,ref,lim,_=[c for c in ch if c[0]==nm][0]
@@ -265,7 +305,7 @@ def scales(g,platev):
                 X=O[j]+D[j]*k[j]
                 w_=np.abs(X)*[1,0,0]+X*[0,1,1]-S; ax_=E_-S; u=np.clip(w_@ax_/(ax_@ax_),0,1)
                 if np.linalg.norm(w_-u*ax_)<.075: continue      # the bump the wing bone grows out of stays smooth: scales there stand off and show their underside
-                if (nm=='fore' and X[2]<.245 and X[1]>-.26) or (nm in('hind','hock') and X[1]>.15 and X[2]<foot(X[1])): continue      # ankles crease here: scales would vanish and reappear in plain view, so the bare foot starts a little higher
+                if (nm=='fore' and X[2]<.245 and X[1]>-.26) or (nm in('hind','hock') and bare_hind(X[None])[0]): continue      # ankles crease here: scales would vanish and reappear in plain view, so the bare foot starts a little higher
                 if X[0]<-1e-3 or (nm in('fore','hind','hock') and X[0]<.07): continue      # left half; mirrored below
                 if np.linalg.norm(X-S)<.085 or (nm=='body' and np.linalg.norm(X-(S+E_)/2)<.12): continue   # wing root
                 if nm=='hind' and X[1]>.66: continue
@@ -282,7 +322,7 @@ def scales(g,platev):
             s+=(.001 if nm=='skull' else size0*.86); row+=1
     # close holes: surface points ringed by scales but not covered
     q=g.mesh()[0]; q=q[(q[:,0]>-1e-3)&(q[:,2]>.10)]; q=q[::2]
-    q=q[~(((q[:,1]<0)&(q[:,1]>-.26)&(q[:,2]<.245)&(q[:,0]>.15))|((q[:,1]>.15)&(q[:,1]<.62)&(q[:,2]<foot(q[:,1]))&(q[:,0]>.15)))]      # no fillers in the bare ankle zone either
+    q=q[~(((q[:,1]<0)&(q[:,1]>-.26)&(q[:,2]<.245)&(q[:,0]>.15))|bare_hind(q))]      # no fillers in the bare ankle zone either
     for lim_ in(1.0,.86,.74,.68):
         for _ in range(250):
             A_=np.array(acc); Z=np.array(accs); full=np.vstack([A_,A_*[-1,1,1]]); Z2=np.r_[Z,Z]; T2=np.vstack([np.array(accv),np.array(accv)*[-1,1,1]]); K=cKDTree(full); D_,I_=K.query(q,k=9); loc=Z2[I_].mean(1)
@@ -292,18 +332,71 @@ def scales(g,platev):
             done=[]
             for i in c_[np.argsort(-D_[c_,0]/loc[c_])]:
                 if all(np.linalg.norm(q[i]-q[j])>loc[i]*1.6 for j in done): done.append(i); put(q[i],nz(T2[I_[i,:6]].mean(0)),loc[i]*.95)
-    # drop strays, then taper size towards every free border so coverage melts into bare skin
-    for _ in range(2):
-        A_=np.array(acc); Z=np.array(accs); D_=cKDTree(np.vstack([A_,A_*[-1,1,1]])).query(A_,k=10)[0]; near=((D_[:,1:]>1e-4)&(D_[:,1:]<1.75*Z[:,None])).sum(1); keep=near>=np.where((A_[:,1]>.15)&(A_[:,1]<.62)&(A_[:,0]>.15)&(A_[:,2]<.30),4,3)      # tidier edge at the hind ankle
-        acc,accs,accv=[[x for x,k_ in zip(L_,keep) if k_] for L_ in(acc,accs,accv)]
-    A_=np.array(acc); Z=np.array(accs); full=np.vstack([A_,A_*[-1,1,1]]); K=cKDTree(full); D_,I_=K.query(A_,k=14); nb=(D_<2.3*Z[:,None])&(D_>1e-4); m_=len(A_)
-    off=np.array([np.linalg.norm(full[I_[i][nb[i]]].mean(0)-A_[i])/Z[i] if nb[i].any() else 1. for i in range(m_)])
-    edge=np.interp(off,[.30,.85],[0.,1.]); E2=np.r_[edge,edge]; edge=np.maximum(edge,[np.where(nb[i],E2[I_[i]],0).max()*.45 for i in range(m_)])
-    for X,t,z_,e_ in zip(acc,accv,accs,edge): make(X,t,z_*(1-.42*e_))
-    V,F,U,M_,W_,I_=P.get(); n=30; m=len(V)//n; Q=Part(); f0=[tuple(i for i in q) for q in F[:20]]
-    for i in range(m):
-        v=V[i*n:(i+1)*n]; f=[tuple(a-i*n for a in q) for q in F[i*20:(i+1)*20]]; u=U[i*n:(i+1)*n]; Q.add(v,f,u,0,None)
-        if v[:,0].mean()>.004: Q.add(v*[-1,1,1],[q[::-1] for q in f],u,0,None)
+    # ---- turn the seeds into even staggered rows over the whole body
+    # fields on the skin: flow direction, scale size, and how far inside the scaled area a point lies
+    B=sk.v; A_=np.array(acc); Z=np.array(accs); full=np.vstack([A_,A_*[-1,1,1]]); Tf=np.vstack([np.array(accv),np.array(accv)*[-1,1,1]]); Zf=np.r_[Z,Z]; K=cKDTree(full)
+    N=g.grad(B); D_,I_=K.query(B,k=8); w=np.exp(-(D_/.05)**2)+1e-9; w/=w.sum(1,keepdims=True); tan=lambda t,n:nz(t-n*(t*n).sum(1,keepdims=True)); F=tan((Tf[I_]*w[...,None]).sum(1),N); Sz=(Zf[I_]*w).sum(1)
+    cov=(D_[:,0]<.78*Zf[I_[:,0]]).astype(float)
+    a_=np.abs(B)*[1,0,0]+B*[0,1,1]; w_=a_-S; ax_=E_-S; dw=np.linalg.norm(w_-np.clip(w_@ax_/(ax_@ax_),0,1)[:,None]*ax_,axis=1)      # keep the bare areas bare: wing root, ankles, belly armour
+    cov[(dw<.085)|(np.linalg.norm(w_,axis=1)<.095)|((a_[:,1]<0)&(a_[:,1]>-.26)&(a_[:,2]<.245)&(a_[:,0]>.15))|bare_hind(a_)|(pt.query(B)[0]<.028)|(B[:,2]<.085)]=0
+    for _ in range(45): F=tan(.4*F+.6*(sk.A@F),N); Sz=.4*Sz+.6*(sk.A@Sz)
+    for _ in range(8): cov=.4*cov+.6*(sk.A@cov)
+    bare=B[cov<.5]; dep=np.where(cov<.5,0,cKDTree(bare).query(B)[0]); 
+    for _ in range(3): dep=.4*dep+.6*(sk.A@dep)
+    KB=cKDTree(B)
+    def field(X):
+        D,I=KB.query(X,k=4); w=1/(D+.002); w/=w.sum(1,keepdims=True); n=g.grad(X); return tan((F[I]*w[...,None]).sum(1),n),n,DENS*(Sz[I]*w).sum(1),(dep[I]*w).sum(1)
+    ROW=.84; DENS=.955; LAT=np.array([(1,0),(-1,0),(.5,1),(-.5,1),(.5,-1),(-.5,-1)],float)
+    def near(X,k=10):
+        """neighbours of the left-half points among both halves, in units of the local lattice: (offsets, valid)"""
+        m=len(X); Fu=np.vstack([X,X*[-1,1,1]]); t,n,z,_=field(X); u=np.cross(n,t); D,I=cKDTree(Fu).query(X,k=k); J_=I%m; own=(I==np.arange(m)[:,None])|((I==np.arange(m)[:,None]+m)&(X[:,:1]<1e-4)); s_=(z[:,None]+z[J_])/2; d=Fu[I]-X[:,None]
+        return np.stack([(d*u[:,None]).sum(-1)/s_,(d*t[:,None]).sum(-1)/(s_*ROW)],-1),~own&(D<1.9*s_),t,u,z,J_
+    def settle(X,its,lat,rate=.5):
+        """lat: 0 = only push crowded neighbours apart, 1 = also pull everyone onto the staggered row pattern"""
+        for _ in range(its):
+            q,ok,t,u,z,_=near(X); e=q[:,:,None]-LAT; k=(e**2).sum(-1).argmin(-1); e=np.take_along_axis(e,k[...,None,None],2)[:,:,0]; r=np.hypot(q[...,0],q[...,1]*ROW)
+            w=ok*np.exp(-((e**2).sum(-1)/.09))*(r<1.5); mv=lat*(e*w[...,None]).sum(1)/np.maximum(w.sum(1,keepdims=True),3.); p=ok*np.clip(.98-r,0,1)/np.maximum(r,.05); mv=mv-(1-.6*lat)*(q*p[...,None]).sum(1)*.6
+            X=g.project(X+rate*z[:,None]*(u*mv[:,:1]+t*mv[:,1:]*ROW),2); a=X[:,0]/z; X[:,0]=np.where(a<.25,0,np.where(a<.5,.5*z,X[:,0]))
+        return X
+    inside=np.where((cov>.5)&(B[:,0]>-1e-3))[0]; X=A_.copy(); X[:,0]=np.abs(X[:,0])
+    for rnd in range(22):
+        X=settle(X,16,np.interp(rnd,[0,8,14,22],[0,1,1,.7])); q,ok,t,u,z,J_=near(X); r=np.where(ok,np.hypot(q[...,0],q[...,1]*ROW),9)      # merge crowded points
+        dead=np.zeros(len(X),bool)
+        for i in np.argsort(r.min(1)):
+            c=r[i].argmin()
+            if r[i,c]<.64 and not dead[i] and not dead[J_[i,c]] and J_[i,c]!=i: dead[i]=True
+        X=X[~dead&(field(X)[3]>.002)]
+        if rnd<21:      # and fill the holes
+            b=B[inside]; tb,nb_,zb,_=field(b); D,I=cKDTree(np.vstack([X,X*[-1,1,1]])).query(b,k=1); h=D/zb; c=np.where(h>(.76 if rnd<12 else .70))[0]; new=[]
+            for i in c[np.argsort(-h[c])]:
+                if all(np.linalg.norm(b[i]-y)>1.1*zb[i] for y in new): new.append(b[i])
+            if new: X=np.vstack([X,np.abs(np.array(new))*[1,0,0]+np.array(new)*[0,1,1]])
+    for h_ in(.70,.66,.66,0):      # last small gaps
+        X=settle(X,8,.6,.4); b=B[inside]; zb=field(b)[2]; h=cKDTree(np.vstack([X,X*[-1,1,1]])).query(b)[0]/zb; new=[]
+        for i in np.argsort(-h):
+            if h_ and h[i]>h_ and all(np.linalg.norm(b[i]-y)>1.1*zb[i] for y in new): new.append(b[i])
+        if new: X=np.vstack([X,np.array(new)])
+    q,ok,t,u,z,J_=near(X); r=np.where(ok,np.hypot(q[...,0],q[...,1]*ROW),9); e=np.linalg.norm(q[:,:,None]-LAT,axis=-1).min(-1); e=np.where(ok&(np.hypot(q[...,0],q[...,1])<1.4),e,np.nan)[dep[KB.query(X)[1]]>.06]
+    print('scale spacing p1 p5 p50 p95',np.round(np.percentile(r.min(1),[1,5,50,95]),2),'lattice error p50 p90',np.round(np.nanpercentile(np.nanmean(e,1),[50,90]),3),'points',len(X))
+    Q=Part(); joints=np.array([FL['shoulder'],HL['hip'],HL['knee'],HL['hock'],FL['elbow'],[0.,-.30,.95],[0,-.46,1.22]])
+    #            root ........................................ tip, lip
+    vv=np.array([-.58,-.28,.05,.36,.58,.70,.735]); hw=np.array([.34,.56,.585,.525,.42,.325,.31]); bow=np.array([-.20,-.05,.04,.10,.19,.25,.265]); ht=np.array([-.035,.040,.075,.097,.102,.072,-.075])
+    cc=np.array([-1,-.86,-.5,0,.5,.86,1]); co_=np.array([-1.,-.60,0,.60,1.]); t,n,z,dp=field(X); P=[]
+    for i in range(len(X)):
+        sz=z[i]/DENS; f_=float(ss(dp[i]/(1.45*sz))); 
+        if f_<.12 or (r[i]<1.35).sum()<4: continue
+        size=sz*(.52+.48*f_); ln=np.interp(np.linalg.norm(joints-X[i],axis=1).min(),[.16,.34],[.98,1.10]); c=cc if size>.052 else co_; R=6 if size>.030 else 5
+        a=np.array([0,2,3,4,5,6]) if R==6 else np.array([0,2,3,4,6]); vg,cg=np.repeat(a,len(c)),np.tile(c,R); prof=1-.22*cg**2-.60*cg**6
+        h=ht[vg]*np.where(ht[vg]>0,prof*(.40+.60*f_),1.)-.014*(1-f_); y=(vv[vg]-bow[vg]*cg**2)*ln; edge=np.abs(cg)==1
+        at_=g.project(X[i]+np.outer(cg*hw[vg]*size,u[i])+np.outer(y*size,t[i]),2).mean(0)
+        if np.linalg.norm(DROP-at_,axis=1).min()<.016: continue
+        V=np.stack([cg*hw[vg]*size,y*size,h*size],1); hc=np.linalg.norm(CREASE-at_,axis=1).min(); hc=.0019+.012*float(ss((hc-.022)/.05)); V[:,2]=np.where(V[:,2]>0,V[:,2]*min(1,hc/max(V[:,2].max(),1e-6)),V[:,2]); V[edge,2]=np.minimum(V[edge,2],-.0022); UV=np.stack([cg*.5+.5,np.interp(vv[vg],[-.58,.735],[0,1])],1)
+        q=g.project(X[i]+np.outer(V[:,0],u[i])+np.outer(V[:,1],t[i]),3); nn=g.grad(q); q=q+nn*V[:,2:]
+        for _ in range(2): q=q+nn*np.clip(V[:,2]-sk.gap(q),-.006,.006)[:,None]
+        if X[i,0]<1e-4: q=(q+(q*[-1,1,1]).reshape(R,len(c),3)[:,::-1].reshape(-1,3))/2      # scales on the centre line are exactly symmetric
+        m=len(c); f=[(r_*m+j,r_*m+j+1,(r_+1)*m+j+1,(r_+1)*m+j) for r_ in range(R-1) for j in range(m-1)]; k=f[len(f)//2]; f=f if np.cross(q[k[1]]-q[k[0]],q[k[2]]-q[k[0]])@n[i]>0 else [x[::-1] for x in f]
+        Q.add(q,f,UV,0,None)
+        if X[i,0]>1e-4: Q.add(q*[-1,1,1],[x[::-1] for x in f],UV,0,None)
     print('scales',Q.k); return Q
 # ------------------------------------------------------------------ eyes
 GAZE=nz(np.array([.13,-1.,.0]))
@@ -334,11 +427,12 @@ def lids():
             v,f,uv=sweep(Lr,r,r*.62,ref=tuple(d),seg=8,cap0=True); P.add(v,f,uv,1,{w:1.})
     return P.mirror()
 def brows(g):
-    P=Part(); t=np.linspace(0,1,15); x=.090+.215*t; z=.246+.054*np.sin(np.pi*(t*.66+.26))-.028*t; O=H+np.stack([x*.75,0*x-.05,z],1); D=np.stack([x*.25,0*x-.25,0*x],1); D=nz(D)
+    P=Part(); t=np.linspace(0,1,23); x=.090+.215*t; z=.246+.054*np.sin(np.pi*(t*.66+.26))-.028*t; O=H+np.stack([x*.75,0*x-.05,z],1); D=np.stack([x*.25,0*x-.25,0*x],1); D=nz(D)
     k=g.ray(O,D,.6); X=O+D*k[:,None]; X=X+g.grad(X)*.003; r=.0150*np.sin(np.pi*np.clip(.10+t*.90,0,1))**.75+.0012
-    v,f,uv=sweep(X,r,r*.55,ref=tuple(g.grad(X[7:8])[0]),seg=10,cap0=True); P.add(v,f,uv,0,{'brow.L':1.})
-    for i,L in((5,.046),(8,.056),(11,.052)):
-        n=g.grad(X[i:i+1])[0]; d=nz(X[i+2]-X[i]); up=np.cross(n,d); up=up*np.sign(up[2]); v,f,uv=blade(X[i]+up*.004,d+up*.75+n*.12,L,.014,.007,curl=-up*.10+d*.1,side=n,n=8,seg=6,base=.7); P.add(v,f,uv,0,{'brow.L':1.})
+    v,f,uv=sweep(X,r,r*.55,ref=tuple(g.grad(X[11:12])[0]),seg=12,cap0=True); P.add(v,f,uv,0,{'brow.L':1.})
+    # tufts: short near the nose, longest past the middle, each leaning a little more outward
+    for i,L,up_,w in((4,.040,.95,.011),(8,.054,.85,.013),(12,.066,.72,.014),(16,.062,.52,.0135),(19,.050,.28,.011)):
+        n=g.grad(X[i:i+1])[0]; d=nz(X[i+2]-X[i]); up=np.cross(n,d); up=up*np.sign(up[2]); v,f,uv=blade(X[i]+up*.003,d+up*up_+n*.12,L,w,.0068,curl=up*.16+d*.22-n*.04,side=n,n=12,seg=10,base=.8); P.add(v,f,uv,0,{'brow.L':1.})
     return P.mirror()
 def tongue():
     P=Part(); s=np.linspace(0,1,16); y=-.12-.42*s; pr=np.sin(np.pi*np.clip(.18+.755*s,0,1))**.5

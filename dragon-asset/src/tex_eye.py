@@ -15,16 +15,20 @@ def make(outdir,size=2048):
     mix=lambda A,B,m:A*(1-m[...,None])+B*m[...,None]
     c=np.broadcast_to(lin(hx('#F4F3F8')),(size,size,3)).copy()
     c=mix(c,lin(hx('#B9BDD2')),st(46,74,r)*.75); c=mix(c,lin(hx('#8F87A7')),st(20,52,y)*(r>IRIS-3)*.35)   # shade under the upper lid
-    fib=.5+.5*np.sin(a*61+2.2*np.sin(a*7))*np.sin(a*23+1.3)                                            # soft radial fibres
-    low=st(.15,1.,-np.sin(a))                                                                          # lower half
-    iris=mix(np.broadcast_to(OBS*1.15,c.shape),lin(hx('#46587F')),low*st(PUPIL-1,PUPIL+7,r)*.75)
-    cres=np.exp(-((r-37.5)/3.6)**2)*st(.35,.95,-np.sin(a))*(.72+.28*fib)
-    iris=mix(iris,ICE,cres*.58); iris=mix(iris,OBS*.6,st(IRIS-4.5,IRIS-.8,r)); iris=mix(iris,OBS*.45,1-st(PUPIL-1.5,PUPIL+2.5,r))
+    rr=(r-PUPIL)/(IRIS-PUPIL); rng=np.random.default_rng(4); fib=np.zeros_like(r)                       # iris: 0 at the pupil, 1 at the rim
+    for k in(41,59,83,113,149,191): fib+=np.sin(a*k+rng.uniform(0,6.28)+rng.uniform(.5,1.6)*np.sin(a*rng.integers(3,8)+rr*rng.uniform(1.,2.4)))/(k/41)**.35      # whole numbers: closed ring, no seam
+    fib=st(-1.9,1.9,fib); fine=.5+.5*np.sin(a*170+2.*np.sin(a*11)+rr*2.)
+    low=st(-.12,1.,-np.sin(a)); glow=low**1.6                                                          # light gathers in the lower half, the lid shades the upper half
+    iris=mix(np.broadcast_to(lin(hx('#0A0E22')),c.shape),lin(hx('#223E80')),(.05+.85*glow)*st(-.05,.55,rr)); iris=mix(iris,lin(hx('#5F96DC')),glow*np.exp(-((rr-.56)/.27)**2)*(.42+.58*fib)*.78)
+    iris=mix(iris,lin(hx('#0A0F28')),st(.35,.95,1-fib)*.34*st(.02,.3,rr)); iris=mix(iris,lin(hx('#8FC0F2')),fine*fib*glow*np.exp(-((rr-.42)/.22)**2)*.28)
+    coll=np.exp(-((rr-.20-.05*fib)/.055)**2); iris=mix(iris,lin(hx('#4F6FC4')),coll*(.03+.42*glow))                                                     # thin ruff around the pupil: gives the iris its step in depth
+    cres=np.exp(-((rr-.58)/.20)**2)*st(.45,1.,-np.sin(a))*(.45+.55*fib)
+    iris=mix(iris,ICE,cres*.30); iris=mix(iris,OBS*.5,st(.66,.97,rr)); iris=mix(iris,OBS*.40,1-st(-.09,.13,rr+.05*(fib-.5)))
     c=mix(c,iris,1-st(IRIS-.9,IRIS+.9,r))
     def spot(cx,cy,rx,ry,rot,soft): 
         q=np.radians(rot); u=(x-cx)*np.cos(q)+(y-cy)*np.sin(q); v=-(x-cx)*np.sin(q)+(y-cy)*np.cos(q); return 1-st(1-soft,1+soft,np.hypot(u/rx,v/ry))
     hl=np.maximum(spot(-14,16,9.5,11.5,20,.10),spot(14,-17,4.4,4.0,0,.16)*.85); hl=np.maximum(hl,spot(-24.5,2.5,2.4,2.4,0,.2)*.6)
-    c=mix(c,np.ones(3),hl); e=hl[...,None]*np.array([1,1,1.])+cres[...,None]*ICE*.12*(1-st(IRIS-3,IRIS,r))[...,None]
+    c=mix(c,np.ones(3),hl); e=hl[...,None]*np.array([1,1,1.])+cres[...,None]*lin(hx('#7FB4F0'))*.13*(1-st(IRIS-3,IRIS,r))[...,None]
     ro=.10+.14*st(IRIS,IRIS+12,r)
     h=gaussian_filter(fib*(1-st(IRIS-3,IRIS,r))*st(PUPIL,PUPIL+3,r),3*size/2048); gy,gx=np.gradient(h); k=1.2*size/2048*6; nrm=np.stack([-gx*k,gy*k,np.ones_like(h)],-1); nrm=nrm/np.linalg.norm(nrm,axis=-1,keepdims=True)*.5+.5
     o={}
