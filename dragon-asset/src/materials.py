@@ -241,4 +241,5 @@ def apply(ctx):
     me.polygons.foreach_set('material_index',((L//2)==12).astype(np.int32)); me.update()
     for i in bpy.data.images:
         if i.source=='FILE' and not i.packed_file:
-            i.pack(); i.filepath_raw=i.packed_files[0].filepath='//textures/'+os.path.basename(i.filepath)      # no path of the build machine in the file
+            i.pack(); n=os.path.basename(i.filepath)
+            for x in('_'*1000,'//textures/'+n): i.filepath_raw=i.packed_files[0].filepath=x      # no path of the build machine in the file; the long name first, else the end of the old path stays in memory and is saved

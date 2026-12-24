@@ -14,42 +14,42 @@ sampling
   material: body_normal: 4096->2048 px
   material: body_roughness: 4096->2048 px
 INFO Draco mesh compression is available, use library at bpy/4.5/scripts/addons_core/io_scene_gltf2/libextern_draco.so
-22:54:22 | INFO: Starting glTF 2.0 export
-22:54:22 | INFO: Extracting primitive: DRG_body
-22:54:24 | INFO: Primitives created: 2
-22:54:24 | INFO: Extracting primitive: DRG_brows
-22:54:24 | INFO: Primitives created: 1
-22:54:24 | INFO: Extracting primitive: DRG_claws
-22:54:24 | INFO: Primitives created: 1
-22:54:24 | INFO: Extracting primitive: DRG_ears_bones
-22:54:24 | INFO: Primitives created: 1
-22:54:24 | INFO: Extracting primitive: DRG_ears_membrane
-22:54:24 | INFO: Primitives created: 1
-22:54:24 | INFO: Extracting primitive: DRG_eyes
-22:54:25 | INFO: Primitives created: 1
-22:54:25 | INFO: Extracting primitive: DRG_horns
-22:54:25 | INFO: Primitives created: 1
-22:54:25 | INFO: Extracting primitive: DRG_lids
-22:54:25 | INFO: Primitives created: 2
-22:54:25 | INFO: Extracting primitive: DRG_plates
-22:54:25 | INFO: Primitives created: 1
-22:54:25 | INFO: Extracting primitive: DRG_scales
-22:54:26 | INFO: Primitives created: 1
-22:54:26 | INFO: Extracting primitive: DRG_spikes
-22:54:26 | INFO: Primitives created: 1
-22:54:26 | INFO: Extracting primitive: DRG_tailtip
-22:54:26 | INFO: Primitives created: 1
-22:54:26 | INFO: Extracting primitive: DRG_tongue
-22:54:26 | INFO: Primitives created: 1
-22:54:26 | INFO: Extracting primitive: DRG_wings_bones
-22:54:26 | INFO: Primitives created: 2
-22:54:26 | INFO: Extracting primitive: DRG_wings_membrane
-22:54:26 | INFO: Primitives created: 1
-22:54:42 | INFO: Finished glTF 2.0 export in 19.25253653526306 s
+23:04:13 | INFO: Starting glTF 2.0 export
+23:04:13 | INFO: Extracting primitive: DRG_body
+23:04:14 | INFO: Primitives created: 2
+23:04:14 | INFO: Extracting primitive: DRG_brows
+23:04:14 | INFO: Primitives created: 1
+23:04:14 | INFO: Extracting primitive: DRG_claws
+23:04:14 | INFO: Primitives created: 1
+23:04:14 | INFO: Extracting primitive: DRG_ears_bones
+23:04:15 | INFO: Primitives created: 1
+23:04:15 | INFO: Extracting primitive: DRG_ears_membrane
+23:04:15 | INFO: Primitives created: 1
+23:04:15 | INFO: Extracting primitive: DRG_eyes
+23:04:15 | INFO: Primitives created: 1
+23:04:15 | INFO: Extracting primitive: DRG_horns
+23:04:15 | INFO: Primitives created: 1
+23:04:15 | INFO: Extracting primitive: DRG_lids
+23:04:15 | INFO: Primitives created: 2
+23:04:15 | INFO: Extracting primitive: DRG_plates
+23:04:16 | INFO: Primitives created: 1
+23:04:16 | INFO: Extracting primitive: DRG_scales
+23:04:16 | INFO: Primitives created: 1
+23:04:16 | INFO: Extracting primitive: DRG_spikes
+23:04:17 | INFO: Primitives created: 1
+23:04:17 | INFO: Extracting primitive: DRG_tailtip
+23:04:17 | INFO: Primitives created: 1
+23:04:17 | INFO: Extracting primitive: DRG_tongue
+23:04:17 | INFO: Primitives created: 1
+23:04:17 | INFO: Extracting primitive: DRG_wings_bones
+23:04:17 | INFO: Primitives created: 2
+23:04:17 | INFO: Extracting primitive: DRG_wings_membrane
+23:04:17 | INFO: Primitives created: 1
+23:04:31 | INFO: Finished glTF 2.0 export in 18.497543811798096 s
 
 GLB 19.03 MB 
 
 FBX export starting... 'out/dragon.fbx'
-export finished in 9.1962 sec.
+export finished in 8.2762 sec.
 FBX 20.74 MB
 

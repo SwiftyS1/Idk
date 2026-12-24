@@ -37,16 +37,16 @@ The GLB and FBX files hold the bones and all eight finished animations, but not 
 - `renders/`: still pictures
 - `textures/`: the surface images
 - `data/`: the body mesh and the position of every scale
-- `viewer/`: a web viewer; it needs `dragon.glb` beside it and a web server. It uses the three.js library (MIT licence, `viewer/THREE-LICENSE.txt`)
+- `viewer/`: a web viewer. To try it, open a terminal in this folder, run `cp out/dragon.glb viewer/ && python3 -m http.server -d viewer 8000` and open http://localhost:8000. It uses the three.js library (MIT licence, `viewer/THREE-LICENSE.txt`)
 - `src/`: the scripts that build everything; `src/CONTRACT.md` lists bone names and naming rules
 - `docs/contracts.md`, `docs/failures.md`: work rules and a mistake log
 
-Rebuild with `bash src/run_all.sh` (this overwrites the built files), or one stage with e.g. `bash src/run_all.sh render`; a new machine needs the `setup` stage first. `DRAGON_WORK` sets where working files go. The `retopo` stage is not part of a normal rebuild: it makes a slightly different body mesh every time, and the scales at the joints then have to be measured again.
+To rebuild, open a terminal in this folder (bash and Python 3.11 needed) and run `bash src/run_all.sh` (this overwrites the built files), or one stage with e.g. `bash src/run_all.sh render`; a new machine needs the `setup` stage first. `DRAGON_WORK` sets where working files go. The `retopo` stage is not part of a normal rebuild: it makes a slightly different body mesh every time, and the scales at the joints then have to be measured again.
 
 ## Status
 Automatic check of the final files (`out/QC.md`): **198 passed, 0 failed.** No limit was loosened to get there.
 
-`src/check_legs.py`, a separate check, tests in every frame whether the skin of front and hind legs passes through each other. All 8 animations pass with no overlap (limit 30 mm). `src/check_paths.py` searches every delivered file for folder names of the machine that built it, and finds none.
+`src/check_legs.py`, a separate check, tests in every frame whether the skin of front and hind legs passes through each other. All 8 animations pass with no overlap (limit 30 mm). `src/check_paths.py`, run where the files were built, searches every delivered file for folder names of that machine and finds none.
 
 ### Checked on the final files
 - **Body mesh:** 38,502 faces, 97.1% four-sided (1,114 are not, mostly where the paws are finer), one closed surface with no faulty edges, mirrored left to right.

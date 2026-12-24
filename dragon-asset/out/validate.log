@@ -194,23 +194,23 @@ PASS GLB size | 19.0 MB
 PASS no required glTF extensions | none
 PASS textures are PNG or JPEG | 34 images
 INFO optional extensions | ['KHR_materials_clearcoat', 'KHR_materials_transmission', 'KHR_materials_specular', 'KHR_materials_ior', 'KHR_materials_sheen']
-22:56:07 | INFO: Data are loaded, start creating Blender stuff
-22:56:07 | INFO: Blender create Mesh node DRG_brows
-22:56:07 | INFO: Blender create Mesh node DRG_claws
-22:56:07 | INFO: Blender create Mesh node DRG_ears_bones
-22:56:07 | INFO: Blender create Mesh node DRG_ears_membrane
-22:56:07 | INFO: Blender create Mesh node DRG_eyes
-22:56:07 | INFO: Blender create Mesh node DRG_horns
-22:56:07 | INFO: Blender create Mesh node DRG_lids
-22:56:07 | INFO: Blender create Mesh node DRG_plates
-22:56:07 | INFO: Blender create Mesh node DRG_scales
-22:56:08 | INFO: Blender create Mesh node DRG_spikes
-22:56:08 | INFO: Blender create Mesh node DRG_tailtip
-22:56:08 | INFO: Blender create Mesh node DRG_tongue
-22:56:08 | INFO: Blender create Mesh node DRG_wings_bones
-22:56:08 | INFO: Blender create Mesh node DRG_wings_membrane
-22:56:08 | INFO: Blender create Mesh node DRG_body
-22:56:09 | INFO: glTF import finished in 1.71s
+23:05:47 | INFO: Data are loaded, start creating Blender stuff
+23:05:47 | INFO: Blender create Mesh node DRG_brows
+23:05:47 | INFO: Blender create Mesh node DRG_claws
+23:05:47 | INFO: Blender create Mesh node DRG_ears_bones
+23:05:47 | INFO: Blender create Mesh node DRG_ears_membrane
+23:05:47 | INFO: Blender create Mesh node DRG_eyes
+23:05:47 | INFO: Blender create Mesh node DRG_horns
+23:05:47 | INFO: Blender create Mesh node DRG_lids
+23:05:47 | INFO: Blender create Mesh node DRG_plates
+23:05:47 | INFO: Blender create Mesh node DRG_scales
+23:05:47 | INFO: Blender create Mesh node DRG_spikes
+23:05:47 | INFO: Blender create Mesh node DRG_tailtip
+23:05:47 | INFO: Blender create Mesh node DRG_tongue
+23:05:47 | INFO: Blender create Mesh node DRG_wings_bones
+23:05:47 | INFO: Blender create Mesh node DRG_wings_membrane
+23:05:47 | INFO: Blender create Mesh node DRG_body
+23:05:48 | INFO: glTF import finished in 1.37s
 PASS textures present, 2K or smaller | [('body_basecolor', (2048, 2048)), ('body_normal', (2048, 2048)), ('body_roughness', (2048, 2048)), ('eye_basecolor', (2048, 2048)), ('eye_emission', (2048, 2048)), ('eye_normal', (2048, 2048)), ('eye_roughness', (2048, 2048)), ('horn_basecolor', (1024, 1024)), ('horn_normal', (1024, 1024)), ('horn_roughness', (1024, 1024)), ('lash_basecolor', (1024, 1024)), ('lash_normal', (1024, 1024)), ('lash_roughness', (1024, 1024)), ('lid_basecolor', (1024, 1024)), ('lid_normal', (1024, 1024)), ('lid_roughness', (1024, 1024)), ('membrane_basecolor', (2048, 1024)), ('membrane_normal', (2048, 1024)), ('membrane_roughness', (2048, 1024)), ('plate_basecolor', (1024, 1024)), ('plate_normal', (1024, 1024)), ('plate_roughness', (1024, 1024)), ('scale_basecolor', (2048, 1024)), ('scale_normal', (2048, 1024)), ('scale_roughness', (2048, 1024)), ('spike_basecolor', (1024, 1024)), ('spike_normal', (1024, 1024)), ('spike_roughness', (1024, 1024)), ('tongue_basecolor', (1024, 1024)), ('tongue_normal', (1024, 1024)), ('tongue_roughness', (1024, 1024)), ('wingbone_basecolor', (1024, 1024)), ('wingbone_normal', (1024, 1024)), ('wingbone_roughness', (1024, 1024))] (blend uses 34)
 PASS has a skeleton | 97 bones
 PASS deform bones only | yes
@@ -242,7 +242,7 @@ PASS clip Sit matches the blend | p99 0.01 mm, max 0.01 mm (DRG_horns, frame 19)
 PASS clip Curious matches the blend | p99 0.00 mm, max 0.01 mm (DRG_ears_bones, frame 54); length 72/72 frames
 PASS clip WingFold matches the blend | p99 0.01 mm, max 0.01 mm (DRG_wings_bones, frame 28); length 72/72 frames
 
-198 passed, 0 failed, 88s
+198 passed, 0 failed, 80s
 Read blend: "out/dragon.blend"
 PASS Curious: legs overlap at most 0 mm (limit 30), frame 73
 PASS Fly: legs overlap at most 0 mm (limit 30), frame 25
