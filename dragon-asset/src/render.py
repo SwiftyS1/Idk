@@ -122,7 +122,7 @@ def reel():
         if act: 
             action(act); P=[]
             for f in fr[::max(1,len(fr)//8)]+[fr[-1]]: S.frame_set(f); P.append(points(6))
-            P=np.vstack(P); az,el={'Fly':(38,6),'WingFold':(30,14)}.get(nm,(48,9)); fit(cam,P,az,el,1.12); check(cam,P,nm); settle(cam,P)
+            P=np.vstack(P); az,el={'Idle':(8,9),'Curious':(8,9),'Sit':(-17,7),'Fly':(24,6),'WingFold':(16,14)}.get(nm,(58,9)); fit(cam,P,az,el,1.12); check(cam,P,nm); settle(cam,P)      # angles at which no wing tip hangs under the chin
         else: 
             rest(); P=points(6)
             r=np.abs(P[:,:2]).max(); z=P[:,2].max(); ring=np.array([[r*math.cos(t),r*math.sin(t),h] for t in np.linspace(0,6.28,24) for h in(0,z)])   # constant distance while turning

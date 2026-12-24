@@ -5,7 +5,7 @@ import bpy,math
 from mathutils import Vector
 D2R=math.radians
 # name: (azimuth deg [0 = in front, + = towards character left; hero is relative to the posed head], elevation, lens or None=ortho, margin)
-FULL=dict(hero=(26,6,70,1.10),front=(0,0,None,1.07),side=(90,0,None,1.07),rear=(180,0,None,1.07),rig_pose=(38,10,70,1.10))
+FULL=dict(hero=(26,6,70,1.10),front=(0,0,None,1.07),side=(90,0,None,1.07),rear=(180,0,None,1.07),rig_pose=(16,10,70,1.10))
 ORTHO_ASPECT=2/3      # height / width of the orthographic sheets: the dragon is longer than it is tall
 # name: (follow bone, rest-space target, rest-space view direction (target->camera), framed size)
 CLOSE=dict(close_face=('head',(.12,-.53,1.91),(.52,-1,.08),1.78),close_eyes=('head',(.03,-.93,1.78),(.30,-1,.05),.80),close_horns=('head',(.10,-.38,2.07),(.65,-1,.16),1.12),

@@ -1,4 +1,6 @@
+== validate
 Read blend: "/tmp/claude-0/s/039046603321/scratchpad/work/fresh/dragon-asset/out/dragon.blend"
+
 ## Geometry
 PASS DRG_body | 26880 faces, 1 part(s), quads 99.7%, open edges 0, >2-face edges 0, loose verts 0, flipped edges 0, zero-area faces 0, inward-facing parts 0
 PASS body is one watertight surface | components 1, open edges 0, Euler 2 (2 = no holes or tunnels)
@@ -33,6 +35,7 @@ PASS DRG_wings_bones is left/right symmetric | p99 0.000 mm, max 0.00 mm (limit 
 PASS DRG_wings_membrane | 4112 faces, 2 part(s), quads 95.3%, open edges 0, >2-face edges 0, loose verts 0, flipped edges 0, zero-area faces 0, inward-facing parts 0
 PASS DRG_wings_membrane is left/right symmetric | p99 0.000 mm, max 0.00 mm (limit p99 1 mm)
 INFO total faces | 118956
+
 ## Anatomy
 PASS four separate feet on the ground (mesh) | 4
 PASS four legs (bones) | ['foreleg_up.L', 'foreleg_up.R', 'thigh.L', 'thigh.R']
@@ -43,9 +46,10 @@ PASS two wings (bones and membranes) | 2, 2
 PASS DRG_eyes: 2 pieces | 2
 PASS DRG_horns: 2 pieces | 2
 PASS DRG_claws: 16 pieces | 16
+
 ## UV maps and materials
-PASS DRG_body has usable UVs | range 0.00..0.97, zero-area faces 1/26880
-PASS body UVs do not overlap and stay inside 0-1 | overlap 0.00% of covered texels (limit 1%, shared border texels count), coverage 55%
+PASS DRG_body has usable UVs | range 0.00..0.98, zero-area faces 12/26880
+PASS body UVs do not overlap and stay inside 0-1 | overlap 0.00% of covered texels (limit 1%, shared border texels count), coverage 57%
 PASS DRG_body has Principled materials | ['Skin', 'MouthInterior']
 PASS DRG_brows has usable UVs | range 0.00..1.00, zero-area faces 0/1876
 PASS DRG_brows has Principled materials | ['Lash']
@@ -76,6 +80,7 @@ PASS DRG_wings_bones has Principled materials | ['WingBone', 'Horn']
 PASS DRG_wings_membrane has usable UVs | range 0.00..1.00, zero-area faces 0/4112
 PASS DRG_wings_membrane has Principled materials | ['Membrane']
 INFO shared UV space | accessory parts reuse tiled texture space by design; only the body is tested for overlap
+
 ## Rig and skin weights
 PASS all contracted deform bones exist | 92 deform, 113 total, missing []
 INFO extra deform bones | []
@@ -111,6 +116,7 @@ PASS DRG_wings_bones weights | unweighted 0, max influences 2, verts over 4: 0, 
 PASS DRG_wings_bones left/right weights stay on their side | 0 verts over 6 cm from centre carry over 5% of an opposite-side bone
 PASS DRG_wings_membrane weights | unweighted 0, max influences 4, verts over 4: 0, sums 0.9999..1.0001
 PASS DRG_wings_membrane left/right weights stay on their side | 0 verts over 6 cm from centre carry over 5% of an opposite-side bone
+
 ## Face and wing controls
 PASS body shape keys | ['Smile', 'Frown', 'CheekUp']
 PASS neutral pose equals the modelled mesh | max shift 0.000 mm on DRG_wings_membrane (limit 2 mm; more means a constraint or driver adds an offset)
@@ -122,6 +128,7 @@ PASS control CTRL-face["cheek"] = 1 moves geometry | 35 mm, mostly DRG_lids
 PASS control CTRL-face["jaw_open"] = 1 moves geometry | 221 mm, mostly DRG_body
 PASS control wing_upper.L["fold"] = 1 moves geometry | 1528 mm, mostly DRG_wings_membrane
 PASS control wing_upper.R["fold"] = 1 moves geometry | 1528 mm, mostly DRG_wings_membrane
+
 ## Animation deformation
 PASS all contracted actions exist | 8/8, missing []
 INFO proud height of armour at rest (90th percentile) | {'DRG_plates': '15.4 mm, 842 vertices judged', 'DRG_scales': '4.9 mm, 7806 vertices judged'}
@@ -160,13 +167,13 @@ PASS Fly: scales do not lift off the skin | extra lift worst 4.1 mm (limit 10) a
 PASS Fly: scales do not sink into the skin | height lost worst 86% (limit 100%) = 2.7 mm at vertex 180, frame 10; worst-frame p99 12% (limit 50%)
 PASS Fly: loop closes | 0.00 mm gap over 24 frames
 PASS Fly: nothing sinks through the floor | lowest 310 mm on DRG_claws, frame 4 (limit -60; the rest mesh reaches 0)
-PASS Sit: edge lengths stay sane | body ratio p0.1 0.32, p1 0.58, p99 1.52, p99.9 2.29, max 2.96
-PASS Sit: plates do not lift off the skin | extra lift worst 2.6 mm (limit 10) at vertex 1835, frame 27; worst-frame p99 1.5 mm (limit 6); 43 of 97 frames
-PASS Sit: plates do not sink into the skin | height lost worst 14% (limit 100%) = 2.2 mm at vertex 1830, frame 26; worst-frame p99 12% (limit 50%)
-PASS Sit: scales do not lift off the skin | extra lift worst 9.0 mm (limit 10) at vertex 68652, frame 20; worst-frame p99 1.4 mm (limit 6); 43 of 97 frames
-PASS Sit: scales do not sink into the skin | height lost worst 74% (limit 100%) = 4.2 mm at vertex 192, frame 26; worst-frame p99 38% (limit 50%)
+PASS Sit: edge lengths stay sane | body ratio p0.1 0.36, p1 0.58, p99 1.66, p99.9 2.39, max 2.98
+PASS Sit: plates do not lift off the skin | extra lift worst 1.9 mm (limit 10) at vertex 1902, frame 53; worst-frame p99 1.1 mm (limit 6); 41 of 97 frames
+PASS Sit: plates do not sink into the skin | height lost worst 18% (limit 100%) = 1.8 mm at vertex 1880, frame 53; worst-frame p99 13% (limit 50%)
+PASS Sit: scales do not lift off the skin | extra lift worst 9.0 mm (limit 10) at vertex 11643, frame 91; worst-frame p99 1.8 mm (limit 6); 41 of 97 frames
+PASS Sit: scales do not sink into the skin | height lost worst 83% (limit 100%) = 2.9 mm at vertex 11241, frame 96; worst-frame p99 35% (limit 50%)
 PASS Sit: loop closes | 0.00 mm gap over 96 frames
-PASS Sit: nothing sinks through the floor | lowest -0 mm on DRG_body, frame 0 (limit -60; the rest mesh reaches 0)
+PASS Sit: nothing sinks through the floor | lowest -2 mm on DRG_body, frame 19 (limit -60; the rest mesh reaches 0)
 PASS Curious: edge lengths stay sane | body ratio p0.1 0.66, p1 0.87, p99 1.17, p99.9 1.50, max 2.71
 PASS Curious: plates do not lift off the skin | extra lift worst 1.3 mm (limit 10) at vertex 55, frame 23; worst-frame p99 0.4 mm (limit 6); 32 of 73 frames
 PASS Curious: plates do not sink into the skin | height lost worst 7% (limit 100%) = 0.7 mm at vertex 1880, frame 23; worst-frame p99 3% (limit 50%)
@@ -181,30 +188,31 @@ PASS WingFold: scales do not lift off the skin | extra lift worst 1.8 mm (limit 
 PASS WingFold: scales do not sink into the skin | height lost worst 56% (limit 100%) = 1.5 mm at vertex 32985, frame 40; worst-frame p99 4% (limit 50%)
 INFO WingFold: start to end gap | 0.0 mm over 72 frames (not a loop)
 PASS WingFold: nothing sinks through the floor | lowest -0 mm on DRG_body, frame 70 (limit -60; the rest mesh reaches 0)
+
 ## Re-imported GLB
-PASS GLB size | 18.1 MB
+PASS GLB size | 18.3 MB
 PASS no required glTF extensions | none
 PASS textures are PNG or JPEG | 34 images
 INFO optional extensions | ['KHR_materials_clearcoat', 'KHR_materials_transmission', 'KHR_materials_specular', 'KHR_materials_ior', 'KHR_materials_sheen']
-14:02:54 | INFO: Data are loaded, start creating Blender stuff
-14:02:54 | INFO: Blender create Mesh node DRG_brows
-14:02:54 | INFO: Blender create Mesh node DRG_claws
-14:02:54 | INFO: Blender create Mesh node DRG_ears_bones
-14:02:54 | INFO: Blender create Mesh node DRG_ears_membrane
-14:02:54 | INFO: Blender create Mesh node DRG_eyes
-14:02:54 | INFO: Blender create Mesh node DRG_horns
-14:02:54 | INFO: Blender create Mesh node DRG_lids
-14:02:54 | INFO: Blender create Mesh node DRG_plates
-14:02:54 | INFO: Blender create Mesh node DRG_scales
-14:02:55 | INFO: Blender create Mesh node DRG_spikes
-14:02:55 | INFO: Blender create Mesh node DRG_tailtip
-14:02:55 | INFO: Blender create Mesh node DRG_tongue
-14:02:55 | INFO: Blender create Mesh node DRG_wings_bones
-14:02:55 | INFO: Blender create Mesh node DRG_wings_membrane
-14:02:55 | INFO: Blender create Mesh node DRG_body
-14:02:55 | INFO: glTF import finished in 1.30s
+16:20:06 | INFO: Data are loaded, start creating Blender stuff
+16:20:06 | INFO: Blender create Mesh node DRG_brows
+16:20:06 | INFO: Blender create Mesh node DRG_claws
+16:20:06 | INFO: Blender create Mesh node DRG_ears_bones
+16:20:06 | INFO: Blender create Mesh node DRG_ears_membrane
+16:20:06 | INFO: Blender create Mesh node DRG_eyes
+16:20:06 | INFO: Blender create Mesh node DRG_horns
+16:20:06 | INFO: Blender create Mesh node DRG_lids
+16:20:06 | INFO: Blender create Mesh node DRG_plates
+16:20:06 | INFO: Blender create Mesh node DRG_scales
+16:20:06 | INFO: Blender create Mesh node DRG_spikes
+16:20:06 | INFO: Blender create Mesh node DRG_tailtip
+16:20:06 | INFO: Blender create Mesh node DRG_tongue
+16:20:06 | INFO: Blender create Mesh node DRG_wings_bones
+16:20:06 | INFO: Blender create Mesh node DRG_wings_membrane
+16:20:06 | INFO: Blender create Mesh node DRG_body
+16:20:07 | INFO: glTF import finished in 1.25s
 PASS textures present, 2K or smaller | [('body_basecolor', (2048, 2048)), ('body_normal', (2048, 2048)), ('body_roughness', (2048, 2048)), ('eye_basecolor', (2048, 2048)), ('eye_emission', (2048, 2048)), ('eye_normal', (2048, 2048)), ('eye_roughness', (2048, 2048)), ('horn_basecolor', (1024, 1024)), ('horn_normal', (1024, 1024)), ('horn_roughness', (1024, 1024)), ('lash_basecolor', (1024, 1024)), ('lash_normal', (1024, 1024)), ('lash_roughness', (1024, 1024)), ('lid_basecolor', (1024, 1024)), ('lid_normal', (1024, 1024)), ('lid_roughness', (1024, 1024)), ('membrane_basecolor', (2048, 1024)), ('membrane_normal', (2048, 1024)), ('membrane_roughness', (2048, 1024)), ('plate_basecolor', (1024, 1024)), ('plate_normal', (1024, 1024)), ('plate_roughness', (1024, 1024)), ('scale_basecolor', (2048, 1024)), ('scale_normal', (2048, 1024)), ('scale_roughness', (2048, 1024)), ('spike_basecolor', (1024, 1024)), ('spike_normal', (1024, 1024)), ('spike_roughness', (1024, 1024)), ('tongue_basecolor', (1024, 1024)), ('tongue_normal', (1024, 1024)), ('tongue_roughness', (1024, 1024)), ('wingbone_basecolor', (1024, 1024)), ('wingbone_normal', (1024, 1024)), ('wingbone_roughness', (1024, 1024))] (blend uses 34)
-PASS has a skeleton | 95 bones
+PASS has a skeleton | 97 bones
 PASS deform bones only | yes
 PASS all skinned meshes present | 15
 PASS rest geometry identical | max offset 0.011 mm
@@ -213,14 +221,15 @@ PASS clip Walk matches the blend | p99 0.00 mm, max 0.01 mm (DRG_horns, frame 32
 PASS clip Run matches the blend | p99 0.00 mm, max 0.01 mm (DRG_horns, frame 12); length 16/16 frames
 PASS clip Jump matches the blend | p99 0.01 mm, max 0.01 mm (DRG_horns, frame 11); length 56/56 frames
 PASS clip Fly matches the blend | p99 0.01 mm, max 0.01 mm (DRG_horns, frame 9); length 24/24 frames
-PASS clip Sit matches the blend | p99 0.01 mm, max 0.01 mm (DRG_horns, frame 19); length 96/96 frames
+PASS clip Sit matches the blend | p99 0.01 mm, max 0.01 mm (DRG_horns, frame 72); length 96/96 frames
 PASS clip Curious matches the blend | p99 0.00 mm, max 0.01 mm (DRG_horns, frame 54); length 72/72 frames
 PASS clip WingFold matches the blend | p99 0.00 mm, max 0.01 mm (DRG_horns, frame 28); length 72/72 frames
+
 ## Re-imported FBX
-PASS FBX size | 19.8 MB
+PASS FBX size | 20.1 MB
 FBX version: 7400
 PASS textures present, 2K or smaller | [('body_basecolor', (2048, 2048)), ('body_normal', (2048, 2048)), ('body_roughness', (2048, 2048)), ('eye_basecolor', (2048, 2048)), ('eye_emission', (2048, 2048)), ('eye_normal', (2048, 2048)), ('eye_roughness', (2048, 2048)), ('horn_basecolor', (1024, 1024)), ('horn_normal', (1024, 1024)), ('horn_roughness', (1024, 1024)), ('lash_basecolor', (1024, 1024)), ('lash_normal', (1024, 1024)), ('lash_roughness', (1024, 1024)), ('lid_basecolor', (1024, 1024)), ('lid_normal', (1024, 1024)), ('lid_roughness', (1024, 1024)), ('membrane_basecolor', (2048, 1024)), ('membrane_normal', (2048, 1024)), ('membrane_roughness', (2048, 1024)), ('plate_basecolor', (1024, 1024)), ('plate_normal', (1024, 1024)), ('plate_roughness', (1024, 1024)), ('scale_basecolor', (2048, 1024)), ('scale_normal', (2048, 1024)), ('scale_roughness', (2048, 1024)), ('spike_basecolor', (1024, 1024)), ('spike_normal', (1024, 1024)), ('spike_roughness', (1024, 1024)), ('tongue_basecolor', (1024, 1024)), ('tongue_normal', (1024, 1024)), ('tongue_roughness', (1024, 1024)), ('wingbone_basecolor', (1024, 1024)), ('wingbone_normal', (1024, 1024)), ('wingbone_roughness', (1024, 1024))] (blend uses 34)
-PASS has a skeleton | 95 bones
+PASS has a skeleton | 97 bones
 PASS deform bones only | yes
 PASS all skinned meshes present | 15
 PASS rest geometry identical | max offset 0.000 mm
@@ -232,13 +241,15 @@ PASS clip Fly matches the blend | p99 0.02 mm, max 0.03 mm (DRG_wings_bones, fra
 PASS clip Sit matches the blend | p99 0.01 mm, max 0.01 mm (DRG_horns, frame 19); length 96/96 frames
 PASS clip Curious matches the blend | p99 0.00 mm, max 0.01 mm (DRG_ears_bones, frame 54); length 72/72 frames
 PASS clip WingFold matches the blend | p99 0.01 mm, max 0.01 mm (DRG_wings_bones, frame 28); length 72/72 frames
-198 passed, 0 failed, 63s
+
+198 passed, 0 failed, 70s
 Read blend: "/tmp/claude-0/s/039046603321/scratchpad/work/fresh/dragon-asset/out/dragon.blend"
 PASS Curious: legs overlap at most 0 mm (limit 30), frame 73
 PASS Fly: legs overlap at most 0 mm (limit 30), frame 25
 PASS Idle: legs overlap at most 0 mm (limit 30), frame 97
 PASS Jump: legs overlap at most 0 mm (limit 30), frame 57
 PASS Run: legs overlap at most 1 mm (limit 30), frame 15
-PASS Sit: legs overlap at most 28 mm (limit 30), frame 88
+PASS Sit: legs overlap at most 0 mm (limit 30), frame 97
 PASS Walk: legs overlap at most 0 mm (limit 30), frame 33
 PASS WingFold: legs overlap at most 0 mm (limit 30), frame 73
+build exit 0

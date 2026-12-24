@@ -162,7 +162,7 @@ def ears(g_=None):
 
 def horns():
     P_=Part(); s=np.linspace(0,1,64); P=bez([H+np.array(q) for q in[(.185,.09,.28),(.225,.17,.53),(.40,.38,.52),(.53,.37,.74)]],64)
-    r=(.122*(1-s)+.046*s)*(1+.021*np.sin(s*np.pi*2*13)*np.clip((.80-s)/.45,0,1)*ss(s/.06)); r=r*np.where(s>.88,np.sqrt(np.maximum(1-((s-.88)/.124)**2,.05)),1)
+    r=(.122*(1-s)+.046*s)*(1+.021*np.sin(s*np.pi*2*13)*np.clip((.80-s)/.45,0,1)*ss(s/.06)); r=r*np.where(s>.88,np.sqrt(np.maximum(1-((s-.88)/.1202)**2,.003)),1)      # rounded tip
     v,f,uv=sweep(P,r,seg=20,cap0=True); P_.add(v,f,uv,0,{'head':1.}); return P_.mirror()
 def spine_blade(P,p,d,L,w,t,curl,side=(1,0,0),n=9,seg=12,w8=None):
     v,f,uv=blade(p,d,L,w,t,curl=curl,side=side,n=n,seg=seg)
@@ -439,11 +439,11 @@ def lids():
     return P.mirror()
 def brows(g):
     P=Part(); t=np.linspace(0,1,23); x=.090+.215*t; z=.246+.054*np.sin(np.pi*(t*.66+.26))-.028*t; O=H+np.stack([x*.75,0*x-.05,z],1); D=np.stack([x*.25,0*x-.25,0*x],1); D=nz(D)
-    k=g.ray(O,D,.6); X=O+D*k[:,None]; X=X+g.grad(X)*.003; r=.0150*np.sin(np.pi*np.clip(.10+t*.90,0,1))**.75+.0012
+    k=g.ray(O,D,.6); X=O+D*k[:,None]; e=np.clip(.18+t/.07,0,1)*(1-.9*t**9); X=X+g.grad(X)*(.003-.007*(1-e))[:,None]; r=(.0150*np.sin(np.pi*np.clip(.10+t*.90,0,1))**.75+.0012)*e      # both ends run to a point and dip into the skin
     v,f,uv=sweep(X,r,r*.55,ref=tuple(g.grad(X[11:12])[0]),seg=12,cap0=True); P.add(v,f,uv,0,{'brow.L':1.})
     # tufts: short near the nose, longest past the middle, each leaning a little more outward
     for i,L,up_,w in((4,.040,.95,.011),(8,.054,.85,.013),(12,.066,.72,.014),(16,.062,.52,.0135),(19,.050,.28,.011)):
-        n=g.grad(X[i:i+1])[0]; d=nz(X[i+2]-X[i]); up=np.cross(n,d); up=up*np.sign(up[2]); v,f,uv=blade(X[i]+up*.003,d+up*up_+n*.12,L,w,.0068,curl=up*.16+d*.22-n*.04,side=n,n=12,seg=10,base=.8); P.add(v,f,uv,0,{'brow.L':1.})
+        n=g.grad(X[i:i+1])[0]; d=nz(X[i+2]-X[i]); up=np.cross(n,d); up=up*np.sign(up[2]); v,f,uv=blade(X[i]+up*.003,d+up*up_+n*.12,L,w,.0068,curl=up*.16+d*.22-n*.04,side=n,n=12,seg=10,base=.8 if i<15 else .35); P.add(v,f,uv,0,{'brow.L':1.})
     return P.mirror()
 def tongue():
     P=Part(); s=np.linspace(0,1,16); y=-.12-.42*s; pr=np.sin(np.pi*np.clip(.18+.755*s,0,1))**.5

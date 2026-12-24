@@ -120,6 +120,7 @@ def eye(P,F,surf):
         if a[0]>S[0] or a[-1]<S[-1]: print('short section',k,a[0],a[-1])
         T[k]=np.stack([np.interp(S,a,q[:,i]) for i in range(3)],1)
     e=T-EYE; r=np.linalg.norm(e,axis=2,keepdims=True); T=EYE+e*(1+np.maximum((ER+.0097)/r-1,0)*(1-ss((S[None,:,None]+.012)/.012)))       # keep room for the eyelids
+    e=T-EYE; r=np.linalg.norm(e,axis=2,keepdims=True); T=EYE+e*(1+((ER+GAP)/r-1)*(1-ss((S[None,:,None]+.022)/.018)))      # then hug the eyeball: a wide gap beside it is a black band
     T=gaussian_filter(T,(1.5,2,0),mode=('wrap','nearest','nearest')); at=table(T,S); kd=cKDTree(T.reshape(-1,3))
     def phase(p): i=kd.query(p)[1]; return ph[i//len(S)],S[i%len(S)]
     e=P-EYE; re=np.linalg.norm(e,axis=1); dist,i=kd.query(P); s=S[i%len(S)]
@@ -127,9 +128,9 @@ def eye(P,F,surf):
     te=np.mean(np.arccos(np.clip(((T[:,0]-EYE)@d)/np.linalg.norm(T[:,0]-EYE,axis=1),-1,1)))
     def inner(X):
         r=np.linalg.norm(X,axis=1); p=np.arctan2(X[:,1],X[:,0]); edge=at(p,np.full(len(p),S[0]+.005))-EYE; edge/=np.linalg.norm(edge,axis=1,keepdims=True)
-        t0=np.arccos(np.clip(edge@d,-1,1)); t=np.pi-(np.pi-t0)*r; return EYE+(ER+.010)*D(t,p)
+        t0=np.arccos(np.clip(edge@d,-1,1)); t=np.pi-(np.pi-t0)*r; return EYE+(ER+GAP)*D(t,p)
     return patch(P,F,gone,phase,at,EYE_ROWS[0],EYE_ROWS[1],EYE_ROWS[2],inner,surf,'eye')
-EYE_CUT=.050; EYE_ROWS=([.040,.030],[.0215,.0165,.0125,.0090,.0060,.0030,0.,-.0035,-.0085,-.016],[-.032,-.055,-.085])
+GAP=.0035; EYE_CUT=.050; EYE_ROWS=([.040,.030],[.0215,.0165,.0125,.0090,.0060,.0030,0.,-.0035,-.0085,-.016],[-.032,-.055,-.085])
 NC=H+np.array([.112,-.665,-.010]); NR=(.0225,.0190); ND=.042          # nostril: centre, opening half axes, depth
 def nostril(P,F,surf):
     c=surf.project(NC[None],10)[0]; n=surf.grad(c[None])[0]; x,u,d=axes(n); nphi=96; ph=2*np.pi*np.arange(nphi)/nphi; S=np.linspace(0,.075,151)

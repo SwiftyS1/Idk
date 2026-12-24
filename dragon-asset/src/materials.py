@@ -133,7 +133,7 @@ def body_paint(P0,N0,g,M,ptree):
     c=mix(c,mix(VIOLET,ROSE,.35),.55*near*(1-ss((nd-.95)/.75))); c=mix(c,mix(VIOLET,DEEP,.75),.92*near*(1-ss((nd-.55)/.55)))
     fr=near*ss((yy-.10)/.05)*(A['re']>ER+.0145); c=mix(c,mix(ROSE,LAV,.55),.34*fr*np.exp(-(lip/.0125)**2)*ss((d+.02)/.01))
     dep=-d; gate=fr*(1-ss((lip-.070)/.020)); t=gate*ss((dep-.0085)/.010); inner=mix(mix(hx('C98A98'),MAUVE,ss((dep-.014)/.018)),DEEP,ss((dep-.03)/.09)); c=mix(c,inner,t)
-    sk=near*(1-ss((A['re']-ER-.010)/.009)); c=mix(c,mix(VIOLET,DEEP,.6),sk)
+    sk=near*(1-ss((A['re']-ER-.010)/.009)); c=mix(c,mix(COOL,VIOLET,.35),sk)      # eye socket: shaded skin; a dark one showed as a black gap beside the far eye
     ro=.435+.07*occ-.055*high+.04*np.clip(lo2,-1,1)*.5+.05*ce+.03*cr-.05*fc; ro=ro+(.34-ro)*t
     nn=N-gr*(1-t[:,None]); nn/=np.linalg.norm(nn,axis=1,keepdims=True); return np.clip(c,0,1).astype(np.float32),np.clip(ro,.2,.8).astype(np.float32),(nn*fl).astype(np.float32)
 def nodes(mt): mt.use_nodes=True; nt=mt.node_tree; nt.nodes.clear(); return nt,nt.nodes.new
@@ -188,7 +188,7 @@ def materials():
     M=dict(Skin=('body',1.,{**sub,**pearl}),Skin_Lid=('lid',1.,{**sub,**pearl}),Scale=('scale',.8,{**sub,'Subsurface_Weight':.10,'Subsurface_Scale':.015,'Coat_Weight':.32,'Coat_Roughness':.24,'Thin_Film_Thickness':345.,'Thin_Film_IOR':1.36}),
       Plate=('plate',.7,{**sub,'Coat_Weight':.16,'Coat_Roughness':.28}),Horn=('horn',.8,dict(Subsurface_Weight=.14,Subsurface_Radius=(1.,.7,.45),Subsurface_Scale=.03,Coat_Weight=.35,Coat_Roughness=.12)),
       Spike=('spike',.8,{**sub,**pearl,'Subsurface_Weight':.30}),WingBone=('wingbone',.8,{**sub,**pearl}),
-      Membrane=('membrane',.7,dict(Transmission_Weight=.12,Subsurface_Weight=.60,Subsurface_Radius=(1.,.70,.95),Subsurface_Scale=.022,Subsurface_Anisotropy=.3,IOR=1.18,Coat_Weight=.10,Coat_Roughness=.35,Sheen_Weight=.10)),
+      Membrane=('membrane',.7,dict(Transmission_Weight=.12,Subsurface_Weight=.60,Subsurface_Radius=(1.,.86,.97),Subsurface_Scale=.022,Subsurface_Anisotropy=.3,IOR=1.18,Coat_Weight=.10,Coat_Roughness=.35,Sheen_Weight=.10)),
       Tongue=('tongue',1.,{**sub,'Subsurface_Weight':.25,'Coat_Weight':.3,'Coat_Roughness':.15}),Lash=('lash',1.,{}),MouthInterior=('body',.6,{**sub,'Subsurface_Weight':.2,'Coat_Weight':.25,'Coat_Roughness':.2}),Eye=('eye',0.,dict(emission=.9,Specular_IOR_Level=.22,Coat_Weight=.35,Coat_Roughness=.14,IOR=1.45)))
     for k,(t,n,kw) in M.items(): principled(k,t,n,**kw)
 def remap(objs,isl):

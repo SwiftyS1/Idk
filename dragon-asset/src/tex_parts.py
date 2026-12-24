@@ -20,11 +20,11 @@ def grain(w,h,cx,cy,seed,s=1.):
     r=np.random.default_rng(seed).random((cy+4,cx+4)); a=zoom(r,(h/cy,w/cx),order=3)[:h,:w]; return ((a-a.mean())/a.std()*s).clip(-2.5,2.5)
 def t_horn(n=1024):
     u,v=uvg(n,n); wob=.004*np.sin(4*np.pi*u)+.0025*np.sin(12*np.pi*u+1.3); a=np.clip((.80-v)/.45,0,1)*st(.0,.06,v)      # same fade as the modelled ridges
-    ring=np.sin((v+wob)*2*np.pi*13); fine=np.sin((v+wob*1.6)*2*np.pi*52+.9*np.sin(v*31)); lg=np.sin(28*np.pi*u+2*np.sin(v*7)); fib=grain(n,n,84,7,3); cl=grain(n,n,5,9,8); tip=st(.62,.97,v)      # 13 rings = the modelled ones
-    c=mx(flat(hc('CDB899'),u),HORN,st(.0,.32,v)); c=mx(c,hc('F8F1E4'),st(.50,1,v)*.80); c=mx(c,hc('D9C6B4'),st(.2,1.6,cl)*.35*(1-tip)); c=mx(c,hc('F3E9DA'),st(.2,1.6,-cl)*.30)
-    c=mx(c,hc('9C8876'),st(-.1,1,-ring)**1.4*a*.30); c=mx(c,hc('FDF8EE'),st(.1,1,ring)*a*.26); c=mx(c,hc('B9A78F'),st(.1,1,-fine)*a*.10)
-    c=mx(c,hc('BCA98E'),st(.3,2.2,fib)*.30*(1-tip)); c=mx(c,hc('FBF4E7'),st(.4,2.2,-fib)*.22*(1-tip)); c=mx(c,hc('D8CAB0'),st(.4,1,lg)*.07*(1-tip)); c=mx(c,VIO,(1-st(0,.05,v))*.22)
-    return c,.37+.06*st(0,1,-ring)*a+.025*fib*(1-tip)-.21*tip,nrm(.00016*fine*a+.00016*fib*(1-tip)*st(0,.08,v)+.0004*lg*(1-v),.45,.95)
+    ring=np.sin((v+wob)*2*np.pi*13); fine=np.sin((v+wob*1.6)*2*np.pi*52+.9*np.sin(v*31)); lg=np.sin(28*np.pi*u+2*np.sin(v*7)); fib=grain(n,n,230,9,3); cl=grain(n,n,5,9,8); tip=st(.62,.97,v); cut=np.exp(-((1+ring)/.035)**2)*a*st(-1.6,.6,grain(n,n,9,26,4))      # 13 rings = the modelled ones; cut = the crisp line in each groove
+    c=mx(flat(hc('CDB899'),u),HORN,st(.0,.32,v)); c=mx(c,hc('F8F1E4'),st(.50,1,v)*.80); c=mx(c,hc('D9C6B4'),st(.2,1.6,cl)*.18*(1-tip)); c=mx(c,hc('F3E9DA'),st(.2,1.6,-cl)*.25)
+    c=mx(c,hc('B3A08A'),st(.2,1,-ring)**2*a*.30); c=mx(c,hc('FDF8EE'),st(.1,1,ring)*a*.30); c=mx(c,hc('B9A78F'),st(.55,1,-fine)*a*.22); c=mx(c,hc('8E7B68'),cut*.55)
+    c=mx(c,hc('BCA98E'),st(.5,2.2,fib)*.20*(1-tip)); c=mx(c,hc('FBF4E7'),st(.5,2.2,-fib)*.20*(1-tip)); c=mx(c,hc('D8CAB0'),st(.4,1,lg)*.07*(1-tip)); c=mx(c,VIO,(1-st(0,.05,v))*.22)
+    return c,.37+.06*st(0,1,-ring)*a+.025*fib*(1-tip)-.21*tip,nrm(.00022*fine*a+.00010*fib*(1-tip)*st(0,.08,v)+.0004*lg*(1-v)-.0011*cut,.45,.95)
 def t_spike(n=1024):
     u,v=uvg(n,n); e=np.exp(-((u-.25)/.045)**2); keel=np.exp(-(np.minimum(u,np.abs(.5-u))/.035)**2); fl=np.sin(2*np.pi*(16*u+.6*v)); fl2=np.sin(2*np.pi*(37*u-.5*v)+1.7*np.sin(9*v)); cl=grain(n,n,6,4,12)
     c=mx(flat(PEARL,u),SILVER,st(.08,.55,v)*.72); c=mx(c,LAV,st(.32,.80,v)*.78); c=mx(c,hc('A9BFE2'),st(.55,.85,v)*.66); c=mx(c,ICE,st(.68,.97,v)*.85)      # pearl root, lavender body, icy tip
@@ -41,8 +41,8 @@ def t_scale(n=512):
         a=(np.arange(n)+.5)/n; u,v=np.meshgrid((a-.03)/.94,(a-.02)/.96); u=np.clip(u,0,1); v=np.clip(v,0,1)      # undo the atlas gutter of remap()
         x=(u-.5)*2; ang=np.arctan2(x,v+.35); rad=np.hypot(x*.8,v+.12); gr=np.sin(13*np.pi*rad); keel=np.exp(-(x/.16)**2)*st(.05,.35,v)*(1-st(.75,1,v)); m=np.maximum(v,np.abs(x)*.94); rim=np.exp(-((m-.80)/.075)**2)*st(.25,.6,v)
         ray=np.sin(ang*34+1.3*np.sin(rad*9+k_))*st(.18,.5,v)*(1-st(.7,.85,m))
-        base=mx(flat(PEARL,u),mx(hc('F5EDF1')[None],hc('E4ECF8'),np.array([t]))[0],np.full_like(u,.55))      # mother-of-pearl: each scale leans to rose or blue
-        c=mx(base,SILVER,(1-st(.05,.55,v))*.66); c=mx(c,VIO,(1-st(.0,.24,v))*.34); c=mx(c,hc('FCF9F6'),keel*.50+.22*st(.35,.7,v)*(1-np.abs(x)))
+        base=mx(flat(PEARL,u),mx(hc('F5EDF1')[None],hc('E4ECF8'),np.array([t]))[0],np.full_like(u,.55)); base=mx(base,SILVER,np.full_like(u,.48))      # silver-blue, each scale leaning to rose or blue
+        c=mx(base,SILVER,(1-st(.05,.55,v))*.66); c=mx(c,VIO,(1-st(.0,.24,v))*.34); c=mx(c,hc('F6F8FC'),keel*.45+.18*st(.35,.7,v)*(1-np.abs(x)))
         c=mx(c,SILVER,st(.35,1,-gr)*.10*(1-rim)+st(.3,1,-ray)*.12); c=mx(c,ICE,st(.52,.80,v)*(1-.55*np.abs(x))*.42); c=mx(c,hc('FDFDFF'),rim*.62)      # icy tip, thin satin rim
         c=mx(c,mx(SILVER[None],VIO,np.array([.50]))[0],st(.90,1,m)*.60)
         A.append((c,.37+.05*st(0,1,-gr)-.05*keel+.05*t-.14*rim,nrm(.0009*keel+.00010*gr*(1-rim)+.00007*ray+.0005*rim,.055,.075)))

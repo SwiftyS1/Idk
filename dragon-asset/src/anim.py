@@ -86,7 +86,7 @@ class Rig:
         return out
 
 # --------------------------------------------------------------------------- shared body language
-BREATH=('spine','chest')                                        # the only bones that scale
+SCALED=('spine','chest',*(f'{b}.{s}' for b in('thigh','shin') for s in'LR'))      # the only bones that scale: breathing, and the haunch in Sit
 def lung(ph): x=ph%1.; return .5-.5*cos(TAU*(.5*x/.42 if x<.42 else .5+.5*(x-.42)/.58))      # 0..1, quicker in than out
 def breathe(p,ph,a=1.):
     """a breath swells the chest, reaches the belly a moment later, then lifts neck, wings and ears; ph counts whole breaths"""
@@ -212,14 +212,16 @@ def jump(f,n):
     er=K((4,-6),(9,14),(13,14),(18,20),(25,-8),(33,-12),(42,6),(48,-3)); p.both('ear1',('z',er),('y',q['ear'][f])); p.both('ear2',('z',er*.8),('y',q['ear2'][f]))
     b=blink(f,3)*.9; b=max(b,float(np.interp(f,(31,33,35,37,41),(0,.7,.95,.8,0)))); sm=kf(f,(0,.30),(9,.35),(18,.95),(34,.8),(42,1),(n,.30)); bw=K((5,.8),(11,-.7),(18,1.6),(28,1.4),(35,-.6),(43,1.2),(51,.2)); brows(p,bw,bw,K((11,-5),(17,0)))
     p.p.update(smile=sm,cheek=max(0,.8*(sm-.35)),jaw_open=K((12,.03),(19,.45),(29,.30),(34,.08),(37,.14),(43,.10),(49,0)),blink_L=b,blink_R=b); p.loc('CTRL-gaze',0,0,K((5,.12),(13,.16),(22,.05),(30,-.12),(38,0))); return p
-SIT=dict(z=-.115,cog=-33,pel=-10,fy=.08,clav=22,che=4,te=(-4,-12,-9,-3,1,18,48))   # tuned numerically: fore feet reach, tail rests on the floor
+SIT=dict(z=-.109,cog=-32.4,pel=-8.8,fy=.08,clav=22,che=4,hf=(.123,-.256,20),knee=(.339,-.1,.145),haunch=1.33,te=(-5,-13.5,-9.5,-3,1,18,48))   # tuned numerically: fore feet reach, tail rests on the floor
 @functools.lru_cache(None)
 def sit_sec(n): return dict(tip=drag(track(lambda f:10*lung(2*f/n-.15),n),1.2,.4),wag=chain(track(lambda f:beats(f,n,[(22,1),(34,-.6),(44,.5),(54,0)],1.6,.6),n),3,3.,.45,1.1))
 def sit(f=0,n=96):
     p=Pose(); u=f/n; q=sit_sec(n); c,b,k,e=lung(2*u),lung(2*u-.11),lung(2*u-.15),lung(2*u-.24); sl=sin(TAU*u)      # no swelling here: the folded elbows are at their limit
     p.loc('COG',0,.02,SIT['z']); p.rot('COG',('x',SIT['cog'])); p.rot('pelvis',('x',SIT['pel'])); p.rot('spine',('x',-2+.3*(b-.5))); p.rot('chest',('x',SIT['che']-.8*(c-.5))); p.both('foreleg_clav',('x',SIT['clav']))
     # hind feet beside the belly, fore feet between them and planted under the chest
-    for sd,s in(('L',1),('R',-1)): p.foot('hindfoot.'+sd,.085*s,-.27,0); p.rot('CTRL-hindfoot.'+sd,('z',14*s)); p.foot('forefoot.'+sd,-.085*s,SIT['fy'],0); p.loc('CTRL-hindpole.'+sd,.28*s,-.1,.15)
+    for sd,s in(('L',1),('R',-1)):
+        (x,y,t),(kx,ky,kz),h=SIT['hf'],SIT['knee'],SIT['haunch']; p.foot('hindfoot.'+sd,x*s,y,0); p.rot('CTRL-hindfoot.'+sd,('z',t*s)); p.loc('CTRL-hindpole.'+sd,kx*s,ky,kz); p.foot('forefoot.'+sd,-.085*s,SIT['fy'],0)
+        p.scale('thigh.'+sd,h); p.scale('shin.'+sd,1/h)      # the folded thigh swells into the round haunch of the drawing
     # the look over the right shoulder is shared out along the neck; halfway round the eyes slide to the viewer and the head tips after them
     y,x,r,gx,gz=glance(f,n,[(30,7,1,6),(74,0,0,0)],1.1,.75)
     p.world('neck1',('z',-9),('x',-8-1.2*(k-.5))); p.world('neck2',('z',-20+.1*y),('x',-5)); p.world('neck3',('z',-32+.35*y),('x',-2+.8*(e-.5)))
@@ -288,7 +290,7 @@ def write(rig,name,fn,n,step,allb):
         if not pb.bone.use_connect:
             l=np.array([s[0][b][1] for s in S])
             for k in range(3): put(P+'location',k,l[:,k])
-        if b in BREATH:
+        if b in SCALED:
             for k in range(3): put(P+'scale',k,[s[0][b][2] for s in S])
     if 'CTRL-face' in ob.pose.bones:
         for c in FACE:

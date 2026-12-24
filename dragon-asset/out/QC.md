@@ -60,8 +60,8 @@ Made by `src/validate.py`. The GLB and FBX were re-imported into Blender and the
 
 | Result | Check | Detail |
 |---|---|---|
-| PASS | DRG_body has usable UVs | range 0.00..0.97, zero-area faces 1/26880 |
-| PASS | body UVs do not overlap and stay inside 0-1 | overlap 0.00% of covered texels (limit 1%, shared border texels count), coverage 55% |
+| PASS | DRG_body has usable UVs | range 0.00..0.98, zero-area faces 12/26880 |
+| PASS | body UVs do not overlap and stay inside 0-1 | overlap 0.00% of covered texels (limit 1%, shared border texels count), coverage 57% |
 | PASS | DRG_body has Principled materials | ['Skin', 'MouthInterior'] |
 | PASS | DRG_brows has usable UVs | range 0.00..1.00, zero-area faces 0/1876 |
 | PASS | DRG_brows has Principled materials | ['Lash'] |
@@ -188,13 +188,13 @@ Made by `src/validate.py`. The GLB and FBX were re-imported into Blender and the
 | PASS | Fly: scales do not sink into the skin | height lost worst 86% (limit 100%) = 2.7 mm at vertex 180, frame 10; worst-frame p99 12% (limit 50%) |
 | PASS | Fly: loop closes | 0.00 mm gap over 24 frames |
 | PASS | Fly: nothing sinks through the floor | lowest 310 mm on DRG_claws, frame 4 (limit -60; the rest mesh reaches 0) |
-| PASS | Sit: edge lengths stay sane | body ratio p0.1 0.32, p1 0.58, p99 1.52, p99.9 2.29, max 2.96 |
-| PASS | Sit: plates do not lift off the skin | extra lift worst 2.6 mm (limit 10) at vertex 1835, frame 27; worst-frame p99 1.5 mm (limit 6); 43 of 97 frames |
-| PASS | Sit: plates do not sink into the skin | height lost worst 14% (limit 100%) = 2.2 mm at vertex 1830, frame 26; worst-frame p99 12% (limit 50%) |
-| PASS | Sit: scales do not lift off the skin | extra lift worst 9.0 mm (limit 10) at vertex 68652, frame 20; worst-frame p99 1.4 mm (limit 6); 43 of 97 frames |
-| PASS | Sit: scales do not sink into the skin | height lost worst 74% (limit 100%) = 4.2 mm at vertex 192, frame 26; worst-frame p99 38% (limit 50%) |
+| PASS | Sit: edge lengths stay sane | body ratio p0.1 0.36, p1 0.58, p99 1.66, p99.9 2.39, max 2.98 |
+| PASS | Sit: plates do not lift off the skin | extra lift worst 1.9 mm (limit 10) at vertex 1902, frame 53; worst-frame p99 1.1 mm (limit 6); 41 of 97 frames |
+| PASS | Sit: plates do not sink into the skin | height lost worst 18% (limit 100%) = 1.8 mm at vertex 1880, frame 53; worst-frame p99 13% (limit 50%) |
+| PASS | Sit: scales do not lift off the skin | extra lift worst 9.0 mm (limit 10) at vertex 11643, frame 91; worst-frame p99 1.8 mm (limit 6); 41 of 97 frames |
+| PASS | Sit: scales do not sink into the skin | height lost worst 83% (limit 100%) = 2.9 mm at vertex 11241, frame 96; worst-frame p99 35% (limit 50%) |
 | PASS | Sit: loop closes | 0.00 mm gap over 96 frames |
-| PASS | Sit: nothing sinks through the floor | lowest -0 mm on DRG_body, frame 0 (limit -60; the rest mesh reaches 0) |
+| PASS | Sit: nothing sinks through the floor | lowest -2 mm on DRG_body, frame 19 (limit -60; the rest mesh reaches 0) |
 | PASS | Curious: edge lengths stay sane | body ratio p0.1 0.66, p1 0.87, p99 1.17, p99.9 1.50, max 2.71 |
 | PASS | Curious: plates do not lift off the skin | extra lift worst 1.3 mm (limit 10) at vertex 55, frame 23; worst-frame p99 0.4 mm (limit 6); 32 of 73 frames |
 | PASS | Curious: plates do not sink into the skin | height lost worst 7% (limit 100%) = 0.7 mm at vertex 1880, frame 23; worst-frame p99 3% (limit 50%) |
@@ -214,12 +214,12 @@ Made by `src/validate.py`. The GLB and FBX were re-imported into Blender and the
 
 | Result | Check | Detail |
 |---|---|---|
-| PASS | GLB size | 18.1 MB |
+| PASS | GLB size | 18.3 MB |
 | PASS | no required glTF extensions | none |
 | PASS | textures are PNG or JPEG | 34 images |
 | INFO | optional extensions | ['KHR_materials_clearcoat', 'KHR_materials_transmission', 'KHR_materials_specular', 'KHR_materials_ior', 'KHR_materials_sheen'] |
 | PASS | textures present, 2K or smaller | [('body_basecolor', (2048, 2048)), ('body_normal', (2048, 2048)), ('body_roughness', (2048, 2048)), ('eye_basecolor', (2048, 2048)), ('eye_emission', (2048, 2048)), ('eye_normal', (2048, 2048)), ('eye_roughness', (2048, 2048)), ('horn_basecolor', (1024, 1024)), ('horn_normal', (1024, 1024)), ('horn_roughness', (1024, 1024)), ('lash_basecolor', (1024, 1024)), ('lash_normal', (1024, 1024)), ('lash_roughness', (1024, 1024)), ('lid_basecolor', (1024, 1024)), ('lid_normal', (1024, 1024)), ('lid_roughness', (1024, 1024)), ('membrane_basecolor', (2048, 1024)), ('membrane_normal', (2048, 1024)), ('membrane_roughness', (2048, 1024)), ('plate_basecolor', (1024, 1024)), ('plate_normal', (1024, 1024)), ('plate_roughness', (1024, 1024)), ('scale_basecolor', (2048, 1024)), ('scale_normal', (2048, 1024)), ('scale_roughness', (2048, 1024)), ('spike_basecolor', (1024, 1024)), ('spike_normal', (1024, 1024)), ('spike_roughness', (1024, 1024)), ('tongue_basecolor', (1024, 1024)), ('tongue_normal', (1024, 1024)), ('tongue_roughness', (1024, 1024)), ('wingbone_basecolor', (1024, 1024)), ('wingbone_normal', (1024, 1024)), ('wingbone_roughness', (1024, 1024))] (blend uses 34) |
-| PASS | has a skeleton | 95 bones |
+| PASS | has a skeleton | 97 bones |
 | PASS | deform bones only | yes |
 | PASS | all skinned meshes present | 15 |
 | PASS | rest geometry identical | max offset 0.011 mm |
@@ -228,7 +228,7 @@ Made by `src/validate.py`. The GLB and FBX were re-imported into Blender and the
 | PASS | clip Run matches the blend | p99 0.00 mm, max 0.01 mm (DRG_horns, frame 12); length 16/16 frames |
 | PASS | clip Jump matches the blend | p99 0.01 mm, max 0.01 mm (DRG_horns, frame 11); length 56/56 frames |
 | PASS | clip Fly matches the blend | p99 0.01 mm, max 0.01 mm (DRG_horns, frame 9); length 24/24 frames |
-| PASS | clip Sit matches the blend | p99 0.01 mm, max 0.01 mm (DRG_horns, frame 19); length 96/96 frames |
+| PASS | clip Sit matches the blend | p99 0.01 mm, max 0.01 mm (DRG_horns, frame 72); length 96/96 frames |
 | PASS | clip Curious matches the blend | p99 0.00 mm, max 0.01 mm (DRG_horns, frame 54); length 72/72 frames |
 | PASS | clip WingFold matches the blend | p99 0.00 mm, max 0.01 mm (DRG_horns, frame 28); length 72/72 frames |
 
@@ -236,9 +236,9 @@ Made by `src/validate.py`. The GLB and FBX were re-imported into Blender and the
 
 | Result | Check | Detail |
 |---|---|---|
-| PASS | FBX size | 19.8 MB |
+| PASS | FBX size | 20.1 MB |
 | PASS | textures present, 2K or smaller | [('body_basecolor', (2048, 2048)), ('body_normal', (2048, 2048)), ('body_roughness', (2048, 2048)), ('eye_basecolor', (2048, 2048)), ('eye_emission', (2048, 2048)), ('eye_normal', (2048, 2048)), ('eye_roughness', (2048, 2048)), ('horn_basecolor', (1024, 1024)), ('horn_normal', (1024, 1024)), ('horn_roughness', (1024, 1024)), ('lash_basecolor', (1024, 1024)), ('lash_normal', (1024, 1024)), ('lash_roughness', (1024, 1024)), ('lid_basecolor', (1024, 1024)), ('lid_normal', (1024, 1024)), ('lid_roughness', (1024, 1024)), ('membrane_basecolor', (2048, 1024)), ('membrane_normal', (2048, 1024)), ('membrane_roughness', (2048, 1024)), ('plate_basecolor', (1024, 1024)), ('plate_normal', (1024, 1024)), ('plate_roughness', (1024, 1024)), ('scale_basecolor', (2048, 1024)), ('scale_normal', (2048, 1024)), ('scale_roughness', (2048, 1024)), ('spike_basecolor', (1024, 1024)), ('spike_normal', (1024, 1024)), ('spike_roughness', (1024, 1024)), ('tongue_basecolor', (1024, 1024)), ('tongue_normal', (1024, 1024)), ('tongue_roughness', (1024, 1024)), ('wingbone_basecolor', (1024, 1024)), ('wingbone_normal', (1024, 1024)), ('wingbone_roughness', (1024, 1024))] (blend uses 34) |
-| PASS | has a skeleton | 95 bones |
+| PASS | has a skeleton | 97 bones |
 | PASS | deform bones only | yes |
 | PASS | all skinned meshes present | 15 |
 | PASS | rest geometry identical | max offset 0.000 mm |
