@@ -1,6 +1,6 @@
 # Pearl dragon: rigged 3D character
 
-A Blender character built from the reference sketch. It faces −Y, Z is up, and `.L` is the dragon's own left. Its ankles and feet have no scales, and the tongue was raised to close the view through the mouth from the side. A sliver about 20 by 3 pixels remains at the front of the lips in the 1600-pixel side view.
+A Blender character built from the reference sketch. It faces −Y, Z is up, and `.L` is the dragon's own left. Its ankles and feet have no scales.
 
 ## Open it
 1. Open `out/dragon.blend` in Blender 4.5, the version it was built with.
@@ -34,34 +34,35 @@ If the face or wing sliders do nothing, allow Python/driver execution when Blend
 - `out/`: the Blender file, FBX and GLB (for other programs), check report `QC.md`, character sheet `character_sheet.png` and demo video `demo.mp4`
 - `renders/`: still pictures
 - `textures/`: the surface images
-- `data/body_quads.npz`: the body mesh
+- `data/`: the body mesh and the position of every scale
 - `viewer/`: a web viewer; it needs `dragon.glb` beside it and a web server
 - `src/`: the scripts that build everything; `src/CONTRACT.md` lists bone names and naming rules
 - `docs/contracts.md`, `docs/failures.md`: work rules and a mistake log
 
-Rebuild with `bash src/run_all.sh` (this overwrites the built files), or one stage with e.g. `bash src/run_all.sh render`; a new machine needs the `setup` stage first. `DRAGON_WORK` sets where working files go.
+Rebuild with `bash src/run_all.sh` (this overwrites the built files), or one stage with e.g. `bash src/run_all.sh render`; a new machine needs the `setup` stage first. `DRAGON_WORK` sets where working files go. The `retopo` stage is not part of a normal rebuild: it makes a slightly different body mesh every time, and the scales at the joints then have to be measured again.
 
 ## Status
 Automatic check of the final files (`out/QC.md`): **198 passed, 0 failed.** No limit was loosened to get there.
 
-`src/check_legs.py`, a separate check, tests whether front and hind legs pass through each other. All 8 animations pass: at most 1 mm in Run, and 28 mm in Sit, where the thighs rest against the front legs (limit 30 mm).
+`src/check_legs.py`, a separate check, tests in every frame whether the skin of front and hind legs passes through each other. All 8 animations pass: at most 1 mm in Run, and 28 mm in Sit, where the thighs rest against the front legs (limit 30 mm).
 
 ### Checked on the final files
 - **Body mesh:** 26,880 faces, 99.7% four-sided (86 are not), one closed surface with no faulty edges, mirrored left to right.
-- **Whole character:** 119,180 faces in the `.blend`, 234,886 triangles in the GLB. 2,060 separate scales, 14 belly plates, 16 claws, 2 horns, 2 wings and 2 ear fins with thickness.
+- **Whole character:** 118,956 faces in the `.blend`, 234,438 triangles in the GLB. 2,048 separate scales, 14 belly plates, 16 claws, 2 horns, 2 wings and 2 ear fins with thickness.
 - **Texture layout (UVs):** one face of 26,880 on the body has no area. The body uses 55% of its image with no measurable overlap; other parts reuse image space on purpose.
 - **Textures:** 34 PNG images (colour, roughness, surface detail, and glow for the eyes). Body images are 4096 px. The GLB and FBX carry JPEG copies of 2048 px or smaller.
 - **Skeleton:** 113 bones, 92 of which bend the model. Every point follows 1 to 4 bones. All face sliders and the wing fold work.
 - **Belly plates and scales:** no plate or scale lifts more than 10 mm further off the skin than at rest, and none sinks under it (the dragon is about 2.4 m tall). `QC.md` tests a sample of the frames; the scales were also tested in all 472 frames.
 - **Animations:** all 8 exist. The five loops checked (Idle, Walk, Run, Fly, Sit) close with no gap, and nothing goes below the floor.
 - **Exports:** GLB 18.1 MB and FBX 19.8 MB. Both were loaded back into Blender and all 8 animations match the `.blend` within 0.03 mm. A three.js (web 3D) check of the GLB also passed.
+- **Rebuild:** the delivered files come from a rebuild with only `src/` and `data/` present. A second build of the parts matched it within 0.0002 mm.
 - **Viewer:** tested in a simulated phone and desktop browser, light and dark: all 8 animations stay in view, and touch, pinch, keyboard, sliders and tapping the dragon work.
 
 ### Choices to know about
-- About 50 scales were left out where joints fold, because they sank into the skin there. The skin shows in those spots.
+- 70 scales were left out where joints fold, because they sank into the skin there or were left standing alone. The skin shows in those spots.
 - The feet and ankles have no scales, for the same reason.
 
 ### Not checked
 - Unity, Unreal, Maya, a real phone, or frame rate on a graphics card.
-- A from-nothing rebuild since the last changes.
+- The `setup` and `retopo` stages, and a rebuild on another machine.
 - Parts of the body passing through each other, other than front and hind legs.

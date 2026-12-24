@@ -69,4 +69,4 @@ def compose(d, out, W=3840):
 if __name__ == '__main__':
     a = argparse.ArgumentParser(); a.add_argument('renders', nargs='?', default=os.path.join(HERE, '..', 'renders'))
     a.add_argument('out', nargs='?', default=os.path.join(HERE, '..', 'out', 'character_sheet.png')); a.add_argument('--width', type=int, default=3840)
-    a = a.parse_args(); compose(a.renders, a.out, a.width)
+    a = a.parse_args(); sys.exit(bool(compose(a.renders, a.out, a.width)[1]))      # an incomplete sheet is a failure

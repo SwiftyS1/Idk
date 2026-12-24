@@ -1,4 +1,5 @@
 """Hard-surface / accessory geometry generated against the sculpted surface. Pure numpy."""
+import hashlib,os
 import numpy as np
 from sculpt import *
 nz=lambda v:v/np.maximum(np.linalg.norm(v,axis=-1,keepdims=True),1e-9)
@@ -48,7 +49,7 @@ class Skin:
     """the finished body mesh (what build.py loads), for parts that must meet the real skin and not just the sculpt grid"""
     def __init__(s,path=None):
         import os,bpy; from mathutils.bvhtree import BVHTree; import scipy.sparse as sp
-        q=np.load(path or os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','data','body_quads.npz')); v=q['v'].copy(); lo,top=v[:,2].min(),.06; k=v[:,2]<top
+        q=np.load(path or os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','data','body_quads.npz')); v=q['v'].copy(); s.key=hashlib.md5(q['v'].tobytes()).hexdigest(); lo,top=v[:,2].min(),.06; k=v[:,2]<top
         if lo<0: v[k,2]=(v[k,2]-lo)/(top-lo)*top      # same flat soles as base.py
         F=[[int(i) for i in f if i>=0] for f in q['f']]; s.v=v; s.t=BVHTree.FromPolygons(v.tolist(),[(f[0],f[i],f[i+1]) for f in F for i in range(1,len(f)-1)])
         e=np.array([(f[i],f[i-1]) for f in F for i in range(len(f))]); A=sp.coo_matrix((np.ones(len(e)*2),(np.r_[e[:,0],e[:,1]],np.r_[e[:,1],e[:,0]])),(len(v),)*2).tocsr(); A.data[:]=1; s.A=sp.diags(1/np.asarray(A.sum(1)).ravel())@A
@@ -269,6 +270,9 @@ CREASE=np.array([20,27,29,20,46,32,21,23,29,21,51,33,22,25,26,22,29,26,23,8,46,2
 DROP=np.array([24,23,24,25,49,30,27,1,72,27,53,32,27,60,39,33,-10,55,34,59,40,36,48,32,9999,9999,9999]).reshape(-1,3)/100
 # measured on the finished rig in every action, in mm. shortcut: these spots fit this scale layout only, measure again after changing it
 DROP=np.vstack([DROP,np.array([310,-337,366,292,-343,333,313,-354,302,305,564,357,217,402,290,369,-117,374,203,457,321,314,503,312,263,474,242,330,-331,400,289,-60,594,297,-78,464,258,-70,477,238,272,236,238,564,360,292,-77,551,67,64,932,402,160,256,417,200,242,309,269,186,180,549,367]).reshape(-1,3)/1000])
+# lone scales left standing on bare skin once their neighbours are gone
+DROP=np.vstack([DROP,np.array([264,503,216,352,269,155,280,296,154,179,380,321,247,452,209,315,516,248]).reshape(-1,3)/1000])
+LAYOUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','data','scale_layout.npz')
 def scales(g,platev,sk):
     """individually modelled shingle scales on staggered rings, snapped to the surface"""
     from scipy.spatial import cKDTree
@@ -358,24 +362,31 @@ def scales(g,platev,sk):
             w=ok*np.exp(-((e**2).sum(-1)/.09))*(r<1.5); mv=lat*(e*w[...,None]).sum(1)/np.maximum(w.sum(1,keepdims=True),3.); p=ok*np.clip(.98-r,0,1)/np.maximum(r,.05); mv=mv-(1-.6*lat)*(q*p[...,None]).sum(1)*.6
             X=g.project(X+rate*z[:,None]*(u*mv[:,:1]+t*mv[:,1:]*ROW),2); a=X[:,0]/z; X[:,0]=np.where(a<.25,0,np.where(a<.5,.5*z,X[:,0]))
         return X
-    inside=np.where((cov>.5)&(B[:,0]>-1e-3))[0]; X=A_.copy(); X[:,0]=np.abs(X[:,0])
-    for rnd in range(22):
-        X=settle(X,16,np.interp(rnd,[0,8,14,22],[0,1,1,.7])); q,ok,t,u,z,J_=near(X); r=np.where(ok,np.hypot(q[...,0],q[...,1]*ROW),9)      # merge crowded points
-        dead=np.zeros(len(X),bool)
-        for i in np.argsort(r.min(1)):
-            c=r[i].argmin()
-            if r[i,c]<.64 and not dead[i] and not dead[J_[i,c]] and J_[i,c]!=i: dead[i]=True
-        X=X[~dead&(field(X)[3]>.002)]
-        if rnd<21:      # and fill the holes
-            b=B[inside]; tb,nb_,zb,_=field(b); D,I=cKDTree(np.vstack([X,X*[-1,1,1]])).query(b,k=1); h=D/zb; c=np.where(h>(.76 if rnd<12 else .70))[0]; new=[]
-            for i in c[np.argsort(-h[c])]:
-                if all(np.linalg.norm(b[i]-y)>1.1*zb[i] for y in new): new.append(b[i])
-            if new: X=np.vstack([X,np.abs(np.array(new))*[1,0,0]+np.array(new)*[0,1,1]])
-    for h_ in(.70,.66,.66,0):      # last small gaps
-        X=settle(X,8,.6,.4); b=B[inside]; zb=field(b)[2]; h=cKDTree(np.vstack([X,X*[-1,1,1]])).query(b)[0]/zb; new=[]
-        for i in np.argsort(-h):
-            if h_ and h[i]>h_ and all(np.linalg.norm(b[i]-y)>1.1*zb[i] for y in new): new.append(b[i])
-        if new: X=np.vstack([X,np.array(new)])
+    def layout():
+        inside=np.where((cov>.5)&(B[:,0]>-1e-3))[0]; X=A_.copy(); X[:,0]=np.abs(X[:,0])
+        for rnd in range(22):
+            X=settle(X,16,np.interp(rnd,[0,8,14,22],[0,1,1,.7])); q,ok,t,u,z,J_=near(X); r=np.where(ok,np.hypot(q[...,0],q[...,1]*ROW),9)      # merge crowded points
+            dead=np.zeros(len(X),bool)
+            for i in np.argsort(r.min(1)):
+                c=r[i].argmin()
+                if r[i,c]<.64 and not dead[i] and not dead[J_[i,c]] and J_[i,c]!=i: dead[i]=True
+            X=X[~dead&(field(X)[3]>.002)]
+            if rnd<21:      # and fill the holes
+                b=B[inside]; tb,nb_,zb,_=field(b); D,I=cKDTree(np.vstack([X,X*[-1,1,1]])).query(b,k=1); h=D/zb; c=np.where(h>(.76 if rnd<12 else .70))[0]; new=[]
+                for i in c[np.argsort(-h[c])]:
+                    if all(np.linalg.norm(b[i]-y)>1.1*zb[i] for y in new): new.append(b[i])
+                if new: X=np.vstack([X,np.abs(np.array(new))*[1,0,0]+np.array(new)*[0,1,1]])
+        for h_ in(.70,.66,.66,0):      # last small gaps
+            X=settle(X,8,.6,.4); b=B[inside]; zb=field(b)[2]; h=cKDTree(np.vstack([X,X*[-1,1,1]])).query(b)[0]/zb; new=[]
+            for i in np.argsort(-h):
+                if h_ and h[i]>h_ and all(np.linalg.norm(b[i]-y)>1.1*zb[i] for y in new): new.append(b[i])
+            if new: X=np.vstack([X,np.array(new)])
+        return X
+    # the search above reacts to rounding differences in the sculpt, so its result is stored for this body mesh; DROP and CREASE belong to it.
+    # After changing anything the search uses, delete the file.
+    c=np.load(LAYOUT) if os.path.exists(LAYOUT) else None
+    if c is not None and str(c['key'])==sk.key: X=c['X']
+    else: X=layout(); np.savez_compressed(LAYOUT,X=X,key=sk.key); print('NEW scale layout: DROP and CREASE were measured on the old one, measure them again')
     q,ok,t,u,z,J_=near(X); r=np.where(ok,np.hypot(q[...,0],q[...,1]*ROW),9); e=np.linalg.norm(q[:,:,None]-LAT,axis=-1).min(-1); e=np.where(ok&(np.hypot(q[...,0],q[...,1])<1.4),e,np.nan)[dep[KB.query(X)[1]]>.06]
     print('scale spacing p1 p5 p50 p95',np.round(np.percentile(r.min(1),[1,5,50,95]),2),'lattice error p50 p90',np.round(np.nanpercentile(np.nanmean(e,1),[50,90]),3),'points',len(X))
     Q=Part(); joints=np.array([FL['shoulder'],HL['hip'],HL['knee'],HL['hock'],FL['elbow'],[0.,-.30,.95],[0,-.46,1.22]])

@@ -10,6 +10,7 @@ hx=lambda s:np.array([int(s[i:i+2],16) for i in(0,2,4)])/255.
 lin=lambda c:np.where(c<=.04045,c/12.92,((np.maximum(c,0)+.055)/1.055)**2.4)
 PEARL,IVORY,SILVER,LAV,VIOLET,HORN,OBS,ICE=[hx(x) for x in('F2F0F5','FFF0D6','C7D2E5','C8BDD9','8F87A7','E8DDC8','10121D','BDE8FF')]
 CHAMP=hx('F3DDB4'); MAUVE=hx('A8667A'); DEEP=hx('4E3548')
+PAL=np.concatenate([PEARL,IVORY,SILVER,LAV,VIOLET,HORN,OBS,ICE,CHAMP,MAUVE,DEEP]).tobytes()      # in the cache keys, so a new colour repaints the textures
 mix=lambda a,b,t:a*(1-np.asarray(t)[...,None])+b*np.asarray(t)[...,None]
 RES=int(os.environ.get('DRAGON_BODY_RES',4096))      # smaller only for drafts; part of the cache key
 # ------------------------------------------------------------ body analysis
@@ -224,8 +225,8 @@ def apply(ctx):
     if c is not None and str(c['key'])==key: me.uv_layers[0].data.foreach_set('uv',c['uv'].ravel()); L=c['L']
     else:
         L,comp=clean(labels(P,F,FN,A),F); unwrap(o,L); uv=np.empty(len(me.loops)*2,np.float32); me.uv_layers[0].data.foreach_get('uv',uv); t=f'{TEX}/.uv{os.getpid()}.npz'; np.savez_compressed(t,key=key,uv=uv.reshape(-1,2),L=L); os.replace(t,uvf); print('unwrapped islands',comp.max()+1)
-    pl=plate_points(ctx['objs']['plates'].data); g=ctx['grid']; bk=md(key,section('body colour','numpy textures'),str(RES),pl.round(4).tobytes(),g.V[::4,::4,::4].round(3).tobytes())
-    bf=['body_basecolor','body_roughness','body_normal']; sf=['eye_emission','membrane_normal','lid_normal']; tk=md(section('numpy textures','materials'),inspect.getsource(tex_parts),inspect.getsource(tex_eye))
+    pl=plate_points(ctx['objs']['plates'].data); g=ctx['grid']; bk=md(key,PAL,section('body colour','numpy textures'),str(RES),pl.round(4).tobytes(),g.V[::4,::4,::4].round(3).tobytes())
+    bf=['body_basecolor','body_roughness','body_normal']; sf=['eye_emission','membrane_normal','lid_normal']; tk=md(PAL,section('numpy textures','materials'),inspect.getsource(tex_parts),inspect.getsource(tex_eye))
     if not cached('body',bk,bf):
         with open(WORK+'/render.lock','w') as fl:
             fcntl.flock(fl,fcntl.LOCK_EX)

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Rebuild the dragon from nothing.  bash run_all.sh [stage ...]
-# Stages (default: all): setup sculpt retopo parts build render export validate sheet demo
+# Stages (default: all but retopo): setup sculpt retopo parts build render export validate sheet demo
+# retopo makes a slightly different body mesh every time, so the one in use is kept in data/. After running it,
+# measure CREASE and DROP in parts.py again.
 # DRAGON_WORK = folder for the venv and intermediates (default: <asset>/.work)
 set -euo pipefail
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; ASSET="$(dirname "$SRC")"
@@ -8,7 +10,7 @@ export DRAGON_WORK="${DRAGON_WORK:-$ASSET/.work}" PYTHONPATH="$SRC${PYTHONPATH:+
 mkdir -p "$DRAGON_WORK" "$ASSET"/{data,out,renders}; DRAGON_WORK="$(cd "$DRAGON_WORK" && pwd)"
 VENV="${DRAGON_VENV:-$DRAGON_WORK/v}"; PY="$VENV/bin/python"; BLEND="${DRAGON_BLEND:-$ASSET/out/dragon.blend}"
 FACES="${DRAGON_FACES:-24000}"
-[ $# -gt 0 ] || set -- setup sculpt retopo parts build render export validate sheet demo
+[ $# -gt 0 ] || set -- setup sculpt parts build render export validate sheet demo
 cd "$DRAGON_WORK"   # sculpt, retopo and parts_run exchange files through the current folder
 say(){ printf '\n== %s\n' "$*"; }
 script(){ # script <file> [args]: fail clearly when a stage has not been written

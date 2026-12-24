@@ -1,6 +1,6 @@
 # Dragon QC report
 
-Source: `d7.blend`. **198 checks passed, 0 failed.**
+Source: `dragon.blend`. **198 checks passed, 0 failed.**
 
 Made by `src/validate.py`. The GLB and FBX were re-imported into Blender and their posed vertices compared with the .blend. Not covered: Unity, Unreal or Maya import, and how the poses look.
 
@@ -28,7 +28,7 @@ Made by `src/validate.py`. The GLB and FBX were re-imported into Blender and the
 | PASS | DRG_lids is left/right symmetric | p99 0.000 mm, max 0.00 mm (limit p99 1 mm) |
 | PASS | DRG_plates | 1568 faces, 14 part(s), quads 100.0%, open edges 644, >2-face edges 0, loose verts 0, flipped edges 0, zero-area faces 0, inward-facing parts 0 |
 | PASS | DRG_plates is left/right symmetric | p99 0.000 mm, max 0.00 mm (limit p99 1 mm) |
-| PASS | DRG_scales | 49754 faces, 2060 part(s), quads 100.0%, open edges 40352, >2-face edges 0, loose verts 0, flipped edges 0, zero-area faces 0, inward-facing parts 0 |
+| PASS | DRG_scales | 49530 faces, 2048 part(s), quads 100.0%, open edges 40144, >2-face edges 0, loose verts 0, flipped edges 0, zero-area faces 0, inward-facing parts 0 |
 | INFO | DRG_scales symmetry | p50 0.00 mm, p99 0.0 mm |
 | PASS | DRG_spikes | 7216 faces, 48 part(s), quads 83.0%, open edges 0, >2-face edges 0, loose verts 0, flipped edges 0, zero-area faces 0, inward-facing parts 0 |
 | PASS | DRG_spikes is left/right symmetric | p99 0.000 mm, max 0.00 mm (limit p99 1 mm) |
@@ -40,7 +40,7 @@ Made by `src/validate.py`. The GLB and FBX were re-imported into Blender and the
 | PASS | DRG_wings_bones is left/right symmetric | p99 0.000 mm, max 0.00 mm (limit p99 1 mm) |
 | PASS | DRG_wings_membrane | 4112 faces, 2 part(s), quads 95.3%, open edges 0, >2-face edges 0, loose verts 0, flipped edges 0, zero-area faces 0, inward-facing parts 0 |
 | PASS | DRG_wings_membrane is left/right symmetric | p99 0.000 mm, max 0.00 mm (limit p99 1 mm) |
-| INFO | total faces | 119180 |
+| INFO | total faces | 118956 |
 
 ## Anatomy
 
@@ -79,7 +79,7 @@ Made by `src/validate.py`. The GLB and FBX were re-imported into Blender and the
 | PASS | DRG_lids has Principled materials | ['Skin_Lid', 'Lash'] |
 | PASS | DRG_plates has usable UVs | range 0.00..1.00, zero-area faces 0/1568 |
 | PASS | DRG_plates has Principled materials | ['Plate'] |
-| PASS | DRG_scales has usable UVs | range 0.01..0.99, zero-area faces 0/49754 |
+| PASS | DRG_scales has usable UVs | range 0.01..0.99, zero-area faces 0/49530 |
 | PASS | DRG_scales has Principled materials | ['Scale'] |
 | PASS | DRG_spikes has usable UVs | range 0.00..1.00, zero-area faces 0/7216 |
 | PASS | DRG_spikes has Principled materials | ['Spike'] |
@@ -152,7 +152,7 @@ Made by `src/validate.py`. The GLB and FBX were re-imported into Blender and the
 | Result | Check | Detail |
 |---|---|---|
 | PASS | all contracted actions exist | 8/8, missing [] |
-| INFO | proud height of armour at rest (90th percentile) | {'DRG_plates': '15.4 mm, 842 vertices judged', 'DRG_scales': '4.9 mm, 7814 vertices judged'} |
+| INFO | proud height of armour at rest (90th percentile) | {'DRG_plates': '15.4 mm, 842 vertices judged', 'DRG_scales': '4.9 mm, 7806 vertices judged'} |
 | PASS | Idle: edge lengths stay sane | body ratio p0.1 0.85, p1 0.93, p99 1.07, p99.9 1.15, max 1.29 |
 | PASS | Idle: plates do not lift off the skin | extra lift worst 0.5 mm (limit 10) at vertex 1549, frame 78; worst-frame p99 0.5 mm (limit 6); 46 of 97 frames |
 | PASS | Idle: plates do not sink into the skin | height lost worst 6% (limit 100%) = 0.6 mm at vertex 1880, frame 77; worst-frame p99 2% (limit 50%) |
@@ -163,7 +163,7 @@ Made by `src/validate.py`. The GLB and FBX were re-imported into Blender and the
 | PASS | Walk: edge lengths stay sane | body ratio p0.1 0.52, p1 0.78, p99 1.22, p99.9 1.52, max 2.18 |
 | PASS | Walk: plates do not lift off the skin | extra lift worst 2.5 mm (limit 10) at vertex 1598, frame 12; worst-frame p99 0.9 mm (limit 6); 23 of 33 frames |
 | PASS | Walk: plates do not sink into the skin | height lost worst 9% (limit 100%) = 0.9 mm at vertex 1876, frame 9; worst-frame p99 2% (limit 50%) |
-| PASS | Walk: scales do not lift off the skin | extra lift worst 7.1 mm (limit 10) at vertex 61182, frame 10; worst-frame p99 0.7 mm (limit 6); 23 of 33 frames |
+| PASS | Walk: scales do not lift off the skin | extra lift worst 7.1 mm (limit 10) at vertex 61062, frame 10; worst-frame p99 0.7 mm (limit 6); 23 of 33 frames |
 | PASS | Walk: scales do not sink into the skin | height lost worst 69% (limit 100%) = 2.5 mm at vertex 43098, frame 12; worst-frame p99 15% (limit 50%) |
 | PASS | Walk: loop closes | 0.00 mm gap over 32 frames |
 | PASS | Walk: nothing sinks through the floor | lowest -0 mm on DRG_body, frame 24 (limit -60; the rest mesh reaches 0) |
@@ -177,7 +177,7 @@ Made by `src/validate.py`. The GLB and FBX were re-imported into Blender and the
 | PASS | Jump: edge lengths stay sane | body ratio p0.1 0.52, p1 0.81, p99 1.23, p99.9 1.62, max 2.45 |
 | PASS | Jump: plates do not lift off the skin | extra lift worst 2.2 mm (limit 10) at vertex 1614, frame 13; worst-frame p99 1.3 mm (limit 6); 29 of 57 frames |
 | PASS | Jump: plates do not sink into the skin | height lost worst 28% (limit 100%) = 3.9 mm at vertex 59, frame 18; worst-frame p99 12% (limit 50%) |
-| PASS | Jump: scales do not lift off the skin | extra lift worst 7.4 mm (limit 10) at vertex 71715, frame 11; worst-frame p99 1.1 mm (limit 6); 29 of 57 frames |
+| PASS | Jump: scales do not lift off the skin | extra lift worst 7.4 mm (limit 10) at vertex 69171, frame 13; worst-frame p99 1.1 mm (limit 6); 29 of 57 frames |
 | PASS | Jump: scales do not sink into the skin | height lost worst 96% (limit 100%) = 2.5 mm at vertex 39792, frame 16; worst-frame p99 17% (limit 50%) |
 | INFO | Jump: start to end gap | 0.0 mm over 56 frames (not a loop) |
 | PASS | Jump: nothing sinks through the floor | lowest -0 mm on DRG_body, frame 10 (limit -60; the rest mesh reaches 0) |
@@ -191,7 +191,7 @@ Made by `src/validate.py`. The GLB and FBX were re-imported into Blender and the
 | PASS | Sit: edge lengths stay sane | body ratio p0.1 0.32, p1 0.58, p99 1.52, p99.9 2.29, max 2.96 |
 | PASS | Sit: plates do not lift off the skin | extra lift worst 2.6 mm (limit 10) at vertex 1835, frame 27; worst-frame p99 1.5 mm (limit 6); 43 of 97 frames |
 | PASS | Sit: plates do not sink into the skin | height lost worst 14% (limit 100%) = 2.2 mm at vertex 1830, frame 26; worst-frame p99 12% (limit 50%) |
-| PASS | Sit: scales do not lift off the skin | extra lift worst 9.0 mm (limit 10) at vertex 68832, frame 20; worst-frame p99 1.4 mm (limit 6); 43 of 97 frames |
+| PASS | Sit: scales do not lift off the skin | extra lift worst 9.0 mm (limit 10) at vertex 68652, frame 20; worst-frame p99 1.4 mm (limit 6); 43 of 97 frames |
 | PASS | Sit: scales do not sink into the skin | height lost worst 74% (limit 100%) = 4.2 mm at vertex 192, frame 26; worst-frame p99 38% (limit 50%) |
 | PASS | Sit: loop closes | 0.00 mm gap over 96 frames |
 | PASS | Sit: nothing sinks through the floor | lowest -0 mm on DRG_body, frame 0 (limit -60; the rest mesh reaches 0) |

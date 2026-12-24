@@ -26,6 +26,7 @@ button{font:inherit;font-weight:500;color:var(--ink);background:var(--key);borde
 button:active{transform:scale(.96)}
 button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid var(--on);outline-offset:2px}
 button[aria-pressed=true]{background:var(--on);color:var(--onink)}
+button:disabled{opacity:.45;cursor:default}
 nav button{background:none;color:var(--soft);min-height:44px}
 nav button[aria-pressed=true]{background:var(--panel);color:var(--ink)}
 section{height:200px;overflow-y:auto}section[hidden]{display:none}
@@ -62,7 +63,7 @@ input[type=range]{display:block;width:100%;height:44px;margin:-10px 0 0;accent-c
  <nav id="tabs"><button data-t="moves" aria-pressed="true">Moves</button><button data-t="face" aria-pressed="false">Face</button><button data-t="look" aria-pressed="false">View</button></nav>
  <section id="moves"><h2>Moves</h2><div class="keys" id="clips"></div><div class="keys two"><button id="pause" aria-pressed="false">Pause</button><button id="slow" aria-pressed="false">Half speed</button></div></section>
  <section id="face" hidden><h2>Face</h2><div id="sliders"></div></section>
- <section id="look" hidden><h2>View</h2><div class="keys" id="views"></div><div class="keys two"><button id="wire" aria-pressed="false">Wireframe</button><button id="bones" aria-pressed="false">Skeleton</button></div></section>
+ <section id="look" hidden><h2>View</h2><div class="keys" id="views"></div><div class="keys two"><button id="wire" aria-pressed="false" disabled>Wireframe</button><button id="bones" aria-pressed="false" disabled>Skeleton</button></div></section>
 </div>
 <script type="module">
 import * as T from './three.bundle.js';
@@ -257,7 +258,7 @@ async function boot(){
   setupFace();if(names.length)play(names[0]);if(still)$('pause').click();
   frame('Hero',true);if(R.extensions.has('KHR_parallel_shader_compile'))await R.compileAsync(scene,cam);else R.compile(scene,cam);
   if(!still){move={t0:ctl.target.clone(),t:ctl.target.clone(),c:cam.position.clone(),c0:cam.position.clone().sub(ctl.target).multiplyScalar(1.12).applyAxisAngle(Y,.4).add(ctl.target),k:0,s:1.5};cam.position.copy(move.c0)}
-  booted=true;$('load').hidden=true;canvas.classList.add('in');ready=performance.now()+2500;setTimeout(()=>hint(true),1800);wake();
+  booted=true;$('wire').disabled=$('bones').disabled=false;$('load').hidden=true;canvas.classList.add('in');ready=performance.now()+2500;setTimeout(()=>hint(true),1800);wake();
   self.viewer={mixer,acts,bone,morph,cam,ctl,R,face,scene,key,fill,rimL,rimR,sky,floor,play,frame,wake,cheer,settle(){for(const n in acts)acts[n].k=acts[n]===cur?1:0;weigh(0);wake()},hold(){ready=Infinity},get quality(){return tier},get happy(){return happy},auto}}
 
 /* ---------- toggles ---------- */
