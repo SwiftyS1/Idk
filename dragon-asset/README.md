@@ -49,7 +49,7 @@ Automatic check of the final files (`out/QC.md`): **198 passed, 0 failed.** No l
 ### Checked on the final files
 - **Body mesh:** 26,880 faces, 99.7% four-sided (86 are not), one closed surface with no faulty edges, mirrored left to right.
 - **Whole character:** 118,956 faces in the `.blend`, 234,438 triangles in the GLB. 2,048 separate scales, 14 belly plates, 16 claws, 2 horns, 2 wings and 2 ear fins with thickness.
-- **Texture layout (UVs):** 12 of the 26,880 body faces, all deep inside the nostrils, have next to no texture area. The body uses 57% of its image with no measurable overlap; other parts reuse image space on purpose.
+- **Texture layout (UVs):** 17 of the 26,880 body faces, all deep inside the nostrils, have next to no texture area. The body uses 59% of its image with no measurable overlap; other parts reuse image space on purpose.
 - **Textures:** 34 PNG images (colour, roughness, surface detail, and glow for the eyes). Body images are 4096 px. The GLB and FBX carry JPEG copies of 2048 px or smaller.
 - **Skeleton:** 113 bones, 92 of which bend the model. Every point follows 1 to 4 bones. All face sliders and the wing fold work.
 - **Belly plates and scales:** no plate or scale lifts more than 10 mm further off the skin than at rest, and none sinks under it (the dragon is about 2.4 m tall). `QC.md` tests a sample of the frames; the scales were also tested in all 472 frames.
