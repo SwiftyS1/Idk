@@ -43,12 +43,20 @@ FL=dict(shoulder=(.245,-.27,.74),elbow=(.315,-.20,.45),wrist=(.315,-.30,.17),paw
 HL=dict(hip=(.225,.42,.58),knee=(.335,.24,.34),hock=(.335,.47,.17),paw=(.335,.33,.07))
 def toes(px,py,s=1):   # base, knuckle, tip for 4 toes
     o=[]
-    for i,(dx,ang,L) in enumerate([(-.085,-16,.92),(-.030,-5,1.),(.030,6,1.),(.085,17,.92)]):
+    for dx,ang,L in((-.104,-14,.90),(-.0355,-4.5,1.),(.0355,4.5,1.),(.104,14,.90)):
         a=np.radians(ang); d=np.array([np.sin(a),-np.cos(a),0])
         b=np.array([px+dx*s,py-.03*s,.075*s]); o.append((b,b+d*.075*L*s+[0,0,.012*s],b+d*.145*L*s+[0,0,-.030*s]))
     return o
 FT=toes(FL['paw'][0],FL['paw'][1]); HT=toes(HL['paw'][0],HL['paw'][1],1.08)
 
+def toe_set(p,T,s):
+    """four separate toes: raised knuckle, rounded end, pad on the floor; soft creases in between"""
+    d=None
+    for b,k,tp in T:
+        t=smin(cap(p,b,k,.033*s,.0405*s),cap(p,k,tp,.0405*s,.0355*s),.008); t=smin(t,cap(p,(k[0],k[1],.036*s),(tp[0],tp[1],.034*s),.030*s,.0345*s),.016); d=t if d is None else smin(d,t,.011)
+    for a,b in zip(T,T[1:]):      # thick round web between neighbours, so no toe crease ends in a paper-thin edge
+        g=lambda q,r:((q[0]+r[0])/2,(q[1]+r[1])/2,.036*s); d=smin(d,cap(p,g(a[0],b[0]),g(a[1]*.4+a[2]*.6,b[1]*.4+b[2]*.6),.023*s,.018*s),.015)
+    return d
 def mouth_z(q):   # q relative to H ; height of smile line
     t=np.clip((q[...,1]+.62)/.48,0,1); return -.212+.185*t**2.8-.012*np.exp(-(q[...,0]/.05)**2)
 
@@ -88,15 +96,14 @@ def field(p):
     # fore leg
     s,e,w,pw=[FL[k] for k in('shoulder','elbow','wrist','paw')]
     l=smin(ell(p,s,(.145,.165,.205),rotm(-8,-14,0)),cap(p,s,e,.135,.108),.08); l=smin(l,cap(p,e,w,.112,.088),.06)
-    l=smin(l,ell(p,pw,(.125,.125,.078)),.07)
-    for b,k,tp in FT: l=smin(l,smin(cap(p,b,k,.044,.050),cap(p,k,tp,.050,.037),.02),.022)
-    d=smin(d,l,.075)
+    l=smin(l,ell(p,pw+A(0,.040,0),(.120,.095,.078)),.06)
+    d=smin(d,smin(l,toe_set(p,FT,1),.020),.075)
     # hind leg
     h,kn,hk,pw=[HL[k] for k in('hip','knee','hock','paw')]
     l=smin(ell(p,(h[0]+.035,h[1]-.02,h[2]-.03),(.165,.245,.265),rotm(28,-8,0)),cap(p,h,kn,.17,.120),.09)
-    l=smin(l,cap(p,kn,hk,.118,.080),.07); l=smin(l,cap(p,hk,pw,.082,.080),.05); l=smin(l,ell(p,pw,(.13,.14,.075)),.06)
-    for b,k,tp in HT: l=smin(l,smin(cap(p,b,k,.047,.053),cap(p,k,tp,.053,.040),.02),.022)
-    d=smin(d,l,.075)
+    l=smin(l,cap(p,kn,hk,.118,.080),.07); l=smin(l,cap(p,hk,pw,.082,.080),.05); l=smin(l,ell(p,pw+A(0,.045,0),(.124,.105,.075)),.05)
+    d=smin(d,smin(l,toe_set(p,HT,1.08),.020),.075)
+    d=smax(d,-p[...,2],.016)      # flat soles on the floor
     # wing-root muscle
     d=smin(d,cap(p,(.10,-.10,.93),(.21,-.01,1.03),.085,.050),.09)
     hd=head(p); near=np.linalg.norm(p-H.astype(np.float32),axis=-1)

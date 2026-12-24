@@ -22,7 +22,11 @@ Flat team: the master plus only the workers needed. No helpers (`T3` off, `T4` o
 | Q2 | Independent inspection of one exact commit | BALANCED | nothing, never fixes |
 | Q3 | First look at the finished pictures and character sheet: FAIL, sent back | BALANCED | nothing, never fixes |
 | Q4 | Second look with new eyes after the fixes: FAIL, a fold beside the nose (F-025) | BALANCED | nothing, never fixes |
-| Q5 | Third look with new eyes at the repaired pictures, then the video | BALANCED | nothing, never fixes |
+| Q5 | Third look with new eyes at the repaired pictures: FAIL, boxy paws and an odd brow from the side (F-027) | BALANCED | nothing, never fixes |
+| Q6 | Whole figure of the repaired dragon against the drawing | BALANCED | nothing, never fixes |
+| Q7 | Close-ups of the repaired dragon | BALANCED | nothing, never fixes |
+| Q8 | Files and skeleton: does everything the client ordered exist and work? | FAST | nothing, never fixes |
+| Q9 | Movement, from small frames of all 8 moves | BALANCED | nothing, never fixes |
 
 - Order lines: `REF GOAL PATHS LIMITS DONE-CHECK ROSTER CONTRACT`, plus `BRANCH` for QA.
 - Report: first line `DONE|FAIL|BLOCKED <REF>`, then files changed, checks with results, open risks. At most 15 lines.

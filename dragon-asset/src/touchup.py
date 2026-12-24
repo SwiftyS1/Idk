@@ -146,6 +146,53 @@ def nostril(P,F,surf):
     return patch(P,F,gone,phase,at,*NOSE_ROWS,inner,surf,'nostril')
 NOSE_CUT=.062; NOSE_ROWS=([.054],[.046,.040,.035,.0305,.0265,.023,.020,.017,.014],[.010])
 
+# ------------------------------------------------------------ paws
+def refine(P,F,sel):
+    """split the faces `sel` into four; the faces around them take up the extra edge points with quads and a few triangles"""
+    sel=set(sel); ed=lambda x:[frozenset((x[i],x[(i+1)%len(x)])) for i in range(len(x))]
+    while True:
+        E={e:None for k in sorted(sel) for e in ed(F[k])}; more=set()
+        for k,x in enumerate(F):
+            n=[e in E for e in ed(x)]
+            if k not in sel and (sum(n)>len(x)-2 or n in([1,0,1,0],[0,1,0,1])): more.add(k)
+        if not more: break
+        sel|=more
+    mid={e:len(P)+i for i,e in enumerate(E)}; V=list(P)+[P[list(e)].mean(0) for e in E]; out=[]
+    for k,x in enumerate(F):
+        n=len(x); m=[mid.get(e) for e in ed(x)]; c=[i for i in range(n) if m[i] is not None]
+        if not c: out.append(x); continue
+        if len(c)==1: i=c[0]; a,b,*r=x[i:]+x[:i]; out+=[[a,m[i]]+r[-2:],[m[i],b,r[0]]] if n==4 else [[a,m[i],r[0]],[m[i],b,r[0]]]; continue
+        z=len(V); V.append(P[x].mean(0))
+        if k in sel: out+=[[x[i],m[i],z,m[i-1]] for i in range(n)]
+        else: i=[i for i in range(n) if m[i] is not None and m[i-1] is not None][0]; a,b,c_,d=[x[(i+j)%n] for j in(-1,0,1,2)]; out+=[[m[i-1],b,m[i],z],[z,m[i],c_,d],[a,m[i-1],z,d]]
+    return np.array(V),out
+class Paws:
+    """the sculpted paws read straight from the formula: the stored 1 cm grid is too coarse for toes"""
+    f=staticmethod(lambda p:sculpt.field(p.astype(np.float32)).astype(float))
+    def grad(s,p): g=np.stack([s.f(p+e)-s.f(p-e) for e in np.eye(3)*.0015],-1); return g/np.maximum(np.linalg.norm(g,axis=1,keepdims=True),1e-9)
+    def project(s,p,it=2):
+        for _ in range(it): p=p-np.clip(s.f(p),-.01,.01)[:,None]*s.grad(p)
+        return p
+    def folded(s,P,F,w):
+        X=[x for x in F if (w[x]>.5).all()]; c=np.array([P[x].mean(0) for x in X]); n=np.array([np.cross(P[x[2]]-P[x[0]],P[x[-1]]-P[x[1]]) for x in X]); n/=np.maximum(np.linalg.norm(n,axis=1,keepdims=True),1e-12); return int(((n*s.grad(c)).sum(1)<.3).sum())
+    def settle(s,P,F,ids,it):
+        """slide the points over the surface until neighbouring edges are about equally long (longer edges pull harder)"""
+        e=np.array(sorted({(x[i-j],x[i-1+j]) for x in F for i in range(len(x)) for j in(0,1)})); m=np.zeros(len(P),bool); m[ids]=True; i,j=e[m[e[:,0]]].T; P=P.copy()
+        for _ in range(it): d=P[j]-P[i]; l=np.linalg.norm(d,axis=1); q=np.stack([np.bincount(i,l*d[:,k],len(P)) for k in range(3)],1)/np.maximum(np.bincount(i,l,len(P)),1e-9)[:,None]; P[ids]=s.project(P[ids]+.55*q[ids],1)
+        c=np.bincount(i,minlength=len(P))[ids,None]
+        for _ in range(4): P[ids]=.5*P[ids]+.5*np.stack([np.bincount(i,P[j,k],len(P)) for k in range(3)],1)[ids]/c      # off the formula at last: irons out ripples where mesh lines cross a crease at an angle
+        return P
+def paws(P,F):
+    """left paws: finer faces settled on the sculpted toes, finest where the shape bends most; nothing changes from the ankle up"""
+    top=lambda p:np.where(p[:,1]<0,.185,np.interp(p[:,1],[.315,.56],[.200,.110])); low=P[:,2]<top(P)-.004; n0,f0=len(P),len(F); S=Paws(); sel=[k for k,x in enumerate(F) if low[x].all()]
+    for it,tol in PAW:
+        P,F=refine(P,F,sel); h=P.copy(); w=ss((top(P)-P[:,2])/.045); w[np.setdiff1d(np.arange(len(P)),[i for x in F for i in x])]=0; I=np.where(w>0)[0]; P=S.settle(P,F,I,it); P=h+(P-h)*w[:,None]; P[I,2]=np.maximum(P[I,2],0)
+        N=np.zeros_like(P); N[I]=S.grad(P[I]); bend=lambda a,b:np.linalg.norm(P[a]-P[b])*np.arccos(np.clip(N[a]@N[b],-1,1))/8      # how far the flat edge cuts under the curved surface
+        sel=[k for k,x in enumerate(F) if (w[x]>.9).all() and max(bend(x[i],x[i-1]) for i in range(len(x)))>tol]
+        print('paws: verts',n0,'->',len(P),'faces',f0,'->',len(F),'too coarse',len(sel),'folded',S.folded(P,F,w))
+    return P,F
+PAW=((110,.0008),(80,.0008))      # settling steps, then the largest allowed flat-to-round error in metres
+
 def lips(P,surf):
     """bring both lips together at the front: slide them towards the smile line, then settle on the narrowed sculpt"""
     q=P-H; zm=mouth_z(q); s=q[:,2]-zm; m=(np.abs(s)<.05)&(q[:,1]<-.40)&(np.abs(s)>1e-4)
@@ -155,14 +202,14 @@ def soften(P,F):
     """blend the crease where the muzzle meets the cheek, then the mesh steps at the end of the mouth line (left half)"""
     q=P-H; x=P[:,[0,2]]; a,b=np.array([.165,1.675]),np.array([.315,1.585]); d=np.linalg.norm(x-a-np.clip((x-a)@(b-a)/((b-a)@(b-a)),0,1)[:,None]*(b-a),axis=1); away=lambda c:np.linalg.norm(P-c,axis=1)
     crease=ss((-P[:,1]-.90)/.08)*(1-ss((d-.030)/.050))*ss((away(EYE)-ER-.026)/.022)*ss((away(H+[.112,-.680,-.012])-.045)/.030)*ss((q[:,2]-mouth_z(q)-.012)/.02)      # clear of eye rim, nostril and lip
-    corner=1-ss((away(H+[.412,-.150,-.045])-.022)/.050); nb=defaultdict(set)
-    for f in F:
-        for i,j in zip(f,f[1:]+f[:1]): nb[i].add(j); nb[j].add(i)
-    for w,n in((crease,40),(corner,30)):
-        I=[i for i in np.where(w>1e-4)[0] if i in nb]; N=[list(nb[i]) for i in I]; h=P.copy()
-        for _ in range(n): P[I]+=.5*w[I,None]*(np.array([P[j].mean(0) for j in N])-P[I])
-        print('softened',len(I),'verts, max mm %.1f'%(1000*np.linalg.norm(P-h,axis=1).max()))
-    return P
+    corner=1-ss((away(H+[.412,-.150,-.045])-.022)/.050); return iron(iron(P,F,crease,40),F,corner,30)
+def iron(P,F,w,n):
+    nb=ring_nb(F); I=[i for i in np.where(w>1e-4)[0] if i in nb]; N=[list(nb[i]) for i in I]; h=P.copy(); P=P.copy()
+    for _ in range(n): P[I]+=.5*w[I,None]*(np.array([P[j].mean(0) for j in N])-P[I])
+    print('softened',len(I),'verts, max mm %.1f'%(1000*np.linalg.norm(P-h,axis=1).max())); return P
+def bridge(P,F):
+    """whole mesh: round out the sharp groove between the eyes, clear of the eye rims"""
+    q=P-H; d=np.linalg.norm(P*np.where(P[:,:1]<0,[[-1,1,1]],1)-EYE,axis=1)-ER; return iron(P,F,ss((d-.026)/.022)*ss((q[:,2]-.055)/.04)*(1-ss((q[:,2]-.33)/.06))*(1-ss((np.abs(q[:,0])-.05)/.05))*(q[:,1]<-.1),30)
 def main(qf,bf,out):
     q=np.load(qf); d=np.load(bf); g=sculpt.Grid.__new__(sculpt.Grid); g.V,g.lo,g.h=d['V'],d['lo'],float(d['h']); surf=Face()
     v=unfold(q['v'].copy(),q['f'],g); h=P=lips(v,surf)
@@ -172,7 +219,7 @@ def main(qf,bf,out):
     # work on the character's left half, mirror at the end
     P[np.abs(P[:,0])<1e-9,0]=0; pair=cKDTree(P).query(P*[-1,1,1])[1]; F=polys(q['f'])
     mid=[x for x in F if P[x,0].min()<0<P[x,0].max()]; F=[x for x in F if P[x,0].min()>=0]          # mid: quads lying across the mirror plane
-    P,F=eye(P,F,surf); P,F=nostril(P,F,surf); P=soften(P,F)
+    P,F=eye(P,F,surf); P,F=nostril(P,F,surf); P=soften(P,F); P,F=paws(P,F)
     # mirror; surviving faces keep their original order and first vertex, so weights and scale binding elsewhere do not change
     n0=len(pair); left={frozenset(x) for x in F if max(x)<n0}; old=[x for x in polys(q['f']) if frozenset(x) in left or frozenset(int(pair[i]) for i in x) in left]+mid; order={frozenset(x):k for k,x in enumerate(polys(q['f']))}; old.sort(key=lambda x:order[frozenset(x)])
     new=[x for x in F if max(x)>=n0]; r=np.where(P[:n0,0]<0)[0]; P[r]=P[pair[r]]*[-1,1,1]; mi=np.r_[pair,np.arange(n0,len(P))+len(P)-n0]; assert P[n0:,0].min()>0
@@ -180,5 +227,5 @@ def main(qf,bf,out):
     use=np.unique([i for x in F for i in x]); ix=-np.ones(len(P),int); ix[use]=np.arange(len(use)); P=P[use]; F=[[int(ix[i]) for i in x] for x in F]
     e=Counter(tuple(sorted((x[i-1],x[i]))) for x in F for i in range(len(x))); de=Counter((x[i-1],x[i]) for x in F for i in range(len(x)))
     assert set(e.values())=={2} and max(de.values())==1 and len(P)-len(e)+len(F)==2,('topology',Counter(e.values()),max(de.values()),len(P)-len(e)+len(F))
-    np.savez(out,v=P,f=np.array([x+[-1]*(4-len(x)) for x in F])); print('touch-up: verts',len(P),'faces',len(F),'quads %.2f%%'%(100*np.mean([len(x)==4 for x in F])),'->',out)
+    P=bridge(P,F); assert np.isfinite(P).all(); np.savez(out,v=P,f=np.array([x+[-1]*(4-len(x)) for x in F])); print('touch-up: verts',len(P),'faces',len(F),'quads %.2f%%'%(100*np.mean([len(x)==4 for x in F])),'->',out)
 if __name__=='__main__': main(*sys.argv[1:4])

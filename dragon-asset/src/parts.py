@@ -213,10 +213,10 @@ def claws(sk):
     P=Part(); seg=28; th=np.arange(seg)/seg*2*np.pi; c_,s_=np.cos(th),np.sin(th)
     for T,b,k in((FT,'foretoe',1),(HT,'hindtoe',1.08)):
         for i,(o,kn,t) in enumerate(T):
-            d=nz((t-kn)*[1,1,0]); p=t-d*.012*k+[0,0,.004]; dd=nz(d+[0,0,-.12]); L=.122*k; U=nz(np.cross(dd,[0,0,1.])); W=np.cross(U,dd)
+            d=nz((t-kn)*[1,1,0]); p=t-d*.012*k+[0,0,.004]; dd=nz(d+[0,0,-.12]); L=.108*k; U=nz(np.cross(dd,[0,0,1.])); W=np.cross(U,dd)
             def at(s,off=0.):      # s, off: one value per column
                 pr=np.where(s<.3,.92+.08*np.sin(np.clip(s,-.3,.3)/.3*np.pi/2),np.cos((np.maximum(s,.3)-.3)/.7*np.pi/2)**.80); pr=np.maximum(pr,.045)
-                q=p+np.outer(s*L,dd)+np.outer(np.maximum(s,0)**2*L*-.32,[0,0,1.])+np.outer((.026*k*pr+off)*c_,U)+np.outer((.030*k*pr+off)*s_,W); q[:,2]=np.maximum(q[:,2],.002); return q
+                q=p+np.outer(s*L,dd)+np.outer(np.maximum(s,0)**2*L*-.32,[0,0,1.])+np.outer((.0235*k*pr+off)*c_,U)+np.outer((.0265*k*pr+off)*s_,W); q[:,2]=np.maximum(q[:,2],.002); return q
             S_=np.linspace(-.25,.62,60); G=np.stack([sk.gap(at(np.full(seg,x))) for x in S_]); se=np.array([S_[np.where(G[:,j]<0)[0].max()] if (G[:,j]<0).any() else -.05 for j in range(seg)])
             H_=np.stack([1+0*th,c_,s_],1); se=np.clip(se,-.12,.40); fit=H_@np.linalg.lstsq(H_,se,rcond=None)[0]; se=fit+max(0,np.sort(se-fit)[-3])+.008      # one smooth ring, just clear of the skin all around
             se=np.clip(se,-.1,.5); mm=.001/L; rows=[(-24,-.0045),(-6,-.0004),(-3,.0007),(0,.0013),(3,.0014),(6,.0010),(9,.0004),(12,0.)]
@@ -272,7 +272,8 @@ DROP=np.array([24,23,24,25,49,30,27,1,72,27,53,32,27,60,39,33,-10,55,34,59,40,36
 # measured on the finished rig in every action, in mm. shortcut: these spots fit this scale layout only, measure again after changing it
 DROP=np.vstack([DROP,np.array([310,-337,366,292,-343,333,313,-354,302,305,564,357,217,402,290,369,-117,374,203,457,321,314,503,312,263,474,242,330,-331,400,289,-60,594,297,-78,464,258,-70,477,238,272,236,238,564,360,292,-77,551,67,64,932,402,160,256,417,200,242,309,269,186,180,549,367]).reshape(-1,3)/1000])
 # lone scales left standing on bare skin once their neighbours are gone
-DROP=np.vstack([DROP,np.array([264,503,216,352,269,155,280,296,154,179,380,321,247,452,209,315,516,248]).reshape(-1,3)/1000])
+DROP=np.vstack([DROP,np.array([264,503,216,352,269,155,280,296,154,179,380,321,247,452,209,315,516,248,273,290,197]).reshape(-1,3)/1000])
+PLAIN=np.array([[.275,-.344,.311],[.042,-.048,1.057]])      # two spots where a move folds the skin over a scale's root: a steep root sinks too far there
 LAYOUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','data','scale_layout.npz')
 def scales(g,platev,sk):
     """individually modelled shingle scales on staggered rings, snapped to the surface"""
@@ -352,9 +353,9 @@ def scales(g,platev,sk):
     def field(X):
         D,I=KB.query(X,k=4); w=1/(D+.002); w/=w.sum(1,keepdims=True); n=g.grad(X); return tan((F[I]*w[...,None]).sum(1),n),n,DENS*(Sz[I]*w).sum(1),(dep[I]*w).sum(1)
     ROW=.84; DENS=.955; LAT=np.array([(1,0),(-1,0),(.5,1),(-.5,1),(.5,-1),(-.5,-1)],float)
-    def near(X,k=10):
+    def near(X,k=10,fl=None):
         """neighbours of the left-half points among both halves, in units of the local lattice: (offsets, valid)"""
-        m=len(X); Fu=np.vstack([X,X*[-1,1,1]]); t,n,z,_=field(X); u=np.cross(n,t); D,I=cKDTree(Fu).query(X,k=k); J_=I%m; own=(I==np.arange(m)[:,None])|((I==np.arange(m)[:,None]+m)&(X[:,:1]<1e-4)); s_=(z[:,None]+z[J_])/2; d=Fu[I]-X[:,None]
+        m=len(X); Fu=np.vstack([X,X*[-1,1,1]]); t,n,z,_=fl or field(X); u=np.cross(n,t); D,I=cKDTree(Fu).query(X,k=k); J_=I%m; own=(I==np.arange(m)[:,None])|((I==np.arange(m)[:,None]+m)&(X[:,:1]<1e-4)); s_=(z[:,None]+z[J_])/2; d=Fu[I]-X[:,None]
         return np.stack([(d*u[:,None]).sum(-1)/s_,(d*t[:,None]).sum(-1)/(s_*ROW)],-1),~own&(D<1.9*s_),t,u,z,J_
     def settle(X,its,lat,rate=.5):
         """lat: 0 = only push crowded neighbours apart, 1 = also pull everyone onto the staggered row pattern"""
@@ -386,23 +387,26 @@ def scales(g,platev,sk):
     # the search above reacts to rounding differences in the sculpt, so its result is stored for this body mesh; DROP and CREASE belong to it.
     # After changing anything the search uses, delete the file.
     c=np.load(LAYOUT) if os.path.exists(LAYOUT) else None
-    if c is not None and str(c['key'])==sk.key: X=c['X']
-    else: X=layout(); np.savez_compressed(LAYOUT,X=X,key=sk.key); print('NEW scale layout: DROP and CREASE were measured on the old one, measure them again')
-    q,ok,t,u,z,J_=near(X); r=np.where(ok,np.hypot(q[...,0],q[...,1]*ROW),9); e=np.linalg.norm(q[:,:,None]-LAT,axis=-1).min(-1); e=np.where(ok&(np.hypot(q[...,0],q[...,1])<1.4),e,np.nan)[dep[KB.query(X)[1]]>.06]
+    # direction, size and border distance are stored too: they come from the same search, and a change at the paws would otherwise move scales at the neck
+    if c is not None and str(c['key'])==sk.key: X=c['X']; fl=(c['t'],g.grad(X),c['z'],c['dp'])
+    else: X=layout(); fl=field(X); np.savez_compressed(LAYOUT,X=X,t=fl[0],z=fl[2],dp=fl[3],key=sk.key); print('NEW scale layout: DROP and CREASE were measured on the old one, measure them again')
+    q,ok,t,u,z,J_=near(X,fl=fl); r=np.where(ok,np.hypot(q[...,0],q[...,1]*ROW),9); e=np.linalg.norm(q[:,:,None]-LAT,axis=-1).min(-1); e=np.where(ok&(np.hypot(q[...,0],q[...,1])<1.4),e,np.nan)[dep[KB.query(X)[1]]>.06]
     print('scale spacing p1 p5 p50 p95',np.round(np.percentile(r.min(1),[1,5,50,95]),2),'lattice error p50 p90',np.round(np.nanpercentile(np.nanmean(e,1),[50,90]),3),'points',len(X))
     Q=Part(); joints=np.array([FL['shoulder'],HL['hip'],HL['knee'],HL['hock'],FL['elbow'],[0.,-.30,.95],[0,-.46,1.22]])
     #            root ........................................ tip, lip
     vv=np.array([-.58,-.28,.05,.36,.58,.70,.735]); hw=np.array([.34,.56,.585,.525,.42,.325,.31]); bow=np.array([-.20,-.05,.04,.10,.19,.25,.265]); ht=np.array([-.035,.040,.075,.097,.102,.072,-.075])
-    cc=np.array([-1,-.86,-.5,0,.5,.86,1]); co_=np.array([-1.,-.60,0,.60,1.]); t,n,z,dp=field(X); P=[]
+    ROOT=np.array([[.12,-.08,0,0,0,0,0],[-.040,.014,0,0,0,0,0],[-.10,-.17,0,0,0,0,0]])      # how an exposed root differs: position, height, roundness
+    cc=np.array([-1,-.86,-.5,0,.5,.86,1]); co_=np.array([-1.,-.60,0,.60,1.]); t,n,z,dp=fl; P=[]
     for i in range(len(X)):
         sz=z[i]/DENS; f_=float(ss(dp[i]/(1.45*sz))); 
         if f_<.12 or (r[i]<1.35).sum()<4: continue
         size=sz*(.52+.48*f_); ln=np.interp(np.linalg.norm(joints-X[i],axis=1).min(),[.16,.34],[.98,1.10]); c=cc if size>.052 else co_; R=6 if size>.030 else 5
         a=np.array([0,2,3,4,5,6]) if R==6 else np.array([0,2,3,4,6]); vg,cg=np.repeat(a,len(c)),np.tile(c,R); prof=1-.22*cg**2-.60*cg**6
-        h=ht[vg]*np.where(ht[vg]>0,prof*(.40+.60*f_),1.)-.014*(1-f_); y=(vv[vg]-bow[vg]*cg**2)*ln; edge=np.abs(cg)==1
+        hc=np.linalg.norm(CREASE-X[i],axis=1).min(); hc=.0019+.012*float(ss((hc-.022)/.05)); pl=np.linalg.norm(PLAIN-X[i],axis=1).min()<.004; ex=0 if pl else 1-f_*min(1,hc/(.09*size)); hv,yv,bv=ht+ex*ROOT[1],vv+ex*ROOT[0],bow+ex*ROOT[2]      # a scale at the border or flattened beside a joint shows its root: it dives into the skin at a steep angle, a shallow one leaves a ragged line
+        h=hv[vg]*np.where(hv[vg]>0,prof*(.40+.60*f_),1.)-pl*.014*(1-f_); y=(yv[vg]-bv[vg]*cg**2)*ln; edge=np.abs(cg)==1
         at_=g.project(X[i]+np.outer(cg*hw[vg]*size,u[i])+np.outer(y*size,t[i]),2).mean(0)
         if np.linalg.norm(DROP-at_,axis=1).min()<.016: continue
-        V=np.stack([cg*hw[vg]*size,y*size,h*size],1); hc=np.linalg.norm(CREASE-at_,axis=1).min(); hc=.0019+.012*float(ss((hc-.022)/.05)); V[:,2]=np.where(V[:,2]>0,V[:,2]*min(1,hc/max(V[:,2].max(),1e-6)),V[:,2]); V[edge,2]=np.minimum(V[edge,2],-.0022); UV=np.stack([cg*.5+.5,np.interp(vv[vg],[-.58,.735],[0,1])],1)
+        V=np.stack([cg*hw[vg]*size,y*size,h*size],1); hc=np.linalg.norm(CREASE-at_,axis=1).min(); hc=.0019+.012*float(ss((hc-.022)/.05)); fd=ss((hc-.0019)/.004); V[:,2]=np.where(V[:,2]>0,fd*hc*V[:,2]/(V[:,2]**4+hc**4)**.25+(1-fd)*V[:,2]*min(1,hc/max(V[:,2].max(),1e-6)),V[:,2]); V[edge,2]=np.minimum(V[edge,2],-.0022); UV=np.stack([cg*.5+.5,np.interp(vv[vg],[-.58,.735],[0,1])],1)
         q=g.project(X[i]+np.outer(V[:,0],u[i])+np.outer(V[:,1],t[i]),3); nn=g.grad(q); q=q+nn*V[:,2:]
         for _ in range(2): q=q+nn*np.clip(V[:,2]-sk.gap(q),-.006,.006)[:,None]
         if X[i,0]<1e-4: q=(q+(q*[-1,1,1]).reshape(R,len(c),3)[:,::-1].reshape(-1,3))/2      # scales on the centre line are exactly symmetric
@@ -439,13 +443,17 @@ def lids():
             v,f,uv=sweep(Lr,r,r*.62,ref=tuple(d),seg=8,cap0=True); P.add(v,f,uv,1,{w:1.})
     return P.mirror()
 def brows(g):
-    P=Part(); t=np.linspace(0,1,23); x=.090+.215*t; z=.246+.054*np.sin(np.pi*(t*.66+.26))-.028*t; O=H+np.stack([x*.75,0*x-.05,z],1); D=np.stack([x*.25,0*x-.25,0*x],1); D=nz(D)
-    k=g.ray(O,D,.6); X=O+D*k[:,None]; e=np.clip(.18+t/.07,0,1)*(1-.9*t**9); X=X+g.grad(X)*(.003-.007*(1-e))[:,None]; r=(.0150*np.sin(np.pi*np.clip(.10+t*.90,0,1))**.75+.0012)*e      # both ends run to a point and dip into the skin
-    v,f,uv=sweep(X,r,r*.55,ref=tuple(g.grad(X[11:12])[0]),seg=12,cap0=True); P.add(v,f,uv,0,{'brow.L':1.})
+    """from above the nose bridge over the eye and on around the side of the head, so they read as brows from the side too"""
+    P=Part(); t=np.linspace(0,1,27); C=catmull(H+np.array([[.093,-.330,.284],[.134,-.321,.293],[.176,-.314,.291],[.219,-.313,.278],[.262,-.314,.263],[.301,-.302,.247],[.334,-.272,.236],[.352,-.230,.229]]),20)
+    a=np.r_[0,np.cumsum(np.linalg.norm(np.diff(C,axis=0),axis=1))]; X=g.project(np.stack([np.interp(t*a[-1],a,C[:,k]) for k in range(3)],1),12)
+    e=np.clip(.18+t/.07,0,1)*(1-.9*t**9); X=X+g.grad(X)*(.003-.007*(1-e))[:,None]; r=(.0150*np.sin(np.pi*np.clip(.10+t*.90,0,1))**.75+.0012)*e      # both ends run to a point and dip into the skin
+    W=lambda t_: {'brow.L':1-BROW_HEAD*float(ss((t_-.55)/.45)),'head':BROW_HEAD*float(ss((t_-.55)/.45))}      # the skin at the outer end hardly moves with the brow, so that end mostly stays with the head
+    v,f,uv=sweep(X,r,r*.55,ref=tuple(g.grad(X[11:12])[0]),seg=12,cap0=True); P.add(v,f,uv,0,[W(x) for x in t for _ in range(12)]+[W(1),W(0)])
     # tufts: short near the nose, longest past the middle, each leaning a little more outward
-    for i,L,up_,w in((4,.040,.95,.011),(8,.054,.85,.013),(12,.066,.72,.014),(16,.062,.52,.0135),(19,.050,.28,.011)):
-        n=g.grad(X[i:i+1])[0]; d=nz(X[i+2]-X[i]); up=np.cross(n,d); up=up*np.sign(up[2]); v,f,uv=blade(X[i]+up*.003,d+up*up_+n*.12,L,w,.0068,curl=up*.16+d*.22-n*.04,side=n,n=12,seg=10,base=.8 if i<15 else .35); P.add(v,f,uv,0,{'brow.L':1.})
+    for i,L,up_,w in((4,.040,.95,.011),(8,.054,.85,.013),(12,.066,.70,.014),(16,.066,.48,.014),(20,.060,.30,.0125),(23,.046,.16,.010)):
+        n=g.grad(X[i:i+1])[0]; d=nz(X[i+2]-X[i]); up=np.cross(n,d); up=up*np.sign(up[2]); v,f,uv=blade(X[i]+up*.003,d+up*up_+n*.12,L,w,.0068,curl=up*.16+d*.22-n*.04,side=n,n=12,seg=10,base=.8 if i<15 else .35); P.add(v,f,uv,0,[W(t[i])]*len(v))
     return P.mirror()
+BROW_HEAD=.65
 def tongue():
     P=Part(); s=np.linspace(0,1,16); y=-.12-.42*s; pr=np.sin(np.pi*np.clip(.18+.755*s,0,1))**.5
     base=np.array([float(mouth_z(np.array([[0.15,q,0]]))[0]) for q in y])-.024; lo=base-.014*pr

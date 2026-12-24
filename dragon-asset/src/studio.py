@@ -9,7 +9,7 @@ FULL=dict(hero=(26,6,70,1.10),front=(0,0,None,1.07),side=(90,0,None,1.07),rear=(
 ORTHO_ASPECT=2/3      # height / width of the orthographic sheets: the dragon is longer than it is tall
 # name: (follow bone, rest-space target, rest-space view direction (target->camera), framed size)
 CLOSE=dict(close_face=('head',(.12,-.53,1.91),(.52,-1,.08),1.78),close_eyes=('head',(.03,-.93,1.78),(.30,-1,.05),.80),close_horns=('head',(.10,-.38,2.07),(.65,-1,.16),1.12),
-  close_scales=('thigh.L',(.36,.34,.50),(1,-.60,.10),.54),close_claws=('forefoot.L',(.315,-.45,.095),(.55,-1,.30),.50),close_wing=(None,(1.04,.16,1.24),(.75,-1,.10),1.42))
+  close_scales=('thigh.L',(.37,.385,.56),(1,-.60,.10),.46),close_claws=('forefoot.L',(.315,-.45,.095),(.55,-1,.30),.50),close_wing=(None,(1.04,.16,1.24),(.75,-1,.10),1.42))
 # depth of field: name: (focus point in the target's space, aperture diameter in metres). Blur at depth offset x = aperture*x/distance
 DOF=dict(hero=.022,close_face=.030,close_eyes=.006,close_horns=.022,close_scales=.010,close_claws=.012,close_wing=.020)
 def setcam(o,pos,tgt):
