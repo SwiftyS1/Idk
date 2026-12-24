@@ -122,9 +122,9 @@ def idle(f,n):
     e=6*beats(f,n,[(7,-1),(20,0),(41,-1),(56,0)],3.2,.45); p.both('ear1',('z',e)); p.both('ear2',('z',.8*e)); p.rot('ear1.L',('z',11*twitch(f,30))); p.rot('ear2.L',('z',9*twitch(f,32))); p.rot('ear1.R',('z',-9*twitch(f,66))); p.rot('ear2.R',('z',-8*twitch(f,68)))
     g=beats(f,n,[(66,1),(72,0)],2.2,.6); p.both('wing_upper',('y',-5*g)); drape(p,1,2*u,up=-4,fold=.15,tip=s['wing'][f]); return p
 STRIDE=dict(Walk=(.30,.64),Run=(.32,.34))        # stance length, duty factor
-def gait(p,name,u,feet,lift,flex,fore=0.,aft=0.,roll=26):
+def gait(p,name,u,feet,lift,flex,fore=0.,aft=0.,roll=26,hind=1.):
     """fore, aft = move the ground contact of the fore / hind feet back (+Y). In Run the two must stay about .22 apart: when all four feet
-    gather under the body, closer steps push the front legs through the hind legs (10 cm deep with fore=.10, aft=0)"""
+    gather under the body, closer steps push the front legs through the hind legs (10 cm deep with fore=.10, aft=0). hind = share of lift and flex for the hind feet"""
     L,d=STRIDE[name]
     for ft,off in feet.items():
         x=(u-off)%1.; o=fore if ft.startswith('fore') else aft
@@ -133,8 +133,8 @@ def gait(p,name,u,feet,lift,flex,fore=0.,aft=0.,roll=26):
         else:
             k=(x-d)/(1-d); v=L/d*(1-d)                             # hermite swing: leaves and lands at ground speed
             h00,h10,h01,h11=2*k**3-3*k*k+1,k**3-2*k*k+k,-2*k**3+3*k*k,k**3-k*k
-            y=h00*L/2+h10*v-h01*L/2+h11*v; z=lift*sin(pi*k)*(1-.25*k)
-            pit=roll*(1-ss(k/.45))+flex*sin(pi*k)**2; p.foot(ft,0,o+y,z,pit,curl=-1.06*pit*(1-ss(k/.45))-14*sin(pi*k))
+            y=h00*L/2+h10*v-h01*L/2+h11*v; sh=1 if ft.startswith('fore') else hind; z=lift*sh*sin(pi*k)*(1-.25*k)
+            pit=roll*(1-ss(k/.45))+flex*sh*sin(pi*k)**2; p.foot(ft,0,o+y,z,pit,curl=-1.06*pit*(1-ss(k/.45))-14*sin(pi*k))
 def walk_z(u): return -.030+.010*cos(2*TAU*(u-.10))
 @functools.lru_cache(None)
 def walk_sec(n):
@@ -151,14 +151,14 @@ def walk(f,n):
     p.tail([v+q['tz'][i][f]*min(1,.2+.3*i) for i,v in enumerate([-18,-16,-14,-8,0,9,18])],[q['tail'][i][f]*(.2,.45,.75,.95,1.1,1.2,1.3)[i] for i in range(7)])
     tuck(p,.8); p.both('wing_upper',('y',q['wing'][f]),('z',-5)); [p.both(f'wing_finger{i+1}_{j}',('y',.3*q['tip'][f])) for i in range(4) for j in (2,3)]
     b=blink(f,19); brows(p,.5+.2*s-.3*b,.5-.2*s-.3*b); p.p.update(smile=.55,cheek=.18,blink_L=b,blink_R=b); p.loc('CTRL-gaze',.10*sin(a-.1),0,.04); return p
-def run_z(u): return -.050+.030*cos(TAU*(u-.97))+.012*cos(2*TAU*(u-.97))
+def run_z(u): return -.012+.020*cos(TAU*(u-.97))+.012*cos(2*TAU*(u-.97))      # not lower: the hind legs push off near u=.35, and a low body squeezes the knee onto the paw
 @functools.lru_cache(None)
 def run_sec(n):
     z=track(lambda f:run_z(f/n),n); flex=track(lambda f:cos(TAU*(f/n-.95)),n)
     return dict(ear=drag(z,3.2,.3)*190,ear2=drag(z,2.4,.3)*230,wing=drag(z,2.6,.35)*110,tip=drag(z,2.,.3)*170,tz=chain(11*flex-drag(z,2.4,.4)*60,7,3.2,.5,1.04),ty=chain(track(lambda f:5*sin(TAU*f/n),n),7,3.,.5,1.03))
 def run(f,n):
-    p=Pose(); u=f/n; a=TAU*u; q=run_sec(n); gait(p,'Run',u,{'hindfoot.L':.0,'hindfoot.R':.10,'forefoot.L':.46,'forefoot.R':.56},.15,34,fore=-.06,aft=.16)
-    c=cos(TAU*(u-.18)); h=cos(TAU*(u-.95)); p.loc('COG',0,-.015*sin(a),run_z(u)); p.rot('COG',('x',-5*cos(TAU*(u-.27))))
+    p=Pose(); u=f/n; a=TAU*u; q=run_sec(n); gait(p,'Run',u,{'hindfoot.L':.0,'hindfoot.R':.10,'forefoot.L':.46,'forefoot.R':.56},.15,34,fore=-.045,aft=.24,hind=.6)
+    c=cos(TAU*(u-.18)); h=cos(TAU*(u-.95)); p.loc('COG',0,-.015*sin(a),run_z(u)); p.rot('COG',('x',3.5-3.5*cos(TAU*(u-.27))))
     p.rot('pelvis',('x',-5*h)); p.rot('spine',('x',2.8*h)); p.rot('chest',('x',2*h))
     p.rot('neck1',('x',6+4*c)); p.rot('neck2',('x',4-1.5*c)); p.world('head',('x',1+3.4*sin(a-.7)),('y',2.2*sin(a-.4)),('z',-1.6*sin(a-.9)))
     p.both('ear1',('z',17+3*sin(a-1.)),('y',q['ear'][f])); p.both('ear2',('z',10+4*sin(a-2.)),('y',q['ear2'][f]))
@@ -183,7 +183,7 @@ def fly(f,n):
     p.rot('spine',('x',1.8*sin(a-.6))); p.rot('neck1',('x',9+2.5*sin(a-.9))); p.rot('neck2',('x',4+2*sin(a-1.3))); p.world('head',('x',.5+2.2*sin(a-1.9)),('y',1.2*sin(a-.4)))
     for sd,k in(('L',0),('R',.7)):
         sg=1 if sd=='L' else -1; F=q['fore'][f]; Hd=q['hind'][f]
-        p.foot('forefoot.'+sd,-.03*sg,-.005+.018*sin(a-k),F+.215+.010*sin(a-1-k),62+4*sin(a-1.6-k),curl=14+6*sin(a-2.-k)); p.foot('hindfoot.'+sd,-.02*sg,.20+.02*sin(a-k-.6),Hd-.075+.014*sin(a-1.4-k),68+4*sin(a-2.-k),curl=12+6*sin(a-2.4-k))
+        p.foot('forefoot.'+sd,-.03*sg,-.005+.018*sin(a-k),F+.215+.010*sin(a-1-k),62+4*sin(a-1.6-k),curl=14+6*sin(a-2.-k)); p.foot('hindfoot.'+sd,.0*sg,.38+.02*sin(a-k-.6),Hd-.14+.014*sin(a-1.4-k),62+4*sin(a-2.-k),curl=12+6*sin(a-2.4-k))
     p.tail([v+q['tz'][i][f] for i,v in enumerate([-22,-20,-14,-6,2,10,18])],[q['ty'][i][f] for i in range(7)])
     p.both('ear1',('z',9+4*sin(a-1.2)),('y',q['ear'][f])); p.both('ear2',('z',7+6*sin(a-2.)),('y',q['ear2'][f])); p.fold(0)
     brows(p,.8+.5*pw,.8+.5*pw); p.loc('CTRL-gaze',0,0,.05); p.p.update(smile=.85,cheek=.35+.2*pw,jaw_open=.16+.12*pw); return p
@@ -212,7 +212,7 @@ def jump(f,n):
     er=K((4,-6),(9,14),(13,14),(18,20),(25,-8),(33,-12),(42,6),(48,-3)); p.both('ear1',('z',er),('y',q['ear'][f])); p.both('ear2',('z',er*.8),('y',q['ear2'][f]))
     b=blink(f,3)*.9; b=max(b,float(np.interp(f,(31,33,35,37,41),(0,.7,.95,.8,0)))); sm=kf(f,(0,.30),(9,.35),(18,.95),(34,.8),(42,1),(n,.30)); bw=K((5,.8),(11,-.7),(18,1.6),(28,1.4),(35,-.6),(43,1.2),(51,.2)); brows(p,bw,bw,K((11,-5),(17,0)))
     p.p.update(smile=sm,cheek=max(0,.8*(sm-.35)),jaw_open=K((12,.03),(19,.45),(29,.30),(34,.08),(37,.14),(43,.10),(49,0)),blink_L=b,blink_R=b); p.loc('CTRL-gaze',0,0,K((5,.12),(13,.16),(22,.05),(30,-.12),(38,0))); return p
-SIT=dict(z=-.109,cog=-32.4,pel=-8.8,fy=.08,clav=22,che=4,hf=(.123,-.256,20),knee=(.339,-.1,.145),haunch=1.33,te=(-5,-13.5,-9.5,-3,1,18,48))   # tuned numerically: fore feet reach, tail rests on the floor
+SIT=dict(z=-.109,cog=-32.4,pel=-8.8,fy=.08,clav=22,che=4,hf=(.123,-.256,20),knee=(.339,-.1,.145),haunch=1.31,te=(-5,-13.5,-9.5,-3,1,18,48))   # tuned numerically: fore feet reach, tail rests on the floor
 @functools.lru_cache(None)
 def sit_sec(n): return dict(tip=drag(track(lambda f:10*lung(2*f/n-.15),n),1.2,.4),wag=chain(track(lambda f:beats(f,n,[(22,1),(34,-.6),(44,.5),(54,0)],1.6,.6),n),3,3.,.45,1.1))
 def sit(f=0,n=96):
@@ -242,7 +242,7 @@ def curious(f,n):
     sn=sum(kf(f,(a,0),(a+2,1),(a+5,0)) for a in (21,27)); fz=B([(5,1),(10,0)],4,.8)                               # sniffs; and a tiny start when it notices
     p.loc('COG',-.02*fw,-.036*fw+.006*fz,-.022*max(0,fw)+.004*fz); p.rot('COG',('x',3*fw)); p.rot('pelvis',('z',2.5*fw),('y',1.5*fw)); p.rot('chest',('z',.14*y))
     p.rot('neck1',('x',9*fw-3*fz),('z',.18*y)); p.rot('neck2',('x',3.5*fw+1.6*sn),('z',.22*y),('y',.15*r)); p.world('head',('z',y),('y',r),('x',x-3*fw-3*sn-3*fz)); p.loc('CTRL-gaze',gx,0,gz+.05*fw)
-    lf=max(0,kf(f,(0,0),(13,0),(21,1),(37,1),(46,0),(n,0))); pl=ss((lf-.12)/.88); p.foot('forefoot.L',-.02*lf,.03*lf,.17*ss(lf/.8),30*pl,curl=-18*pl-5*pl*sin(TAU*f/9))
+    lf=max(0,kf(f,(0,0),(13,0),(21,1),(37,1),(46,0),(n,0))); pl=ss((lf-.12)/.88); p.foot('forefoot.L',-.02*lf,-.06*lf,.11*ss(lf/.8),30*pl,curl=-18*pl-5*pl*sin(TAU*f/9))
     e=B([(5,-22),(34,-13),(43,-20),(60,0)],3.4,.42); e2=B([(6,-20),(35,-9),(44,-18),(61,0)],2.6,.36); wig=twitch(f,50,12); p.both('ear1',('z',e),('y',.5*e)); p.both('ear2',('z',.7*e2),('y',.25*e2)); p.rot('ear1.R',('z',-9*wig)); p.rot('ear2.R',('z',-8*wig))
     br=B([(5,1.),(60,0)],4,.6); hm=B([(33,1),(60,0)],3,.7); sly=B([(44,1),(59,0)],2.6,.75); b=blink(f,2,42,61); hl=max(b,.16*sly); brows(p,2.2*br-1.7*hm+1.5*sly*0-.4*b,1.4*br+.9*hm-.4*b)
     p.p.update(blink_L=min(1,hl+.05*sly),blink_R=hl,smile=.30+.10*br+.65*sly-.15*hm*(1-sly),cheek=.15*br+.45*sly,jaw_open=.07*sn+.10*br*(1-ss((f-12)/6)))

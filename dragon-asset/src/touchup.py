@@ -189,8 +189,8 @@ def paws(P,F):
         P,F=refine(P,F,sel); h=P.copy(); w=ss((top(P)-P[:,2])/.045); w[np.setdiff1d(np.arange(len(P)),[i for x in F for i in x])]=0; I=np.where(w>0)[0]; P=S.settle(P,F,I,it); P=h+(P-h)*w[:,None]; P[I,2]=np.maximum(P[I,2],0)
         N=np.zeros_like(P); N[I]=S.grad(P[I]); bend=lambda a,b:np.linalg.norm(P[a]-P[b])*np.arccos(np.clip(N[a]@N[b],-1,1))/8      # how far the flat edge cuts under the curved surface
         sel=[k for k,x in enumerate(F) if (w[x]>.9).all() and max(bend(x[i],x[i-1]) for i in range(len(x)))>tol]
-        print('paws: verts',n0,'->',len(P),'faces',f0,'->',len(F),'too coarse',len(sel),'folded',S.folded(P,F,w))
-    return P,F
+        print('paws: verts',n0,'->',len(P),'faces',f0,'->',len(F),'too coarse',len(sel))
+    assert not S.folded(P,F,w),'folded faces at the paws'; return P,F
 PAW=((110,.0008),(80,.0008))      # settling steps, then the largest allowed flat-to-round error in metres
 
 def lips(P,surf):

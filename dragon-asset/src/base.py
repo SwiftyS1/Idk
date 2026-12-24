@@ -1,8 +1,7 @@
 """Stage 0: turn numpy geometry into named Blender objects. ctx = dict(objs, weights, isl, grid)"""
 import bpy,sys,os,pickle,numpy as np
 HERE=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,HERE); import sculpt
-_S='/tmp/claude-0/s/039046603321/scratchpad'   # original build machine
-WORK=os.environ.get('DRAGON_WORK') or (_S if os.path.isdir(_S) else os.path.join(HERE,'..','.work'))
+WORK=os.environ.get('DRAGON_WORK') or os.path.join(HERE,'..','.work')
 SLOTS=dict(horns=['Horn'],spikes=['Spike'],tailtip=['Spike'],claws=['Horn'],eyes=['Eye'],lids=['Skin_Lid','Lash'],brows=['Lash'],tongue=['Tongue'],plates=['Plate'],scales=['Scale'],
   wings_bones=['WingBone','Horn'],wings_membrane=['Membrane'],ears_bones=['WingBone'],ears_membrane=['Membrane'])
 def build():

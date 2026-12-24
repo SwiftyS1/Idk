@@ -199,8 +199,10 @@ def main():
         on=[t.name for t in mine if not t.strips[0].mute]
         for t in others: t.strips[0].mute=not(len(on)==1 and t.name==on[0])
     bpy.app.handlers.frame_change_pre.append(solo)
+    from io_scene_fbx import export_fbx_bin as fx,fbx_utils as fu; vid,put=fx._gen_vid_path,fu.elem_props_set      # the exporter stores the build machine's full path of every texture and of the .blend
+    fx._gen_vid_path=lambda i,s: ('textures/'+os.path.basename(vid(i,s)[0]),)*2; fu.elem_props_set=lambda e,t,n,v=None,**k: put(e,t,n,'dragon.blend' if n==b'Original|ApplicationNativeFile' else v,**k)
     bpy.ops.export_scene.fbx(filepath=fbx,use_selection=True,object_types={'ARMATURE','MESH'},add_leaf_bones=False,use_armature_deform_only=False,bake_anim=True,bake_anim_use_all_bones=True,bake_anim_use_nla_strips=True,
         bake_anim_use_all_actions=False,bake_anim_force_startend_keying=True,bake_anim_simplify_factor=0.,path_mode='COPY',embed_textures=True,mesh_smooth_type='OFF',use_mesh_modifiers=False,axis_forward='-Z',axis_up='Y')
-    bpy.app.handlers.frame_change_pre.remove(solo)
+    bpy.app.handlers.frame_change_pre.remove(solo); fx._gen_vid_path,fu.elem_props_set=vid,put
     print('FBX %.2f MB'%(os.path.getsize(fbx)/1e6)); json.dump({n:len(m) for n,(m,_) in data.items()},open(os.path.join(out,'clips.json'),'w'))
 if __name__=='__main__': main()

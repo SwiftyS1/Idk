@@ -23,10 +23,13 @@ Flat team: the master plus only the workers needed. No helpers (`T3` off, `T4` o
 | Q3 | First look at the finished pictures and character sheet: FAIL, sent back | BALANCED | nothing, never fixes |
 | Q4 | Second look with new eyes after the fixes: FAIL, a fold beside the nose (F-025) | BALANCED | nothing, never fixes |
 | Q5 | Third look with new eyes at the repaired pictures: FAIL, boxy paws and an odd brow from the side (F-027) | BALANCED | nothing, never fixes |
-| Q6 | Whole figure of the repaired dragon against the drawing | BALANCED | nothing, never fixes |
-| Q7 | Close-ups of the repaired dragon | BALANCED | nothing, never fixes |
-| Q8 | Files and skeleton: does everything the client ordered exist and work? | FAST | nothing, never fixes |
-| Q9 | Movement, from small frames of all 8 moves | BALANCED | nothing, never fixes |
+| Q6 | Whole figure of the repaired dragon against the drawing: FAIL, the brow from the side (F-031) | BALANCED | nothing, never fixes |
+| Q7 | Close-ups of the repaired dragon: DONE | BALANCED | nothing, never fixes |
+| Q8 | Files and skeleton: does everything the client ordered exist and work? DONE | FAST | nothing, never fixes |
+| Q9 | Movement, from small frames of all 8 moves: FAIL, hind legs in Fly and Run (F-032) | BALANCED | nothing, never fixes |
+| W1 | Viewer page on phone and desktop with the new model: DONE, no change needed | FAST | `viewer/index.html` |
+| R1 | Review of the code changes: DONE, four small remarks, all applied | BALANCED | nothing, never fixes |
+| D1 | Release check of a fresh clone: FAIL, machine paths and a missing licence (F-033) | FAST | nothing, never fixes |
 
 - Order lines: `REF GOAL PATHS LIMITS DONE-CHECK ROSTER CONTRACT`, plus `BRANCH` for QA.
 - Report: first line `DONE|FAIL|BLOCKED <REF>`, then files changed, checks with results, open risks. At most 15 lines.

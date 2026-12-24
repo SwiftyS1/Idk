@@ -272,7 +272,7 @@ DROP=np.array([24,23,24,25,49,30,27,1,72,27,53,32,27,60,39,33,-10,55,34,59,40,36
 # measured on the finished rig in every action, in mm. shortcut: these spots fit this scale layout only, measure again after changing it
 DROP=np.vstack([DROP,np.array([310,-337,366,292,-343,333,313,-354,302,305,564,357,217,402,290,369,-117,374,203,457,321,314,503,312,263,474,242,330,-331,400,289,-60,594,297,-78,464,258,-70,477,238,272,236,238,564,360,292,-77,551,67,64,932,402,160,256,417,200,242,309,269,186,180,549,367]).reshape(-1,3)/1000])
 # lone scales left standing on bare skin once their neighbours are gone
-DROP=np.vstack([DROP,np.array([264,503,216,352,269,155,280,296,154,179,380,321,247,452,209,315,516,248,273,290,197]).reshape(-1,3)/1000])
+DROP=np.vstack([DROP,np.array([264,503,216,352,269,155,280,296,154,179,380,321,247,452,209,315,516,248,273,290,197,14,600,341]).reshape(-1,3)/1000])
 PLAIN=np.array([[.275,-.344,.311],[.042,-.048,1.057]])      # two spots where a move folds the skin over a scale's root: a steep root sinks too far there
 LAYOUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','data','scale_layout.npz')
 def scales(g,platev,sk):
@@ -388,8 +388,10 @@ def scales(g,platev,sk):
     # After changing anything the search uses, delete the file.
     c=np.load(LAYOUT) if os.path.exists(LAYOUT) else None
     # direction, size and border distance are stored too: they come from the same search, and a change at the paws would otherwise move scales at the neck
-    if c is not None and str(c['key'])==sk.key: X=c['X']; fl=(c['t'],g.grad(X),c['z'],c['dp'])
-    else: X=layout(); fl=field(X); np.savez_compressed(LAYOUT,X=X,t=fl[0],z=fl[2],dp=fl[3],key=sk.key); print('NEW scale layout: DROP and CREASE were measured on the old one, measure them again')
+    if c is None: X=layout(); fl=field(X); np.savez_compressed(LAYOUT,X=X,t=fl[0],z=fl[2],dp=fl[3],key=sk.key); print('NEW scale layout: DROP, CREASE and PLAIN were measured on the old one, measure them again')
+    else:
+        assert str(c['key'])==sk.key,'the body mesh changed, so the stored scale layout no longer fits it: delete data/scale_layout.npz to search a new one'
+        X=c['X']; fl=(c['t'],g.grad(X),c['z'],c['dp']); assert all(np.linalg.norm(X-p_,axis=1).min()<.004 for p_ in PLAIN),'a PLAIN spot has no scale'
     q,ok,t,u,z,J_=near(X,fl=fl); r=np.where(ok,np.hypot(q[...,0],q[...,1]*ROW),9); e=np.linalg.norm(q[:,:,None]-LAT,axis=-1).min(-1); e=np.where(ok&(np.hypot(q[...,0],q[...,1])<1.4),e,np.nan)[dep[KB.query(X)[1]]>.06]
     print('scale spacing p1 p5 p50 p95',np.round(np.percentile(r.min(1),[1,5,50,95]),2),'lattice error p50 p90',np.round(np.nanpercentile(np.nanmean(e,1),[50,90]),3),'points',len(X))
     Q=Part(); joints=np.array([FL['shoulder'],HL['hip'],HL['knee'],HL['hock'],FL['elbow'],[0.,-.30,.95],[0,-.46,1.22]])
@@ -444,14 +446,14 @@ def lids():
     return P.mirror()
 def brows(g):
     """from above the nose bridge over the eye and on around the side of the head, so they read as brows from the side too"""
-    P=Part(); t=np.linspace(0,1,27); C=catmull(H+np.array([[.093,-.330,.284],[.134,-.321,.293],[.176,-.314,.291],[.219,-.313,.278],[.262,-.314,.263],[.301,-.302,.247],[.334,-.272,.236],[.352,-.230,.229]]),20)
+    P=Part(); t=np.linspace(0,1,27); C=catmull(H+np.array([[.098,-.329,.283],[.138,-.321,.292],[.180,-.314,.290],[.223,-.313,.277],[.265,-.313,.262],[.303,-.300,.248],[.333,-.264,.239],[.347,-.214,.232],[.349,-.162,.224],[.350,-.120,.213]]),20)
     a=np.r_[0,np.cumsum(np.linalg.norm(np.diff(C,axis=0),axis=1))]; X=g.project(np.stack([np.interp(t*a[-1],a,C[:,k]) for k in range(3)],1),12)
-    e=np.clip(.18+t/.07,0,1)*(1-.9*t**9); X=X+g.grad(X)*(.003-.007*(1-e))[:,None]; r=(.0150*np.sin(np.pi*np.clip(.10+t*.90,0,1))**.75+.0012)*e      # both ends run to a point and dip into the skin
+    e=np.clip(.18+t/.07,0,1)*(1-.9*t**9); X=X+g.grad(X)*(.003-.007*(1-e))[:,None]; r=(.0175*np.sin(np.pi*np.clip(.12+t**.75*.88,0,1))**.75+.0012)*e      # both ends run to a point and dip into the skin
     W=lambda t_: {'brow.L':1-BROW_HEAD*float(ss((t_-.55)/.45)),'head':BROW_HEAD*float(ss((t_-.55)/.45))}      # the skin at the outer end hardly moves with the brow, so that end mostly stays with the head
     v,f,uv=sweep(X,r,r*.55,ref=tuple(g.grad(X[11:12])[0]),seg=12,cap0=True); P.add(v,f,uv,0,[W(x) for x in t for _ in range(12)]+[W(1),W(0)])
     # tufts: short near the nose, longest past the middle, each leaning a little more outward
-    for i,L,up_,w in((4,.040,.95,.011),(8,.054,.85,.013),(12,.066,.70,.014),(16,.066,.48,.014),(20,.060,.30,.0125),(23,.046,.16,.010)):
-        n=g.grad(X[i:i+1])[0]; d=nz(X[i+2]-X[i]); up=np.cross(n,d); up=up*np.sign(up[2]); v,f,uv=blade(X[i]+up*.003,d+up*up_+n*.12,L,w,.0068,curl=up*.16+d*.22-n*.04,side=n,n=12,seg=10,base=.8 if i<15 else .35); P.add(v,f,uv,0,[W(t[i])]*len(v))
+    for i,L,up_,w in((4,.040,.95,.011),(8,.054,.85,.013),(12,.066,.70,.014),(16,.064,.48,.014),(20,.052,.30,.0125)):
+        n=g.grad(X[i:i+1])[0]; d=nz(X[i+2]-X[i]); up=np.cross(n,d); up=up*np.sign(up[2]); v,f,uv=blade(X[i]+up*.003,d+up*up_+n*.12,L,w,.0068,curl=up*.16+d*.22-n*.04,side=n,n=12,seg=10,base=.8 if i<15 else .35); v=v-g.grad(v)*np.clip(g.f(v)-.012,0,None)[:,None]*.85; P.add(v,f,uv,0,[W(t[i])]*len(v))      # the tips follow the round forehead, else they stand off its outline as loose flecks
     return P.mirror()
 BROW_HEAD=.65
 def tongue():

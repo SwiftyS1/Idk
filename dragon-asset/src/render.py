@@ -78,7 +78,7 @@ def focus(cam,n,p):
     """thin-lens blur with the aperture given in metres, focused on world point p"""
     d=cam.data; d.dof.use_dof=n in DOF
     if n in DOF: bpy.context.view_layer.update(); d.dof.focus_distance=-(cam.matrix_world.inverted()@Vector(p)).z; d.dof.aperture_fstop=d.lens*.001/DOF[n]; d.dof.aperture_blades=0
-def setup(res,sp): S.render.resolution_x=S.render.resolution_y=res; S.render.resolution_percentage=100; S.cycles.samples=sp; S.cycles.use_denoising=True; S.render.use_persistent_data=True
+def setup(res,sp): S.render.use_stamp_filename=False; S.render.resolution_x=S.render.resolution_y=res; S.render.resolution_percentage=100; S.cycles.samples=sp; S.cycles.use_denoising=True; S.render.use_persistent_data=True
 def stills():
     names=list(FULL)+list(CLOSE) if A.shots=='all' else A.shots.split(','); setup(A.res or 1600,A.samples or 40); bad=[]
     # one shared scale for the orthographic sheets, whichever subset is asked for

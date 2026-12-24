@@ -5,7 +5,7 @@ from PIL import Image
 from scipy.ndimage import gaussian_filter,zoom
 from sculpt import H,EYE,ER,ss,mouth_z,FL,HL
 HERE=os.path.dirname(os.path.abspath(__file__)); TEX=os.path.normpath(HERE+'/../textures'); os.makedirs(TEX,exist_ok=True)
-WORK=os.environ.get('DRAGON_WORK','/tmp/claude-0/s/039046603321/scratchpad')
+WORK=os.environ.get('DRAGON_WORK') or os.path.join(HERE,'..','.work')
 hx=lambda s:np.array([int(s[i:i+2],16) for i in(0,2,4)])/255.
 lin=lambda c:np.where(c<=.04045,c/12.92,((np.maximum(c,0)+.055)/1.055)**2.4)
 PEARL,IVORY,SILVER,LAV,VIOLET,HORN,OBS,ICE=[hx(x) for x in('F2F0F5','FFF0D6','C7D2E5','C8BDD9','8F87A7','E8DDC8','10121D','BDE8FF')]
@@ -189,7 +189,7 @@ def materials():
       Plate=('plate',.7,{**sub,'Coat_Weight':.16,'Coat_Roughness':.28}),Horn=('horn',.8,dict(Subsurface_Weight=.14,Subsurface_Radius=(1.,.7,.45),Subsurface_Scale=.03,Coat_Weight=.35,Coat_Roughness=.12)),
       Spike=('spike',.8,{**sub,**pearl,'Subsurface_Weight':.30}),WingBone=('wingbone',.8,{**sub,**pearl}),
       Membrane=('membrane',.7,dict(Transmission_Weight=.12,Subsurface_Weight=.60,Subsurface_Radius=(1.,.86,.97),Subsurface_Scale=.022,Subsurface_Anisotropy=.3,IOR=1.18,Coat_Weight=.10,Coat_Roughness=.35,Sheen_Weight=.10)),
-      Tongue=('tongue',1.,{**sub,'Subsurface_Weight':.25,'Coat_Weight':.3,'Coat_Roughness':.15}),Lash=('lash',1.,{}),MouthInterior=('body',.6,{**sub,'Subsurface_Weight':.2,'Coat_Weight':.25,'Coat_Roughness':.2}),Eye=('eye',0.,dict(emission=.9,Specular_IOR_Level=.22,Coat_Weight=.35,Coat_Roughness=.14,IOR=1.45)))
+      Tongue=('tongue',1.,{**sub,'Subsurface_Weight':.25,'Coat_Weight':.3,'Coat_Roughness':.15}),Lash=('lash',1.,dict(Specular_IOR_Level=.2)),MouthInterior=('body',.6,{**sub,'Subsurface_Weight':.2,'Coat_Weight':.25,'Coat_Roughness':.2}),Eye=('eye',0.,dict(emission=.9,Specular_IOR_Level=.22,Coat_Weight=.35,Coat_Roughness=.14,IOR=1.45)))
     for k,(t,n,kw) in M.items(): principled(k,t,n,**kw)
 def remap(objs,isl):
     def g(o): u=o.data.uv_layers[0].data; a=np.empty(len(u)*2,np.float32); u.foreach_get('uv',a); li=np.empty(len(u),int); o.data.loops.foreach_get('vertex_index',li); return u,a.reshape(-1,2),li
@@ -240,4 +240,5 @@ def apply(ctx):
     if 'MouthInterior' not in me.materials: me.materials.append(bpy.data.materials['MouthInterior'])
     me.polygons.foreach_set('material_index',((L//2)==12).astype(np.int32)); me.update()
     for i in bpy.data.images:
-        if i.source=='FILE' and not i.packed_file: i.pack()
+        if i.source=='FILE' and not i.packed_file:
+            i.pack(); i.filepath_raw=i.packed_files[0].filepath='//textures/'+os.path.basename(i.filepath)      # no path of the build machine in the file
