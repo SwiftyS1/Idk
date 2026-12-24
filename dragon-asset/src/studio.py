@@ -34,8 +34,8 @@ def aim_backdrop(cam):
     b=bpy.data.objects['BACKDROP']; q.z+=.25; setcam(b,(0,q.y-6.,q.z+3.),q)
 COVE_Y,COVE_R=3.2,2.6
 def cyc(name,m,C,rot,tilt=0.):
-    """floor -> quarter-round cove -> wall; tilt drops the floor in front of y=0 towards the camera so an eye-level view still sees ground"""
-    prof=[(y,-tilt*max(-y,0)) for y in(-17,-12,-9,-6,-4,-2,-1,-.5,0,1.5,COVE_Y)]+[(COVE_Y+COVE_R*math.sin(a),COVE_R-COVE_R*math.cos(a)) for a in [math.pi/2*i/32 for i in range(1,33)]]+[(COVE_Y+COVE_R,6),(COVE_Y+COVE_R,11)]
+    """floor -> quarter-round cove -> wall; tilt drops the floor from 0.8 m in front towards the camera, so an eye-level view still sees ground and the feet stand on a flat part"""
+    prof=[(y,-tilt*max(-y-.8,0)) for y in(-17,-12,-9,-6,-4,-2,-1,-.8,0,1.5,COVE_Y)]+[(COVE_Y+COVE_R*math.sin(a),COVE_R-COVE_R*math.cos(a)) for a in [math.pi/2*i/32 for i in range(1,33)]]+[(COVE_Y+COVE_R,6),(COVE_Y+COVE_R,11)]
     v=[(x,y,z) for y,z in prof for x in(-14,14)]; f=[(2*i,2*i+1,2*i+3,2*i+2) for i in range(len(prof)-1)]
     me=bpy.data.meshes.new(name); me.from_pydata(v,[],f); me.shade_smooth(); me.materials.append(m); o=bpy.data.objects.new(name,me); C.objects.link(o); o.parent=rot; return o
 def window(l):
@@ -56,7 +56,7 @@ def window(l):
 def apply(ctx):
     S=bpy.context.scene; C=bpy.data.collections.new('Studio'); S.collection.children.link(C)
     rot=bpy.data.objects.new('STUDIO_rotator',None); C.objects.link(rot)
-    m=_mat('StudioWarm',(.50,.478,.452)); sets=[cyc('STUDIO_cyc',m,C,rot),cyc('STUDIO_wall',m,C,rot,.02)]      # STUDIO_wall = same set with a sloping floor, for the orthographic sheets
+    m=_mat('StudioWarm',(.50,.478,.452)); sets=[cyc('STUDIO_cyc',m,C,rot),cyc('STUDIO_wall',m,C,rot,.03)]      # STUDIO_wall = same set with a sloping floor, for the orthographic sheets
     w=sets[1]; w.hide_render=True; w.hide_viewport=True
     def area(n,pos,tgt,size,e,col,sy=None):
         l=bpy.data.lights.new(n,'AREA'); l.energy=e; l.size=size; l.color=col
@@ -65,7 +65,7 @@ def apply(ctx):
     objs=[o for o in bpy.data.objects if o.type=='MESH' and o.name.startswith('DRG_')]; memb=[o for o in objs if o.name.endswith('_membrane')]; eyes=[o for o in objs if o.name=='DRG_eyes']
     k=area('KEY_soft',(-4.2,-2.4,3.9),(0,0,1.1),2.4,680,(1,.935,.85))
     f=area('FILL_soft',(4.6,-3.2,1.8),(0,0,1.0),3.6,14,(.80,.89,1))
-    rl=area('RIM_L',(-3.0,3.4,3.4),(0,0,1.4),.9,240,(.88,.94,1),2.6); rr=area('RIM_R',(3.2,3.0,3.0),(0,0,1.3),.9,272,(.92,.96,1),2.6)
+    rl=area('RIM_L',(-3.0,3.4,3.4),(0,0,1.4),.9,96,(.88,.94,1),2.6); rr=area('RIM_R',(3.2,3.0,3.0),(0,0,1.3),.9,109,(.92,.96,1),2.6)
     g=area('GLOW_wings',(0,3.2,2.2),(0,0,1.3),3.0,310,(1,.86,.88),2.0)
     b=area('BACKDROP',(0,-1.,4),(0,5,1),2.6,130,(1,.955,.89)); b.data.spread=D2R(80)
     w=area('EYE_window',(2.1,-3.7,4.4),(0,-.8,1.8),2.2,130,(1,.98,.95)); window(w.data)
@@ -86,6 +86,6 @@ def apply(ctx):
         o=cam(n,False); o.data.lens=100; d=Vector(d).normalized(); setcam(o,Vector(t)+d*size*100/36,t)
     S.camera=bpy.data.objects['CAM_hero']; rot.rotation_euler.z=D2R(FULL['hero'][0])
     S.render.engine='CYCLES'; c=S.cycles; c.device='CPU'; c.samples=40; c.use_denoising=True; c.denoiser='OPENIMAGEDENOISE'; c.use_adaptive_sampling=True; c.adaptive_threshold=.04
-    c.max_bounces=7; c.diffuse_bounces=3; c.glossy_bounces=3; c.transmission_bounces=4; c.transparent_max_bounces=8; c.caustics_reflective=c.caustics_refractive=False; c.sample_clamp_indirect=4; c.sample_clamp_direct=4      # 4 keeps glints on horns and claws below full white
+    c.max_bounces=7; c.diffuse_bounces=3; c.glossy_bounces=3; c.transmission_bounces=4; c.transparent_max_bounces=8; c.caustics_reflective=c.caustics_refractive=False; c.sample_clamp_indirect=4; c.sample_clamp_direct=0      # no direct clamp: it cuts off light by how it was sampled, which draws hard edges on walls, floor and skin
     S.view_settings.view_transform='AgX'; S.view_settings.look='AgX - Medium High Contrast'; S.view_settings.exposure=0
     S.render.resolution_x=S.render.resolution_y=1600; S.render.fps=24; S.render.image_settings.file_format='PNG'

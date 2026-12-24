@@ -54,7 +54,7 @@ Automatic check of the final files (`out/QC.md`): **198 passed, 0 failed.** No l
 - **Skeleton:** 113 bones, 92 of which bend the model. Every point follows 1 to 4 bones. All face sliders and the wing fold work.
 - **Belly plates and scales:** no plate or scale lifts more than 10 mm further off the skin than at rest, and none sinks under it (the dragon is about 2.4 m tall). `QC.md` tests a sample of the frames; the scales were also tested in all 472 frames.
 - **Animations:** all 8 exist. The five loops checked (Idle, Walk, Run, Fly, Sit) close with no gap. The lowest point in any of them is 2 mm under the floor, in Sit.
-- **Exports:** GLB 18.3 MB and FBX 20.1 MB. Both were loaded back into Blender and all 8 animations match the `.blend` within 0.03 mm. A three.js (web 3D) check of the GLB also passed.
+- **Exports:** GLB 18.2 MB and FBX 20.0 MB. Both were loaded back into Blender and all 8 animations match the `.blend` within 0.03 mm. A three.js (web 3D) check of the GLB also passed.
 - **Rebuild:** the delivered files come from a rebuild with only `src/` and `data/` present. A second build of the parts gave exactly the same shapes.
 - **Viewer:** tested in a simulated phone and desktop browser, light and dark: all 8 animations stay in view, and touch, pinch, keyboard, sliders and tapping the dragon work.
 

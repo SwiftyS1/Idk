@@ -151,6 +151,18 @@ def lips(P,surf):
     q=P-H; zm=mouth_z(q); s=q[:,2]-zm; m=(np.abs(s)<.05)&(q[:,1]<-.40)&(np.abs(s)>1e-4)
     d=.0085*(1.-(lip_gap(q[:,1])+.25)); P=P.copy(); P[m,2]-=(np.sign(s)*d*(1-ss((np.abs(s)-.012)/.038)))[m]; return P
 
+def soften(P,F):
+    """blend the crease where the muzzle meets the cheek, then the mesh steps at the end of the mouth line (left half)"""
+    q=P-H; x=P[:,[0,2]]; a,b=np.array([.165,1.675]),np.array([.315,1.585]); d=np.linalg.norm(x-a-np.clip((x-a)@(b-a)/((b-a)@(b-a)),0,1)[:,None]*(b-a),axis=1); away=lambda c:np.linalg.norm(P-c,axis=1)
+    crease=ss((-P[:,1]-.90)/.08)*(1-ss((d-.030)/.050))*ss((away(EYE)-ER-.026)/.022)*ss((away(H+[.112,-.680,-.012])-.045)/.030)*ss((q[:,2]-mouth_z(q)-.012)/.02)      # clear of eye rim, nostril and lip
+    corner=1-ss((away(H+[.412,-.150,-.045])-.022)/.050); nb=defaultdict(set)
+    for f in F:
+        for i,j in zip(f,f[1:]+f[:1]): nb[i].add(j); nb[j].add(i)
+    for w,n in((crease,40),(corner,30)):
+        I=[i for i in np.where(w>1e-4)[0] if i in nb]; N=[list(nb[i]) for i in I]; h=P.copy()
+        for _ in range(n): P[I]+=.5*w[I,None]*(np.array([P[j].mean(0) for j in N])-P[I])
+        print('softened',len(I),'verts, max mm %.1f'%(1000*np.linalg.norm(P-h,axis=1).max()))
+    return P
 def main(qf,bf,out):
     q=np.load(qf); d=np.load(bf); g=sculpt.Grid.__new__(sculpt.Grid); g.V,g.lo,g.h=d['V'],d['lo'],float(d['h']); surf=Face()
     v=unfold(q['v'].copy(),q['f'],g); h=P=lips(v,surf)
@@ -160,7 +172,7 @@ def main(qf,bf,out):
     # work on the character's left half, mirror at the end
     P[np.abs(P[:,0])<1e-9,0]=0; pair=cKDTree(P).query(P*[-1,1,1])[1]; F=polys(q['f'])
     mid=[x for x in F if P[x,0].min()<0<P[x,0].max()]; F=[x for x in F if P[x,0].min()>=0]          # mid: quads lying across the mirror plane
-    P,F=eye(P,F,surf); P,F=nostril(P,F,surf)
+    P,F=eye(P,F,surf); P,F=nostril(P,F,surf); P=soften(P,F)
     # mirror; surviving faces keep their original order and first vertex, so weights and scale binding elsewhere do not change
     n0=len(pair); left={frozenset(x) for x in F if max(x)<n0}; old=[x for x in polys(q['f']) if frozenset(x) in left or frozenset(int(pair[i]) for i in x) in left]+mid; order={frozenset(x):k for k,x in enumerate(polys(q['f']))}; old.sort(key=lambda x:order[frozenset(x)])
     new=[x for x in F if max(x)>=n0]; r=np.where(P[:n0,0]<0)[0]; P[r]=P[pair[r]]*[-1,1,1]; mi=np.r_[pair,np.arange(n0,len(P))+len(P)-n0]; assert P[n0:,0].min()>0
