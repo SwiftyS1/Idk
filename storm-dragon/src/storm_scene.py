@@ -67,7 +67,7 @@ def apply(ctx):
     def light(n,e,col,pos=None,tgt=None):
         o=O[n]; o.data.energy=e; o.data.color=col
         if pos: studio.setcam(o,pos,tgt)
-    light('KEY_soft',800,(.84,.92,1.)); light('FILL_soft',12,(.45,.75,1.))
+    light('KEY_soft',1050,(.84,.92,1.)); light('FILL_soft',12,(.45,.75,1.))
     light('RIM_L',680,(.3,.7,1.),(-3.0,2.6,2.7),(0,0,1.2)); light('RIM_R',680,(.3,.7,1.),(3.0,2.6,2.5),(0,0,1.2))
     light('GLOW_wings',220,(.3,.7,1.)); light('BACKDROP',6,(.2,.6,1.)); light('EYE_window',130,(.85,.93,1.))
     for n in('RIM_L','RIM_R'): O[n].data.spread=math.radians(120); studio.link(O[n],sets,on=False)      # no lamp rectangles in the wet floor
@@ -145,14 +145,14 @@ def rock_mat():
     crack=_math(N,'SUBTRACT',1.,_smooth(N,n,0.,.022))
     noise=N('ShaderNodeTexNoise',{'Vector':tc.outputs['Object'],'Scale':4.,'Detail':5.}).outputs['Fac']
     bump=N('ShaderNodeBump',{'Height':noise,'Strength':.6,'Distance':.1}).outputs[0]
-    p=N('ShaderNodeBsdfPrincipled',{'Base Color':_ramp(N,noise,[(.35,(.004,.012,.05)),(.7,(.022,.075,.26))]),'Roughness':.42,'Normal':bump,'Emission Color':(.08,.35,1,1),'Emission Strength':_math(N,'MULTIPLY',crack,_smooth(N,noise,.45,.7))})
+    p=N('ShaderNodeBsdfPrincipled',{'Base Color':_ramp(N,noise,[(.35,(.002,.010,.040)),(.7,(.008,.045,.15))]),'Roughness':.5,'Specular IOR Level':.18,'Normal':bump,'Emission Color':(.08,.35,1,1),'Emission Strength':_math(N,'MULTIPLY',crack,_smooth(N,noise,.45,.7))})
     N('ShaderNodeOutputMaterial',{0:p.outputs[0]}); return m
 def rock(C,P,rng,m):
     """flat top just under z=0, outline from the footprint of paws and tail, broken slopes down to the floor"""
     low=P[P[:,2]<.12][:,:2]; c=np.array([(low[:,0].min()+low[:,0].max())/2,(low[:,1].min()+low[:,1].max())/2]); d=low-c; th=np.arctan2(d[:,1],d[:,0]); rad=np.hypot(*d.T)
     n=56; A=np.linspace(-math.pi,math.pi,n,endpoint=False)
-    R=np.array([max((rad[np.abs(np.angle(np.exp(1j*(th-a))))<.3]).max(initial=.35),.35) for a in A]); R=np.maximum(R,(np.roll(R,1)+np.roll(R,-1))/2)+.08
-    rings=[(.45,-.004,0),(1.,-.006,0),(1.05,-.07,.02),(1.16,-.10,.05),(1.2,-.24,.05),(1.38,-.28,.08),(1.45,FLOOR-.05,.08)]
+    R=np.array([max((rad[np.abs(np.angle(np.exp(1j*(th-a))))<.3]).max(initial=.35),.35) for a in A]); R=np.maximum(R,(np.roll(R,1)+np.roll(R,-1))/2)+.05; R=R+np.repeat(rng.uniform(0,.24,14),4)*np.tile([1,.9,1,.55],14)      # four points per broken side
+    rings=[(.45,-.004,0),(1.,-.008,0),(1.03,-.09,.02),(1.20,-.12,.07),(1.22,-.25,.05),(1.48,-.29,.12),(1.55,FLOOR-.05,.10)]
     v=[(c[0],c[1],-.004)]
     for k,(s,z,j) in enumerate(rings):
         for a,r in zip(A,R):
