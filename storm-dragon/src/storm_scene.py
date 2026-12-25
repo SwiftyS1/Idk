@@ -43,7 +43,7 @@ def set_mat():
 def bloom(S):
     """a tight glow on every bright edge, and a wide blue one around the lightning only"""
     S.use_nodes=True; nt=S.node_tree; nt.nodes.clear(); out=nt.nodes.new('CompositorNodeRLayers').outputs['Image']
-    for thr,strength,size,tint in((1.4,.4,.25,(1,1,1,1)),(3.,.4,.75,(.12,.45,1,1))):
+    for thr,strength,size,tint in((1.4,.4,.25,(1,1,1,1)),(6.,.4,.75,(.12,.45,1,1))):
         g=nt.nodes.new('CompositorNodeGlare'); g.glare_type='BLOOM'; g.quality='HIGH'
         for k,x in dict(Threshold=thr,Strength=strength,Size=size,Saturation=1.,Tint=tint).items(): g.inputs[k].default_value=x
         nt.links.new(out,g.inputs['Image']); out=g.outputs['Image']
@@ -163,7 +163,10 @@ def quartz(C,F,rng,rockm):
         d=tip-root; L=np.linalg.norm(d); crystal.shard(Pt,root,d,L,w,w*.85,sides=int(rng.integers(5,7)),n=5,belly=.68,root=.9,rng=rng)
         for i in range(2):      # small ones at the foot
             d2=nz(d)+rng.uniform(-.8,.8,3)*[1,1,.3]; crystal.shard(Pt,root+rng.uniform(-.09,.09,3)*[1,1,0],d2,L*rng.uniform(.35,.55),w*.55,w*.5,sides=5,n=4,belly=.55,root=.85,rng=rng)
-    v,f,uv,mi,_,_=Pt.get(); m=bpy.data.materials.get('Crystal') or rockm; obj(C,'FX_quartz',v,f,m,uv,smooth=False)
+    v,f,uv,mi,_,_=Pt.get(); m=bpy.data.materials.get('Crystal')
+    if m:      # calmer than the crystals of the dragon, so the dragon stays the brightest thing in front
+        m=m.copy(); m.name='StormQuartz'; next(n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED').inputs['Emission Strength'].default_value*=.45
+    m=m or rockm; obj(C,'FX_quartz',v,f,m,uv,smooth=False)
 
 def water_mat():
     """clear blue water: see-through in the middle, bright rims (ribbon edges, grazing angles) and foam on the crests"""
@@ -174,8 +177,8 @@ def water_mat():
     edge=_math(N,'POWER',_math(N,'ABSOLUTE',_math(N,'SUBTRACT',_math(N,'MULTIPLY',u,2.),1.)),9.)
     streak=_smooth(N,_math(N,'ABSOLUTE',_math(N,'SUBTRACT',flow,.5)),.035,.0); foam=_math(N,'MULTIPLY',_smooth(N,v,.35,.9),_smooth(N,lace,.09,.01))
     x=_math(N,'ADD',_math(N,'ADD',edge,_math(N,'MULTIPLY',streak,.75)),_math(N,'MULTIPLY',foam,.8))
-    col=_ramp(N,x,[(0.,(.0015,.02,.14)),(.35,(.004,.10,.55)),(.7,(.05,.42,1.)),(1.,(.6,.9,1.))])
-    e=N('ShaderNodeEmission',{'Color':col,'Strength':_math(N,'ADD',.8,_math(N,'MULTIPLY',_smooth(N,x,.5,1.1),3.))}).outputs[0]
+    col=_ramp(N,x,[(0.,(.001,.012,.09)),(.35,(.002,.055,.36)),(.7,(.03,.32,.95)),(1.,(.5,.86,1.))])
+    e=N('ShaderNodeEmission',{'Color':col,'Strength':_math(N,'ADD',.8,_math(N,'MULTIPLY',_smooth(N,x,.5,1.1),1.6))}).outputs[0]
     a=_math(N,'MINIMUM',_math(N,'ADD',.30,_math(N,'MULTIPLY',x,.8)),.95)
     mix=N('ShaderNodeMixShader',{0:a,1:N('ShaderNodeBsdfTransparent').outputs[0],2:e}).outputs[0]
     N('ShaderNodeOutputMaterial',{0:mix}); return m
