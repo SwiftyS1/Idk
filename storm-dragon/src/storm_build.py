@@ -44,7 +44,7 @@ def save(p): bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(p),compress=Tr
 if __name__=='__main__':
     out=sys.argv[1]; bolts=make_parts(); ctx=base.build()
     for s in STAGES:
-        m={'surface':opt('storm_surface'),'scene':opt('storm_scene')}.get(s) or importlib.import_module(s); m.apply(ctx); print('stage ok:',s)
+        m=opt(dict(surface='storm_surface',anim='storm_pose',scene='storm_scene').get(s,s)); m.apply(ctx); print('stage ok:',s)
         if s==('rig' if 'rig' in STAGES else 'surface'):
             if bolts: add_bolts(ctx,bolts)
             h=opt('storm_head')
