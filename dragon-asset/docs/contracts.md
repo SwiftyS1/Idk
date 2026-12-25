@@ -29,7 +29,7 @@ Flat team: the master plus only the workers needed. No helpers (`T3` off, `T4` o
 | Q9 | Movement, from small frames of all 8 moves: FAIL, hind legs in Fly and Run (F-032). Second look after the fix: DONE | BALANCED | nothing, never fixes |
 | W1 | Viewer page on phone and desktop with the new model: DONE, no change needed | FAST | `viewer/index.html` |
 | R1 | Review of the code changes: DONE, four small remarks, all applied | BALANCED | nothing, never fixes |
-| D1 | Release check of a fresh clone: FAIL, machine paths and a missing licence (F-033). Second look: FAIL, ends of old paths in the Blender file | FAST | nothing, never fixes |
+| D1 | Release check of a fresh clone: FAIL, machine paths and a missing licence (F-033). Second look: FAIL, ends of old paths in the Blender file. Third look, with the final pictures and video: DONE | FAST | nothing, never fixes |
 
 - Order lines: `REF GOAL PATHS LIMITS DONE-CHECK ROSTER CONTRACT`, plus `BRANCH` for QA.
 - Report: first line `DONE|FAIL|BLOCKED <REF>`, then files changed, checks with results, open risks. At most 15 lines.
