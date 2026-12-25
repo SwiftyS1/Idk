@@ -1,7 +1,7 @@
 """The pearl dragon's eight moves; only Sit is changed to the pose of the picture: tail curled up in a loop, wings raised and spread."""
 import anim
 TAIL=([-4,-2,8,38,80,128,184],[48,92,102,104,105,106,107])      # elevation and yaw of the seven tail bones, degrees
-WING=dict(k=.45,up=-18,fore=-8,far=-12,lift=14)      # far, lift: the wing behind the neck swings back and drops a little, so it shows beside the head
+WING=dict(k=.25,up=-30,fore=-14,far=-22,lift=10)      # far, lift: the wing behind the neck swings back and drops a little, so it shows beside the head
 _sit=anim.sit
 def sit(f=0,n=96):
     p=_sit(f,n); u=f/n; w=anim.sin(anim.TAU*u); b=anim.lung(2*u-.15)

@@ -15,9 +15,16 @@ def opt(n):
 def join(a,b):
     """two Part.get() results as one"""
     n=len(a[0]); return np.vstack([a[0],b[0]]),list(a[1])+[tuple(i+n for i in f) for f in b[1]],np.vstack([a[2],b[2]]),list(a[3])+list(b[3]),list(a[4])+list(b[4]),np.r_[a[5],b[5]+a[5].max()+1]
+WING=1.28      # the wings of the picture are larger than the pearl dragon's
+def spread(p):
+    """larger wings: grow away from the shoulder; the first 6 cm beside the body stay, so the wing still leaves the back in the same place"""
+    p=np.array(p,float); q=np.atleast_2d(p); k=np.sign(q[:,:1])*[[1.,0,0]]+[[0,1.,1.]]; a=q*k-parts.S; f=1+(WING-1)*parts.ss((q[:,:1]*k[:,:1]-.22)/.30); return ((a*f+parts.S)*k).reshape(p.shape)
 def make_parts():
     d=np.load(WORK+'/body.npz'); g=sculpt.Grid.__new__(sculpt.Grid); g.V,g.lo,g.h=d['V'],d['lo'],float(d['h']); sk=parts.Skin()
-    R=pickle.load(open(WORK+'/pearl_parts.pkl','rb')); pearl=dict(R)
+    R=pickle.load(open(WORK+'/pearl_parts.pkl','rb'))
+    parts.E_,parts.W=spread(parts.E_),spread(parts.W); parts.FING=[[spread(q) for q in c] for c in parts.FING]; parts.TERT=[spread(q) for q in parts.TERT]      # rig.py and storm_body read these
+    for n in('wings_bones','wings_membrane'): R[n]=(spread(R[n][0]),*R[n][1:])
+    pearl=dict(R)
     for n in('storm_head','storm_body'):
         m=opt(n)
         if m: R.update(m.parts(g,sk,pearl))

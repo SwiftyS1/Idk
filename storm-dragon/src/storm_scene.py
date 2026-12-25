@@ -32,7 +32,7 @@ def set_mat():
     r=_math(N,'SQRT',_math(N,'ADD',_math(N,'MULTIPLY',dx,dx),_math(N,'MULTIPLY',dy,dy)))
     cl=N('ShaderNodeTexNoise',{'Vector':tc.outputs['Object'],'Scale':.9,'Detail':5.,'Roughness':.65}).outputs['Fac']
     r=_math(N,'ADD',r,_math(N,'MULTIPLY',_math(N,'SUBTRACT',cl,.5),.55))      # torn cloud edge
-    glow=_ramp(N,r,[(0.,(.004,.035,.18)),(.2,(.001,.010,.075)),(.42,(.0003,.0015,.012)),(.75,(.0001,.0004,.003))])
+    glow=_ramp(N,r,[(0.,(.002,.022,.085)),(.2,(.0006,.007,.035)),(.42,(.0002,.0012,.008)),(.75,(.0001,.0004,.002))])
     far=_smooth(N,o.outputs[1],.3,4.5)
     col=N('ShaderNodeMix',{'Factor':far,'A':(.0002,.0008,.006,1),'B':glow},data_type='RGBA').outputs['Result']
     rip=N('ShaderNodeTexNoise',{'Vector':tc.outputs['Object'],'Scale':3.5,'Detail':2.}).outputs['Fac']
@@ -41,13 +41,24 @@ def set_mat():
     N('ShaderNodeOutputMaterial',{0:p.outputs[0]}); return m
 
 def bloom(S):
-    """a tight glow on every bright edge, and a wide blue one around the lightning only"""
+    """a tight glow on every bright edge, a wide blue one around the lightning only, then the film curve"""
     S.use_nodes=True; nt=S.node_tree; nt.nodes.clear(); out=nt.nodes.new('CompositorNodeRLayers').outputs['Image']
     for thr,strength,size,tint in((1.4,.4,.25,(1,1,1,1)),(6.,.4,.75,(.12,.45,1,1))):
         g=nt.nodes.new('CompositorNodeGlare'); g.glare_type='BLOOM'; g.quality='HIGH'
         for k,x in dict(Threshold=thr,Strength=strength,Size=size,Saturation=1.,Tint=tint).items(): g.inputs[k].default_value=x
         nt.links.new(out,g.inputs['Image']); out=g.outputs['Image']
-    nt.links.new(out,nt.nodes.new('CompositorNodeComposite').inputs['Image']); S.render.use_compositing=True
+    # per-channel film curve (1-exp(-1.6x))^1.5: bright blue runs through ice blue to white; the ready-made view transforms turn it violet
+    sp=nt.nodes.new('CompositorNodeSeparateColor'); co=nt.nodes.new('CompositorNodeCombineColor'); nt.links.new(out,sp.inputs[0])
+    def m(op,x,y):
+        n=nt.nodes.new('CompositorNodeMath'); n.operation=op
+        for i,v in enumerate((x,y)):
+            if isinstance(v,float): n.inputs[i].default_value=v
+            else: nt.links.new(v,n.inputs[i])
+        return n.outputs[0]
+    for i in range(3): nt.links.new(m('POWER',m('SUBTRACT',1.,m('POWER',math.e,m('MULTIPLY',sp.outputs[i],-1.6))),1.5),co.inputs[i])
+    h=nt.nodes.new('CompositorNodeHueSat'); h.inputs['Saturation'].default_value=1.1; nt.links.new(co.outputs[0],h.inputs['Image'])
+    nt.links.new(h.outputs['Image'],nt.nodes.new('CompositorNodeComposite').inputs['Image']); S.render.use_compositing=True
+    S.view_settings.view_transform='Standard'; S.view_settings.look='None'
 
 def apply(ctx):
     studio.apply(ctx); S=bpy.context.scene; O=bpy.data.objects
@@ -56,12 +67,12 @@ def apply(ctx):
     def light(n,e,col,pos=None,tgt=None):
         o=O[n]; o.data.energy=e; o.data.color=col
         if pos: studio.setcam(o,pos,tgt)
-    light('KEY_soft',800,(.84,.92,1.)); light('FILL_soft',12,(.3,.5,1.))
-    light('RIM_L',680,(.07,.32,1.),(-3.0,2.6,2.7),(0,0,1.2)); light('RIM_R',680,(.07,.32,1.),(3.0,2.6,2.5),(0,0,1.2))
-    light('GLOW_wings',220,(.12,.4,1.)); light('BACKDROP',16,(.1,.35,1.)); light('EYE_window',130,(.85,.93,1.))
+    light('KEY_soft',800,(.84,.92,1.)); light('FILL_soft',12,(.45,.75,1.))
+    light('RIM_L',680,(.3,.7,1.),(-3.0,2.6,2.7),(0,0,1.2)); light('RIM_R',680,(.3,.7,1.),(3.0,2.6,2.5),(0,0,1.2))
+    light('GLOW_wings',220,(.3,.7,1.)); light('BACKDROP',6,(.2,.6,1.)); light('EYE_window',130,(.85,.93,1.))
     for n in('RIM_L','RIM_R'): O[n].data.spread=math.radians(120); studio.link(O[n],sets,on=False)      # no lamp rectangles in the wet floor
     b=bpy.data.worlds['StudioWorld'].node_tree.nodes['Background']; b.inputs[0].default_value=(.02,.08,.35,1); b.inputs[1].default_value=.1
-    S.view_settings.view_transform='Khronos PBR Neutral'; S.view_settings.look='None'; bloom(S)      # keeps the strong blue; the web viewer uses the same curve
+    bloom(S)
 
 # ---------- hero camera, as render.py will frame it
 def hero_frame(ctx):
@@ -134,7 +145,7 @@ def rock_mat():
     crack=_math(N,'SUBTRACT',1.,_smooth(N,n,0.,.022))
     noise=N('ShaderNodeTexNoise',{'Vector':tc.outputs['Object'],'Scale':4.,'Detail':5.}).outputs['Fac']
     bump=N('ShaderNodeBump',{'Height':noise,'Strength':.6,'Distance':.1}).outputs[0]
-    p=N('ShaderNodeBsdfPrincipled',{'Base Color':_ramp(N,noise,[(.35,(.004,.012,.05)),(.7,(.022,.075,.26))]),'Roughness':.2,'Normal':bump,'Emission Color':(.08,.35,1,1),'Emission Strength':_math(N,'MULTIPLY',crack,_smooth(N,noise,.45,.7))})
+    p=N('ShaderNodeBsdfPrincipled',{'Base Color':_ramp(N,noise,[(.35,(.004,.012,.05)),(.7,(.022,.075,.26))]),'Roughness':.42,'Normal':bump,'Emission Color':(.08,.35,1,1),'Emission Strength':_math(N,'MULTIPLY',crack,_smooth(N,noise,.45,.7))})
     N('ShaderNodeOutputMaterial',{0:p.outputs[0]}); return m
 def rock(C,P,rng,m):
     """flat top just under z=0, outline from the footprint of paws and tail, broken slopes down to the floor"""
@@ -225,7 +236,7 @@ def waves(C,F,rng):
 def drops(C,F,spines,rng):
     m,N=_nodes('StormDrop')
     lw=N('ShaderNodeLayerWeight',{'Blend':.35}).outputs['Facing']
-    e=N('ShaderNodeEmission',{'Color':_ramp(N,lw,[(.1,(.01,.1,.45)),(.45,(.08,.4,1.)),(.8,(.85,.96,1.))]),'Strength':2.}).outputs[0]
+    e=N('ShaderNodeEmission',{'Color':_ramp(N,lw,[(.15,(.002,.03,.12)),(.5,(.02,.25,.7)),(.78,(.7,.93,1.))]),'Strength':2.}).outputs[0]
     N('ShaderNodeOutputMaterial',{0:e})
     import bmesh
     bm=bmesh.new(); bmesh.ops.create_icosphere(bm,subdivisions=2,radius=1.); me=bpy.data.meshes.new('FX_drop'); bm.to_mesh(me); bm.free(); me.shade_smooth(); me.materials.append(m)
